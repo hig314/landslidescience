@@ -914,3 +914,49 @@ on the path. They now call `GLVideos.show(id, lngLat)`: a placed video
 plays in place on the map (zoomed to, with the panel), exactly as from its
 footprint's menu; only an unplaced one (a Planet story, an S1 video with no
 georef) still opens the popup box.
+
+## Faces at the imported scenes: the overnight queue (2026-11-25)
+
+Every imported (Earth Engine) S1 scene whose frame holds a known ice face
+was rebuilt from the archive on the same frame and run through `faces.py`
+with default settings: 24 scenes. **Nothing from this run is loaded**, in dev
+or prod; the builds and detector outputs are in
+`/Volumes/Nunatak/glacier_s1_build/<name>/`, unstaged, waiting for Hig's
+review. The queue itself (lists, `run_lane.sh`, logs, `review.py` for the
+close-up sheet of every kept face, `lines_over.py` for the flow lines drawn
+on a late-summer frame) is in `/Volumes/Nunatak/glacier_s1_build/queue/`,
+sheets in `queue/review/`.
+
+Result, by what it needs next:
+
+| state | scenes (kept / months) |
+|---|---|
+| Looks loadable after a read of the sheet | Grand Plateau Lake 88/101, LeConte 76/121, Chenega 63/90, Margerie 58/101 |
+| Partial; the kept faces look right, many months skipped | Alsek + Grand Plateau 37/101, Barry 31/90, Aialik 30/111, Alsek 30/101 (two kept months in early 2021 sit 2.5 km up-glacier: wrong), Alsek Lake 22/101 (none after 2021), Guyot 17/113, McBride 11/118 |
+| The flow line stops at or short of the front, or runs along the margin | Hubbard 0 (line 1689 ends inside the ice, the face is west of its end), Harvard 9 (line 1885 ends at the water's edge, all kept at 0 m), Grand Pacific 0 (line 1702 follows the east margin, as at Tyndall; also only 53 months, the one full-cover pass ended in 2021) |
+| The face is at the frame edge or outside it | Yahtse 8 (frame is nearly all ice), Portage (`v16`) 0 (lake only in the top edge), Johns Hopkins 10 (those are Gilman's line 1920; Johns Hopkins itself has no flow line in the frame and its face is outside it) |
+| The detector's rules do not fit | Columbia 6/90: the best candidates trace a steady 5 km retreat but fail the continuity tests (wide front, bright melange); Tsaa (`grotto_tsaa`) 0, no candidate in any month, cause not found |
+| No calving face on the line | Lituya 0 (the terminus is behind its delta); `lituya_deltas` crashed (`water_months` with an empty channel: 0% of the frame is channel) |
+| No flow line in the frame | Shoup, Northwestern |
+
+`--lake` was tried on the three Alsek scenes and was worse on each (2, 3
+and 33 kept), so the default results stand there (`faces_lake` kept beside
+`faces`).
+
+Three things the run taught about `build.py`:
+
+- **The access token expires on its own clock.** Planetary Computer serves
+  one shared SAS token that turns over about every 15 minutes, so a token
+  can have minutes left when received. `Signer` renewed by age (25 min) and
+  the first two builds lost most scenes to HTTP 403. It now renews by the
+  token's `msft:expiry`, and `fetch` retries (a 403 asks for a new token).
+  The wait between retries must be outside the signer's lock: the first
+  version slept inside it and froze every thread.
+- **Scene cache files are written beside and renamed.** A run killed
+  mid-write left an empty `.npz` that the next run took for a cached scene
+  and died on at the stacking step (Hubbard).
+- **Two builds at once are no faster than one**: they share one download
+  rate (about 14 s a scene together).
+
+And one about queue scripts: a child process that reads stdin eats the
+next line of a `while read` list; give each child `< /dev/null`.

@@ -43,7 +43,7 @@ Usage:
            [--rel N|all] [--start 2014-10] [--end 2026-11] [--workers 8]
            [--stage]
 """
-import argparse, concurrent.futures as cf, datetime as dt, json, math, os, subprocess, sys, time, urllib.request
+import argparse, concurrent.futures as cf, datetime as dt, json, math, os, subprocess, sys, threading, time, urllib.request
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -86,14 +86,37 @@ def grid(lat, lon, w_km, h_km, res_m=10.0):
 
 
 class Signer:
+    """Signs hrefs with the anonymous SAS token. The token endpoint hands out
+    one shared token until it expires (it can have minutes left when we get
+    it), so the age of OUR copy says nothing: go by its `msft:expiry`, and
+    `renew()` after a 403. Two builds lost most of their scenes to a token
+    that ran out mid-fetch (2026-11-25)."""
     def __init__(self):
-        self.tok, self.t = None, 0
+        self.tok, self.exp, self.lock = None, 0, threading.Lock()
+
+    def _get(self):
+        d = json.load(urllib.request.urlopen(TOKEN, timeout=60))
+        self.tok = d['token']
+        try:
+            self.exp = dt.datetime.fromisoformat(d['msft:expiry'].replace('Z', '+00:00')).timestamp()
+        except Exception:
+            self.exp = time.time() + 600
 
     def __call__(self, href):
-        if time.time() - self.t > 1500:
-            self.tok = json.load(urllib.request.urlopen(TOKEN))['token']
-            self.t = time.time()
-        return href + '?' + self.tok
+        with self.lock:
+            if time.time() > self.exp - 120:
+                self._get()
+            return href + '?' + self.tok
+
+    def renew(self, used):
+        """After a 403 on a URL signed with `used`: fetch the token again
+        unless another thread already has. True if there is now a different
+        one (else the caller waits and tries again; never wait in here, the
+        lock would stop every other thread)."""
+        with self.lock:
+            if self.tok == used:
+                self._get()
+            return self.tok != used
 
 
 def search(bbox, start, end):
@@ -296,12 +319,25 @@ def main():
         f = os.path.join(od, 'scenes', it['id'] + '.npz')
         if os.path.exists(f):
             return it['id'], f
-        try:
-            vv = read_window(sign(it['assets']['vv']['href']), T, w, h)
-            vh = read_window(sign(it['assets']['vh']['href']), T, w, h)
-        except Exception as e:
-            return it['id'], 'ERR ' + str(e)[:120]
-        np.savez_compressed(f, vv=vv.astype(np.float16), vh=vh.astype(np.float16))
+        for attempt in range(8):
+            u = sign(it['assets']['vv']['href'])
+            try:
+                vv = read_window(u, T, w, h)
+                vh = read_window(sign(it['assets']['vh']['href']), T, w, h)
+                break
+            except Exception as e:
+                msg = str(e)[:120]
+                if attempt == 7:
+                    return it['id'], 'ERR ' + msg
+                print('  retry %d %s: %s' % (attempt + 1, it['id'][17:32], msg), flush=True)
+                if '403' in msg and sign.renew(u.split('?', 1)[1]):
+                    continue                    # the token had run out; there is a new one
+                time.sleep(20)
+        # written beside and renamed: a run killed mid-write otherwise leaves an
+        # empty file that the next run takes for a cached scene (Hubbard, 2026-11-25)
+        tmp = f[:-4] + '.part.npz'
+        np.savez_compressed(tmp, vv=vv.astype(np.float16), vh=vh.astype(np.float16))
+        os.replace(tmp, f)
         return it['id'], f
 
     t0 = time.time(); done = 0; errs = []
