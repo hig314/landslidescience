@@ -936,7 +936,7 @@ Result, by what it needs next:
 | The flow line stops at or short of the front, or runs along the margin | Hubbard 0 (line 1689 ends inside the ice, the face is west of its end), Harvard 9 (line 1885 ends at the water's edge, all kept at 0 m), Grand Pacific 0 (line 1702 follows the east margin, as at Tyndall; also only 53 months, the one full-cover pass ended in 2021) |
 | The face is at the frame edge or outside it | Yahtse 8 (frame is nearly all ice), Portage (`v16`) 0 (lake only in the top edge), Johns Hopkins 10 (those are Gilman's line 1920; Johns Hopkins itself has no flow line in the frame and its face is outside it) |
 | The detector's rules do not fit | Columbia 6/90: the best candidates trace a steady 5 km retreat but fail the continuity tests (wide front, bright melange); Tsaa (`grotto_tsaa`) 0, no candidate in any month, cause not found |
-| No calving face on the line | Lituya 0 (the terminus is behind its delta); `lituya_deltas` crashed (`water_months` with an empty channel: 0% of the frame is channel) |
+| No calving face on the line | Brady 1/101 (the front rests on its outwash plain, with only a thin strip of marginal water); Lituya 0 (the terminus is behind its delta); `lituya_deltas` crashed (`water_months` with an empty channel: 0% of the frame is channel) |
 | No flow line in the frame | Shoup, Northwestern |
 
 `--lake` was tried on the three Alsek scenes and was worse on each (2, 3
