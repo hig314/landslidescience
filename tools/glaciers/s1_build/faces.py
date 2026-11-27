@@ -244,6 +244,37 @@ def second_pass(S, line, channel, sc, ks, min_step=4.0, max_gap=12, wide=False):
         sc[k] = sorted(sc[k] + [c], key=lambda c: -c['score'])
 
 
+def texture_pass(S, line, channel, sc, ks, cache, connect=50, wide=False):
+    """--texture (Hig, 2026-11-27): the first passes find the glacier by
+    brightness, which fails when the fjord is as bright as the ice. The
+    faces they did keep label ice and water; fk.ice_likeness learns the two
+    from texture as well as brightness, and each month gets one more
+    candidate, found and scored in that map exactly as a single-month face
+    is in the image (method 'texture'). Only months with no kept face are
+    tried."""
+    Z = fk.ice_likeness(S, line, channel, [(k, sc[k][0]['coords']) for k in ks], cache)
+    # a texture face is at least half as long as the shortest face it learned from
+    # (Columbia: 300 m stubs along the seam between two radar scenes scored well)
+    from shapely.geometry import LineString
+    min_len = 0.5 * min(LineString(sc[k][0]['coords']).length for k in ks)
+    for k in range(len(S['months'])):
+        if k in ks:             # only months the other passes left empty: there a kept face was never bettered
+            continue
+        P, glac, fjord = fk.faces_single(Z[k], channel, line, connect=connect)
+        if not P:
+            continue
+        d, L = P[0]
+        if L.length < min_len:
+            continue
+        c = fk.face_confidence(Z[k], glac, fjord, channel, L)
+        spans, straight = fk.wall_to_wall(L, channel)
+        c.update(method='texture', along=float(d), spans=bool(spans), straight=straight,
+                 across=fk.across(L, line, d), coords=[list(map(float, q)) for q in L.coords])
+        c['score'] = c['clear'] * shape_terms(c, wide)
+        sc[k] = sorted(sc[k] + [c], key=lambda c: -c['score'])
+    return Z
+
+
 def bright_check(S, line, channel, sc, require=False, min_step=6.0, max_jump=4.0, tol=8.0, agree=0.8,
                  min_cover=0.6, unconfirmed=0.85, hybrid=True):
     """The face as the bright line (Hig, 2026-11-24): a calving cliff facing
@@ -379,6 +410,9 @@ def main():
     ap.add_argument('--wide', action='store_true',
                     help='wide front: channel widened over water the texture test calls rock, thin seams '
                          'ignored, no across-the-line score term (Chenega, Columbia)')
+    ap.add_argument('--texture', action='store_true',
+                    help='after the other passes: learn ice against water from the kept faces (brightness, roughness '
+                         'at four scales, crevasse striping) and look for a face in every month in that map')
     ap.add_argument('--stage', action='store_true')
     a = ap.parse_args()
     S = fk.load(a.name)
@@ -415,7 +449,25 @@ def main():
         spikes = [S['months'][ks[i]] for i in range(len(ks)) if i not in keep]
         ks = [ks[i] for i in keep]
         print('bright check: %d kept after it (%d before)' % (len(ks), n1))
+    Z = None
+    if a.texture and not a.lake and ks:
+        n1 = len(ks)
+        Z = texture_pass(S, line, channel, sc, ks, os.path.join(fd, 'ice_like.npy'), a.connect or None, a.wide)
+        ks = [k for k, c in enumerate(sc) if c and c[0]['score'] >= a.min_score]
+        keep = fk.drop_spikes([sc[k][0]['along'] for k in ks])
+        spikes = [S['months'][ks[i]] for i in range(len(ks)) if i not in keep]
+        ks = [ks[i] for i in keep]
+        print('texture pass: %d kept after it (%d before)' % (len(ks), n1))
     print('%d of %d months kept; dropped as spikes: %s' % (len(ks), len(sc), ', '.join(spikes) or 'none'))
+    if Z is not None:
+        nt = 0
+        ever = (Z > 0).mean(0)
+        for k in ks:
+            c = sc[k][0]
+            t = fk.trim_margin_legs(c['coords'], line, c['along'], Z[k], ever)
+            if len(t) != len(c['coords']):
+                c['coords_untrimmed'] = c['coords']; c['coords'] = t; nt += 1
+        print('margin legs trimmed from %d of %d faces' % (nt, len(ks)))
     h, w = S['vv'].shape[1:]
     # frame_uv: the face as fractions of the frame (u from the west edge, v
     # from the north edge, Web Mercator like the frame), so the app can
@@ -433,7 +485,7 @@ def main():
           'mode': 'lake' if a.lake else 'fjord',
           'line_id': lid, 'features': feats}
     json.dump(fc, open(os.path.join(fd, 'faces.geojson'), 'w'))
-    json.dump({S['months'][k]: [{x: v for x, v in c.items() if x != 'coords'} for c in cs]
+    json.dump({S['months'][k]: [{x: v for x, v in c.items() if not x.startswith('coords')} for c in cs]
                for k, cs in enumerate(sc)}, open(os.path.join(fd, 'scores.json'), 'w'), indent=0)
     sheet(S, line, sc, ks, os.path.join(fd, 'kept.jpg'))
     position_plot(S, sc, ks, os.path.join(fd, 'position.png'))

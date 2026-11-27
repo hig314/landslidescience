@@ -1053,3 +1053,47 @@ opacity and date label drive the engine. No manifest (production) means
 `TL.M` is unset and the single video plays as before. The product images
 (Median and the rest) are still the single frames. Checked in Chrome on
 video 139 (`columbia_big`, loaded into dev with its 17 `--wide` faces).
+
+## Texture: ice against water (`faces.py --texture`, 2026-11-27)
+
+Hig, 2026-11-27: the glacier's texture differs from the water's; explore
+roughness at several length scales, and a directional measure for the
+lines of crevasses.
+
+**The test** (`/Volumes/Nunatak/glacier_s1_build/queue/texstats.py`, not in
+the repo; Columbia small frame, labels from the 18 `--wide` faces by
+distance along the flow line, 62 months, 9 of them "hard": water within
+4 dB of the ice). AUC of each statistic alone, ice against water:
+brightness 0.88 in a typical month but 0.41 in the hard ones (wrong way in
+7 months); roughness at 20 m 0.74 / 0.71 and never the wrong way; Gabor
+stripe anisotropy at 80 m wavelength 0.74 / 0.74, its energy 0.78 / 0.75,
+never the wrong way; roughness at 80 and 160 m flips in a third of months
+(it lights the face and the shore, not the ice). Boosted trees, each year
+predicted from the others: brightness only 0.90 typical / 0.42 hard;
+roughness + direction with no brightness 0.93 / 0.85; all 0.98 / 0.90.
+Single scenes score the same as monthly means, so the monthly stack is
+enough. Still wrong: a fjord filled edge to edge with bright ice (2026-03).
+
+**In the detector.** `fk.tex_features` (13 statistics; the Gabor bank is
+applied in the frequency domain), `fk.ice_likeness` (trains on the faces
+the other passes kept, writes `faces/ice_like.npy` as 10 x (P - 0.5) so the
+edge finders' dB thresholds keep their meaning) and `faces.texture_pass`:
+one more candidate per month, found by `faces_single` and scored by
+`face_confidence` in that map, **only in months the other passes left
+empty**, and at least half as long as the shortest face it learned from
+(300 m stubs along the scene seam scored well otherwise).
+Columbia small frame, `--wide --texture`: 30 months kept against 18.
+By eye about 11 of the 14 texture faces follow the calving front
+(2020-01 to -03, 2020-07, 2020-12, 2021-01, 2022-06, 2022-12, 2024-02,
+2024-08, 2025-01); 2018-11 is a hooked stub and 2025-09 wanders in
+melange. 2024-03 (a brightness face 350 m down-glacier of its texture
+neighbours, the month Hig flagged) is now dropped as a spike.
+
+**Open: margin legs.** `fk.trim_margin_legs` (drop the ends of a trace
+where the ground on the non-ice side is ice in under 25% of all months)
+changes 23 of 30 faces on paper and nothing visible on `kept.jpg`: the
+legs up the south-east margin in 2020-12, 2021-01, 2022-04 remain. The
+land beside the glacier is called ice in many months (the classifier has
+only seen ice and water). Next: check the sheet draws the trimmed
+coordinates, then give the classifier a third class from the texture
+correlation's rock.

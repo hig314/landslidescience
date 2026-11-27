@@ -935,3 +935,169 @@ def cliff_hybrid(edge, info, sn, max_ds=20.0, max_join=15.0, min_cover=0.3):
         out += [(x, y) for _, _, x, y in sorted(hi.tolist(), key=lambda r: r[1])]
     L = LineString(out).simplify(0.7)
     return (L, min(1.0, cover)) if L.length > 5 else None
+
+
+# ---- Ice by texture (2026-11-27; docs/GLACIERS.md "Texture: ice against water")
+# Brightness separates ice from water in most months and points the wrong
+# way when the fjord is full of melange or wind-roughened. Fine roughness and
+# the striping of crevasses are weaker but never flip (texstats, Columbia).
+
+_BANK = {}
+
+
+def _gabor_bank(shape, wls=(4, 8), nth=6):
+    """One-sided (analytic) Gabor transfer functions on the FFT grid:
+    {(wavelength px, k): array}. Stripes of that wavelength running across
+    direction k pass; the mean does not."""
+    if shape not in _BANK:
+        fy = np.fft.fftfreq(shape[0])[:, None].astype(np.float32)
+        fx = np.fft.fftfreq(shape[1])[None, :].astype(np.float32)
+        bank = {}
+        for wl in wls:
+            f0, sx, sy = 1.0 / wl, 0.6 * wl, 1.2 * wl
+            for k in range(nth):
+                t = np.pi * k / nth
+                u = fx * np.cos(t) + fy * np.sin(t)
+                v = -fx * np.sin(t) + fy * np.cos(t)
+                bank[wl, k] = np.exp(-2 * np.pi ** 2 * (sx ** 2 * (u - f0) ** 2 + sy ** 2 * v ** 2)).astype(np.float32)
+        _BANK.clear(); _BANK[shape] = bank
+    return _BANK[shape]
+
+
+TEX_NAMES = ['vv', 'vh', 'vv-vh', 'rough20m', 'rough40m', 'rough80m', 'rough160m', 'slope_rough', 'gradient',
+             'stripe40m', 'stripeE40m', 'stripe80m', 'stripeE80m']
+
+
+def tex_features(vv, vh):
+    """(h, w, len(TEX_NAMES)) for one month's VV and VH in dB: brightness,
+    roughness at four scales (log RMS of a band-passed image), the slope of
+    roughness with scale, gradient, and per wavelength how much stronger
+    the best stripe direction is than the weakest, with its energy."""
+    from scipy.ndimage import gaussian_filter as G, sobel
+    from scipy import fft
+    vv = np.nan_to_num(vv, nan=-25.0, neginf=-25.0).astype(np.float32)
+    vh = np.nan_to_num(vh, nan=-32.0, neginf=-32.0).astype(np.float32)
+    B = (vv + vh) / 2
+    f = [G(vv, 2), G(vh, 2)]
+    f.append(f[0] - f[1])
+    g = {1: G(B, 1), 2: G(B, 2), 4: G(B, 4), 8: G(B, 8), 16: G(B, 16)}
+    for s in (1, 2, 4, 8):
+        band = g[s] - g[2 * s]
+        f.append(np.log10(np.sqrt(G(band * band, 3 * s)) + 1e-3))
+    f.append(f[6] - f[3])
+    g15 = G(B, 1.5)
+    f.append(np.log10(G(np.hypot(sobel(g15, 1), sobel(g15, 0)), 4) + 1e-3))
+    FB = fft.fft2(B, workers=-1)
+    bank = _gabor_bank(B.shape)
+    for wl in sorted({k[0] for k in bank}):
+        E = np.stack([G(np.abs(fft.ifft2(FB * bank[wl, k], workers=-1)) ** 2, wl * 1.5)
+                      for k in range(len(bank) // 2)])
+        hi, lo = E.max(0), E.min(0)
+        f.append((hi - lo) / (hi + lo + 1e-6))
+        f.append(np.log10(hi + 1e-4))
+    return np.stack(f, -1).astype(np.float32)
+
+
+def ice_likeness(S, line, channel, kept, cache=None, near=250, margin=25, n=2500, train_months=40, log=print):
+    """(months, h, w) float32: 10 x (P(ice) - 0.5) inside the channel, so a
+    full ice-to-water step is 10 and the dB thresholds of the edge finders
+    keep their meaning; -5 outside it.
+
+    kept: [(month index, face coords px)], the faces already accepted. They
+    are the only labels: for a month, ice is what lies up-glacier of the
+    next kept face in time and water what lies seaward of the latest one
+    before, each by `margin` px, within `near` px of the flow line. One
+    boosted-tree classifier is trained on samples from those months and run
+    on every month."""
+    from scipy.spatial import cKDTree
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    if cache and os.path.exists(cache):
+        return np.load(cache).astype(np.float32)
+    h, w = channel.shape
+    ds = np.arange(0, line.length, 1.0)
+    tree = cKDTree(np.array([line.interpolate(d).coords[0] for d in ds]))
+    yy, xx = np.nonzero(channel)
+    dist, idx = tree.query(np.c_[xx, yy])
+    A = np.full((h, w), np.nan, np.float32)
+    A[yy, xx] = np.where(dist <= near, ds[idx], np.nan)
+    span = {k: ds[tree.query(np.asarray(c))[1]] for k, c in kept}
+    span = {k: (a.min(), a.max()) for k, a in span.items()}
+    ks = sorted(span)
+    rng = np.random.default_rng(0)
+    X, Y = [], []
+    use = [k for k in range(len(S['months'])) if ks[0] <= k]
+    use = use[::max(1, len(use) // train_months)]
+    for k in use:
+        later = [j for j in ks if j >= k]; earlier = [j for j in ks if j <= k]
+        ice = (A > span[later[0]][1] + margin) if later else (A > span[ks[-1]][1] + 200)
+        wat = A < span[earlier[-1]][0] - margin
+        if ice.sum() < 300 or wat.sum() < 300:
+            continue
+        F = tex_features(S['vv'][k], S['vh'][k])
+        for M, y in ((ice, 1), (wat, 0)):
+            i, j = np.nonzero(M); p = rng.choice(len(i), min(n, len(i)), replace=False)
+            X.append(F[i[p], j[p]]); Y.append(np.full(len(p), y))
+    if not X:
+        raise ValueError('no month has both ice and water labels')
+    X, Y = np.concatenate(X), np.concatenate(Y)
+    log('texture: trained on %d samples from %d faces (%.0f%% ice)' % (len(Y), len(ks), 100 * Y.mean()))
+    mdl = HistGradientBoostingClassifier(max_iter=150, max_depth=4, learning_rate=0.1).fit(X, Y)
+    Z = np.full(S['vv'].shape, -5.0, np.float32)
+    for k in range(len(S['months'])):
+        F = tex_features(S['vv'][k], S['vh'][k])
+        Z[k][channel] = 10 * (mdl.predict_proba(F[channel])[:, 1] - 0.5)
+    if cache:
+        np.save(cache, Z.astype(np.float16))
+    return Z
+
+
+def trim_margin_legs(coords, line, along, Zk, ever, off=8, thr=0.25, min_run=12, min_left=40, step=2.0):
+    """A wide front's trace often carries on up the glacier's margin (ice
+    against rock is an edge too). What tells the two apart is time: the
+    ground in front of a calving face is ice in some other month (the front
+    moves), the ground beside a margin never is. `ever`: share of all
+    months each pixel is ice (ice_likeness > 0); Zk: this month's map.
+
+    At each point the non-ice side is the one with the lower Zk, `off` px
+    out. From each end the trace is dropped while that side is ice in under
+    `thr` of the months, up to the first `min_run` px where it is not, and
+    never past where the trace crosses the flow line. Unchanged when under
+    `min_left` px would be left (the month of greatest extent has nothing
+    in front that was ever ice, and is left alone)."""
+    from shapely.geometry import LineString
+    L = LineString(coords)
+    if L.length < min_left:
+        return coords
+    h, w = Zk.shape
+    ts = np.arange(0, L.length + 1e-6, step)
+    P = np.array([L.interpolate(t).coords[0] for t in ts])
+    k = max(1, int(6 / step))
+
+    def at(A, p):
+        return A[min(h - 1, max(0, int(round(p[1])))), min(w - 1, max(0, int(round(p[0]))))]
+    margin = np.zeros(len(ts), bool)
+    for i in range(len(ts)):
+        t = P[min(len(ts) - 1, i + k)] - P[max(0, i - k)]
+        n = np.hypot(*t)
+        if n == 0:
+            continue
+        nrm = np.array([-t[1], t[0]]) / n * off
+        a_, b_ = P[i] + nrm, P[i] - nrm
+        out = a_ if at(Zk, a_) < at(Zk, b_) else b_
+        margin[i] = at(ever, out) < thr
+    cross = line.interpolate(along)
+    ic = int(np.argmin(np.hypot(P[:, 0] - cross.x, P[:, 1] - cross.y)))
+    m = max(1, int(min_run / step))
+
+    def first_front(idx):
+        run = 0
+        for n_, i in enumerate(idx):
+            run = 0 if margin[i] else run + 1
+            if run >= m:
+                return idx[n_ - m + 1]
+        return None
+    i0 = first_front(list(range(0, ic + 1)))
+    i1 = first_front(list(range(len(ts) - 1, ic - 1, -1)))
+    if i0 is None or i1 is None or (i1 - i0) * step < min_left or (i0 == 0 and i1 == len(ts) - 1):
+        return coords
+    return [list(map(float, p)) for p in P[i0:i1 + 1]]
