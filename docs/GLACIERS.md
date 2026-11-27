@@ -1097,3 +1097,12 @@ land beside the glacier is called ice in many months (the classifier has
 only seen ice and water). Next: check the sheet draws the trimmed
 coordinates, then give the classifier a third class from the texture
 correlation's rock.
+
+**Wide Columbia frame, `--wide --texture` (2026-11-27):** only 3 texture
+faces added (20 kept against 17; 2021-12, 2022-11, 2022-12), where the
+small frame gained 12. Same number of texture candidates (71 months) but
+the share of each trace with a clear step is half (median `clear` 0.21
+against 0.44, median step 2.1 against 2.9 on the 10-point scale): in the
+wider channel the traces run further along the margins, and the margin
+length counts against them. So the margin legs are what holds the texture
+pass back, not only a cosmetic fault. Loaded in dev (video 139).
