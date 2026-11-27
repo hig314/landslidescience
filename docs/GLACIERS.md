@@ -960,3 +960,35 @@ Three things the run taught about `build.py`:
 
 And one about queue scripts: a child process that reads stdin eats the
 next line of a `while read` list; give each child `< /dev/null`.
+
+## Wide fronts: `faces.py --wide` (2026-11-26)
+
+Hig: at Chenega and Columbia the trace covered a small part of the face.
+Drawing the detector's masks on the frames (`queue/dbg.py`) gave two
+different causes, neither the one first guessed:
+
+- **Columbia**: the first pass already traced the whole 5 km front, and the
+  score threw it out on the `across` term (the share of the face within
+  250 m, along the flow line, of where it crosses: 0.29 for a clear
+  wall-to-wall face, Sep 2018). A wide front bends and sits oblique to the
+  line. A seam between two radar scenes also cut the channel in two.
+- **Chenega**: the texture test calls the water in front of the face rock
+  (a banded pattern that repeats month to month), and a face is only
+  traced inside the channel, so it was cut to where the channel touched it.
+
+`--wide` therefore: opens the rock mask wider (thin seams and strips no
+longer cut the channel), adds to the channel what is dark in over half the
+months and touches it (`widen_channel`), drops the `across` term and asks
+less straightness (`shape_terms`), and refuses second-pass faces under
+300 m. Without the flag the output is unchanged (checked at Chenega).
+
+Result: **Columbia 18 months kept (6 before), median face 5.6 km (1.2 km)**;
+loaded in dev. Known faults there: Jan and Apr 2022 carry a leg up the
+south margin, May 2023 loops. **Chenega is not better** (43 kept against
+63, median 0.8 km against 0.7 km): its flow line meets the front at the
+north end and stops, and the fjord in front is often as bright as the ice,
+so the full front is seen only as the bright rim. Default results stand
+there (`faces_wide` kept beside `faces`). Letting the bright-cliff step
+follow an oblique front bin to bin was tried and lost months; backed out.
+Next for Chenega: a flow line through the middle of the front, then the
+bright rim as the face.

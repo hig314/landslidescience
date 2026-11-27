@@ -97,8 +97,9 @@ def path_line(S, feats, line_id=None):
     return LineString(list(g.coords)[::-1]), line_id
 
 
-def channel_mask(S, line, cache):
-    """What moves (ice and water), connected to the flow line."""
+def channel_mask(S, line, cache, wide=False):
+    """What moves (ice and water), connected to the flow line. wide: see
+    widen_channel."""
     from scipy.ndimage import gaussian_filter, binary_opening, binary_closing
     from skimage.measure import label
     from skimage.morphology import disk, remove_small_holes
@@ -107,11 +108,32 @@ def channel_mask(S, line, cache):
     else:
         cor = fk.texture_corr(S)
         np.save(cache, cor)
-    rock = binary_opening(gaussian_filter(cor, 2) > 0.45, disk(2))
+    # wide: a wider opening, so a thin strip of steady texture (the seam
+    # between two radar scenes at Columbia, a medial moraine) does not cut
+    # the channel in two
+    rock = binary_opening(gaussian_filter(cor, 2) > 0.45, disk(5 if wide else 2))
     lab = label(~rock)
     v = {lab[int(round(y)), int(round(x))] for x, y in
          [line.interpolate(d).coords[0] for d in np.arange(0, line.length, 5)]} - {0}
-    return remove_small_holes(binary_closing(np.isin(lab, list(v)), disk(2)), 800)
+    ch = remove_small_holes(binary_closing(np.isin(lab, list(v)), disk(2)), 800)
+    return widen_channel(S, ch) if wide else ch
+
+
+def widen_channel(S, channel, often=0.5, reach=3):
+    """--wide (Hig, 2026-11-26, Chenega): the texture test can call the
+    water in front of a face rock (sheltered water under a wall keeps a
+    banded pattern month to month), and a face is only traced inside the
+    channel, so it was cut to the short stretch where the channel touched
+    it. Add what is dark (below the month's ice/water split of the channel)
+    in more than `often` of the months and touches the channel."""
+    from scipy.ndimage import binary_dilation
+    from skimage.measure import label
+    from skimage.morphology import disk
+    X = fk.anomaly(S)
+    dark = fk.water_months(X, channel).mean(0) > often
+    lab = label(dark & ~channel)
+    touch = set(np.unique(lab[binary_dilation(channel, disk(reach))])) - {0}
+    return channel | np.isin(lab, list(touch))
 
 
 def strip_mask(S, line, m):
@@ -129,7 +151,18 @@ def strip_mask(S, line, m):
     return distance_transform_edt(on) <= m / 10.0
 
 
-def score_months(S, line, channel, connect=50, a_wet=0.4):
+def shape_terms(c, wide=False):
+    """The shape part of a face's score: straightness x reaches both walls x
+    lies across the fjord. wide: a wide front bends and sits oblique to the
+    flow line, so most of it projects far up or down the line from where it
+    crosses (Columbia Sep 2018: a clear wall-to-wall face scored 0.29 on
+    `across`); the across term is dropped and straightness asked less of."""
+    if wide:
+        return min(1.0, c['straight'] / 0.35) * (1.0 if c['spans'] else 0.5)
+    return min(1.0, c['straight'] / 0.6) * (1.0 if c['spans'] else 0.5) * min(1.0, c['across'] / 0.85)
+
+
+def score_months(S, line, channel, connect=50, a_wet=0.4, wide=False):
     X = fk.anomaly(S)
     W = fk.water_months(X, channel)
     out = []
@@ -147,8 +180,7 @@ def score_months(S, line, channel, connect=50, a_wet=0.4):
             spans, straight = fk.wall_to_wall(L, channel)
             c.update(method=kind, along=float(d), spans=bool(spans), straight=straight,
                      across=fk.across(L, line, d), coords=[list(map(float, q)) for q in L.coords])
-            c['score'] = (c['clear'] * min(1.0, straight / 0.6) * (1.0 if spans else 0.5)
-                          * min(1.0, c['across'] / 0.85))
+            c['score'] = c['clear'] * shape_terms(c, wide)
             cands.append(c)
         out.append(sorted(cands, key=lambda c: -c['score']))
     return out
@@ -179,7 +211,7 @@ def score_lake(S, line):
     return out
 
 
-def second_pass(S, line, channel, sc, ks, min_step=4.0, max_gap=12):
+def second_pass(S, line, channel, sc, ks, min_step=4.0, max_gap=12, wide=False):
     """Months with no confident face, searched near the nearest confident
     one in time (within max_gap months; facekit.faces_local). Scored as
     the first pass, with "water" judged by the band's own split, and only
@@ -206,8 +238,9 @@ def second_pass(S, line, channel, sc, ks, min_step=4.0, max_gap=12):
         c.update(method='local', along=float(d), spans=bool(spans), straight=straight,
                  across=fk.across(L, line, d), prior=S['months'][j], coords=[list(map(float, q)) for q in L.coords])
         ok = c['med'] is not None and c['med'] == c['med'] and c['med'] >= min_step
-        c['score'] = (c['clear'] * min(1.0, straight / 0.6) * (1.0 if spans else 0.5)
-                      * min(1.0, c['across'] / 0.85)) if ok else 0.0
+        if wide and L.length < 30:
+            ok = False              # a 300 m scrap in the widened channel is not a wide front's face
+        c['score'] = c['clear'] * shape_terms(c, wide) if ok else 0.0
         sc[k] = sorted(sc[k] + [c], key=lambda c: -c['score'])
 
 
@@ -343,6 +376,9 @@ def main():
                     help='do not put the face on the bright cliff (edge face carried to the walls)')
     ap.add_argument('--require-bright', action='store_true',
                     help='a month needs a strong bright front to keep any face')
+    ap.add_argument('--wide', action='store_true',
+                    help='wide front: channel widened over water the texture test calls rock, thin seams '
+                         'ignored, no across-the-line score term (Chenega, Columbia)')
     ap.add_argument('--stage', action='store_true')
     a = ap.parse_args()
     S = fk.load(a.name)
@@ -355,16 +391,16 @@ def main():
         if a.strip_m:
             channel = strip_mask(S, line, a.strip_m)
         else:
-            channel = channel_mask(S, line, os.path.join(fd, 'texture_corr.npy'))
+            channel = channel_mask(S, line, os.path.join(fd, 'texture_corr.npy'), a.wide)
         print('channel %.0f%% of the frame' % (100 * channel.mean()))
-        sc = score_months(S, line, channel, a.connect or None, a.single_wet)
+        sc = score_months(S, line, channel, a.connect or None, a.single_wet, a.wide)
     ks = [k for k, c in enumerate(sc) if c and c[0]['score'] >= a.min_score]
     keep = fk.drop_spikes([sc[k][0]['along'] for k in ks])
     spikes = [S['months'][ks[i]] for i in range(len(ks)) if i not in keep]
     ks = [ks[i] for i in keep]
     if a.second and not a.lake:
         n1 = len(ks)
-        second_pass(S, line, channel, sc, ks, a.min_step)
+        second_pass(S, line, channel, sc, ks, a.min_step, wide=a.wide)
         ks = [k for k, c in enumerate(sc) if c and c[0]['score'] >= a.min_score]
         keep = fk.drop_spikes([sc[k][0]['along'] for k in ks])
         spikes = [S['months'][ks[i]] for i in range(len(ks)) if i not in keep]
