@@ -1,0 +1,57 @@
+{% extends "inventory/base.html" %}
+{% load static %}
+{% block title %}Tiled timelapse — Glacier Dynamics{% endblock %}
+{% block page_title %}Tiled Sentinel-1 timelapse (rough-out){% endblock %}
+
+{% block extra_styles %}
+<link href="https://unpkg.com/maplibre-gl@5.5.0/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+  html, body { height: 100%; margin: 0; }
+  #tl-wrap { position: relative; height: calc(100vh - 52px); }
+  #tl-map { position: absolute; inset: 0; }
+  #tl-bar {
+    position: absolute; left: 10px; right: 10px; bottom: 26px; z-index: 10;
+    display: flex; gap: 8px; align-items: center;
+    background: rgba(255,255,255,0.96); border: 1px solid #d8d2cc; border-radius: 5px;
+    padding: 6px 10px; font-size: 12px; box-shadow: 0 1px 6px rgba(0,0,0,0.18);
+  }
+  #tl-bar input[type=range] { flex: 1 1 0; min-width: 0; }
+  #tl-month { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 68px; }
+  #tl-info { color: #666; font-variant-numeric: tabular-nums; min-width: 190px; text-align: right; }
+  #tl-bar button { font-size: 13px; min-width: 30px; }
+  #tl-side { position: absolute; top: 40px; left: 10px; z-index: 10; background: rgba(255,255,255,0.96);
+             border: 1px solid #d8d2cc; border-radius: 5px; padding: 6px 10px; font-size: 12px; }
+  #tl-side label { display: block; margin: 3px 0; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div id="tl-wrap">
+  <div id="tl-map"></div>
+  <div id="tl-side">
+    <label>Basemap <select id="tl-base"></select></label>
+    <label>Opacity <input type="range" id="tl-op" min="0" max="1" step="0.05" value="1"></label>
+    <label><input type="checkbox" id="tl-edges"> Show tile edges</label>
+  </div>
+  <div id="tl-bar">
+    <button id="tl-back" title="One month back">◀</button>
+    <button id="tl-play" title="Play / pause (space)">▶</button>
+    <button id="tl-fwd" title="One month on">▶|</button>
+    <select id="tl-speed" title="Months per second">
+      <option value="5">5/s</option><option value="10" selected>10/s</option><option value="20">20/s</option>
+    </select>
+    <span id="tl-month"></span>
+    <input type="range" id="tl-seek" min="0" max="1" step="1" value="0">
+    <span id="tl-info"></span>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>window.TL_CONFIG = { base: '/glaciers/timelapse/' };</script>
+<script src="https://unpkg.com/maplibre-gl@5.5.0/dist/maplibre-gl.js"></script>
+<script src="{% static 'inventory/js/basemaps.js' %}?v={{ static_v }}"></script>
+<script src="{% static 'inventory/js/ls_proj.js' %}?v={{ static_v }}"></script>
+<script src="{% static 'inventory/js/ls_hash.js' %}?v={{ static_v }}"></script>
+<script src="{% static 'glaciers/js/gl_timelapse.js' %}?v={{ static_v }}"></script>
+{% endblock %}

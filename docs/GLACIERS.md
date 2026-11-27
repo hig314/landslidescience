@@ -992,3 +992,52 @@ there (`faces_wide` kept beside `faces`). Letting the bright-cliff step
 follow an oblique front bin to bin was tried and lost months; backed out.
 Next for Chenega: a flow line through the middle of the front, then the
 bright rim as the face.
+
+## Tiled timelapse: one growing stack (rough-out, 2026-11-27)
+
+Hig, 2026-11-27: the single-video-per-scene frame size came from the Earth
+Engine script; he wants coverage that grows as needs emerge, one animation
+stack, pan and zoom that do not break, and the result to subsume the videos
+assembled so far. Dev only; nothing here is on prod.
+
+**The grid.** The web map's own tiles. 512 px tiles at zoom 12 are 19.1
+Web-Mercator m per pixel = 9.2 m on the ground at 61 N, the radar's 10 m
+(zoom 13 would be 4.6 m: twice too fine). A tile is about 4.7 km.
+**The calendar.** Every tile video holds one frame per calendar month from
+`EPOCH` 2014-10 to the newest month in the set (black before a tile's first
+month, the last frame held across a gap), so a frame number is the same
+month in every tile.
+
+- `tools/glaciers/s1_build/tiles.py NAME...` cuts a built stack into
+  `data/glaciers/s1_tiles/{z}/{x}/{y}.mp4` + `manifest.json` (zoom 12 down
+  to where the scene is under 64 px, zoom 9 for a 10 km scene). A tile's
+  video covers only the part of the tile the scene covers; the manifest
+  holds its corners. Level edges are rounded to even pixels so pieces meet
+  with no gap. Key frame every 5th frame, no B frames (the player seeks).
+  About 2 MB per zoom-12 tile for 146 months; a 10 x 7 km scene is ~25 MB
+  over all levels and takes 30 s to cut.
+- `/glaciers/timelapse/` (`glaciers/templates/glaciers/timelapse.html`,
+  `gl_timelapse.js`, views at the end of `glaciers/videos.py`; shown only
+  where `experimental_enabled()`). **Nothing ever plays.** One clock holds
+  the frame number; a step seeks every tile's video to it, and no tile's
+  frame is copied to the map until all tiles of the level have landed, so a
+  month changes everywhere at once. Measured in Chrome, nine tiles: 8 to 10
+  months a second at the 10/s setting, no screen frame with mixed months;
+  a level change completes in 0.1 to 0.4 s, the level being left staying
+  underneath until then.
+
+**Not done yet (in the order I would do them):**
+1. Two scenes that share a tile overwrite each other's piece. The builder
+   should fetch and cache per tile, so coverage is a list of tiles and a
+   scene is only a request for some.
+2. One satellite pass per scene today; neighbours on different passes will
+   show a seam. Decide per region.
+3. The detector reads `stack.npz` per scene; it should read tiles.
+4. The older videos (Earth Engine exports) enter by Hig's route: fetch one
+   month of the same data over a generous box (that request is its own
+   georeference), match the animation's frame for that month to it (a shift
+   only, the pixel size being known), and the whole video is placed. Then
+   resample onto the grid.
+5. The bytes belong on R2; Django serves them only in dev.
+6. Faces, flow lines and the retreat plot on this page, and this player
+   replacing the placed single videos in `/glaciers/`.

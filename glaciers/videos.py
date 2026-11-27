@@ -624,8 +624,11 @@ def serve_video(request, name):
     path = VIDEO_DIR / name
     if not path.is_file():
         return HttpResponseNotFound()
+    return _ranged(request, path, _TYPES[name.rsplit('.', 1)[-1]])
+
+
+def _ranged(request, path, ctype, cache='public, max-age=31536000, immutable'):
     size = path.stat().st_size
-    ctype = _TYPES[name.rsplit('.', 1)[-1]]
     m = _RANGE.match(request.headers.get('Range', '').strip())
     if m and (m.group(1) or m.group(2)) and size:
         if m.group(1):
@@ -644,5 +647,41 @@ def serve_video(request, name):
         resp = FileResponse(path.open('rb'), content_type=ctype)
         resp['Content-Length'] = str(size)
     resp['Accept-Ranges'] = 'bytes'
-    resp['Cache-Control'] = 'public, max-age=31536000, immutable'
+    resp['Cache-Control'] = cache
     return resp
+
+
+# ---- Tiled timelapse (ROUGH-OUT 2026-11-27; docs/GLACIERS.md "Tiled timelapse")
+# Video tiles on the web map's own grid, one frame per calendar month in
+# every tile, cut by tools/glaciers/s1_build/tiles.py into data/glaciers/
+# s1_tiles/. Dev only until the scheme is settled: the bytes would live on
+# R2, not behind Django.
+TILE_DIR = Path(settings.BASE_DIR) / 'data' / 'glaciers' / 's1_tiles'
+
+
+@require_safe
+def tile_manifest(request):
+    p = TILE_DIR / 'manifest.json'
+    if not p.is_file():
+        return HttpResponseNotFound()
+    resp = HttpResponse(p.read_bytes(), content_type='application/json')
+    resp['Cache-Control'] = 'no-cache'
+    return resp
+
+
+@require_safe
+def serve_tile(request, z, x, y):
+    path = TILE_DIR / str(int(z)) / str(int(x)) / ('%d.mp4' % int(y))
+    if not path.is_file():
+        return HttpResponseNotFound()
+    return _ranged(request, path, 'video/mp4', cache='no-cache')
+
+
+@require_safe
+def timelapse(request):
+    from django.shortcuts import render
+    from .views import _static_v, experimental_enabled
+    if not experimental_enabled():
+        from django.http import Http404
+        raise Http404
+    return render(request, 'glaciers/timelapse.html', {'static_v': _static_v()})
