@@ -304,6 +304,8 @@ def _rows(cur, only=None):
                                             for p in GEOREF_PRODUCTS if p['id'] in geo.get('products', [])]}
                 if geo.get("months"):          # frame k is months[k] (null: label unread), at fps: built, or an Earth Engine export read by s1_videos months
                     v['georef'].update(months=geo['months'], fps=geo.get('fps', 10))
+                if geo.get('build'):                 # the s1_build scene: gl_videos plays its tiles where there are any
+                    v['georef']['build'] = geo['build']
         elif ferr:
             v['state'], v['error'] = 'failed', ferr
         else:

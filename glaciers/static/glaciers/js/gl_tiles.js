@@ -1,0 +1,230 @@
+// Tiled timelapse engine (2026-11-27, docs/GLACIERS.md "Tiled timelapse").
+// Video tiles on the web map's own grid (tools/glaciers/s1_build/tiles.py):
+// every tile holds one frame per calendar month from the manifest's epoch,
+// so one frame number means the same month everywhere.
+//
+// How the tiles are kept in step: nothing ever plays. One clock holds the
+// frame number; a step sets every tile's video to that frame by seeking, and
+// no tile's frame is copied to the map until every tile of the level has
+// landed. A slow tile slows the animation; it never shows a different month
+// from its neighbours.
+//
+// Zooming: the level whose pixels are nearest the screen's is shown. The
+// level being left stays underneath until every tile of the new level has
+// its frame, so a zoom never flashes to the basemap.
+//
+// Used by /glaciers/timelapse/ (gl_timelapse.js) and by the placed videos of
+// /glaciers/ (gl_videos.js). One engine per map:
+//   var tl = GLTiles.create(map, { base: '/glaciers/timelapse/', before: fn -> layer id });
+//   tl.ready.then(...)   manifest loaded (resolves false where there is none)
+//   tl.attach() / tl.detach()      on the map or off it
+//   tl.play(bool), tl.go(frame), tl.step(±1), tl.frameOf('2024-03')
+//   tl.on.frame = function (frame, label) {}; tl.on.state = function () {}
+window.GLTiles = (function () {
+    'use strict';
+    var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function create(map, opts) {
+        var M = null, byLevel = {}, levels = [], scenes = {};
+        var T = {};             // key -> {key, z, m, video, landed, asked, painted}
+        var S = { frame: -1, first: 0, last: 0, playing: false, level: null, opacity: 1, visible: true, rate: 10, due: 0,
+                  attached: false, edges: false };
+        var api = { on: { frame: null, state: null }, S: S, T: T };
+
+        function label(i) {
+            var y0 = +M.epoch.slice(0, 4), m0 = +M.epoch.slice(5, 7) - 1 + i;
+            return MON[m0 % 12] + ' ' + (y0 + Math.floor(m0 / 12));
+        }
+        function frameOf(month) {
+            return (+month.slice(0, 4) - +M.epoch.slice(0, 4)) * 12 + (+month.slice(5, 7)) - (+M.epoch.slice(5, 7));
+        }
+        function bbox(m) { var c = m.coords; return [c[0][0], c[2][1], c[2][0], c[0][1]]; }
+        function wantLevel() {
+            // MapLibre's zoom counts 512 px tiles, as the manifest's levels do
+            var z = Math.round(map.getZoom() + 0.25), best = levels[0];
+            levels.forEach(function (l) { if (Math.abs(l - z) < Math.abs(best - z)) best = l; });
+            return best;
+        }
+        function inView(z) {
+            var b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+            return (byLevel[z] || []).filter(function (t) {
+                var q = bbox(t.m); return q[0] < e && q[2] > w && q[1] < n && q[3] > s;
+            });
+        }
+        function mates(z) { return Object.keys(T).map(function (k) { return T[k]; }).filter(function (x) { return x.z === z; }); }
+        function above(z) {
+            // finer levels sit above coarser ones
+            var ids = Object.keys(T).filter(function (k) { return T[k].z > z && map.getLayer('tl-' + k); });
+            if (ids.length) return 'tl-' + ids[0];
+            if (map.getLayer('tl-edges')) return 'tl-edges';
+            return opts.before ? opts.before() : undefined;
+        }
+        function add(t) {
+            var k = t.key;
+            if (T[k]) return;
+            var e = T[k] = { key: k, z: t.z, m: t.m, video: null, landed: -1, asked: -1, painted: -1 };
+            map.addSource('tl-' + k, { type: 'video', urls: [opts.base + 't/' + k + '.mp4'], coordinates: t.m.coords });
+            map.addLayer({ id: 'tl-' + k, type: 'raster', source: 'tl-' + k,
+                           layout: { visibility: S.visible ? 'visible' : 'none' },
+                           paint: { 'raster-opacity': S.opacity, 'raster-fade-duration': 0 } }, above(t.z));
+            (function hook(tries) {
+                if (T[k] !== e) return;
+                var src = map.getSource('tl-' + k), v = src && src.getVideo && src.getVideo();
+                if (!v) { if (tries < 300) setTimeout(function () { hook(tries + 1); }, 50); return; }
+                e.video = v; v.loop = false; v.muted = true; v.pause();
+                v.addEventListener('play', function () { v.pause(); });      // the source starts it on load
+                v.addEventListener('seeked', function () { if (T[k] === e) landed(e); });
+                seek(e);
+            })(0);
+        }
+        function drop(k) {
+            if (map.getLayer('tl-' + k)) map.removeLayer('tl-' + k);
+            if (map.getSource('tl-' + k)) map.removeSource('tl-' + k);
+            delete T[k];
+        }
+        function seek(e) {
+            if (!e.video || e.asked === S.frame) return;
+            e.asked = S.frame;
+            // mid-frame, so a rounding error cannot land on the neighbour
+            e.video.currentTime = (S.frame + 0.5) / M.fps;
+        }
+        function paint(e) {
+            // VideoSource.prepare copies a frame to the texture only while
+            // the video plays (gl_videos.js found this): copy it ourselves
+            var src = map.getSource('tl-' + e.key);
+            try {
+                if (src && src.texture) {
+                    var gl = map.painter.context.gl;
+                    src.texture.bind(gl.LINEAR, gl.CLAMP_TO_EDGE);
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, e.video);
+                }
+            } catch (err) { /* internals changed */ }
+            e.painted = e.landed;
+        }
+        function landed(e) {
+            e.landed = Math.floor(e.video.currentTime * M.fps + 1e-3);
+            if (e.landed !== S.frame) return seek(e);        // the clock moved while this one was seeking
+            // A level's tiles change month together. (A tile that is new to
+            // the map is painted at once, there being nothing to tear.)
+            var ms = mates(e.z);
+            if (e.painted === -1) paint(e);
+            if (ms.every(function (x) { return x.landed === S.frame; })) {
+                ms.forEach(function (x) { if (x.painted !== x.landed) paint(x); });
+            }
+            map.triggerRepaint();
+            settle();
+        }
+        function settle() {
+            if (S.level != null) {
+                var ms = mates(S.level);
+                if (ms.length && ms.every(function (x) { return x.landed === S.frame; })) {
+                    Object.keys(T).forEach(function (k) { if (T[k].z !== S.level) drop(k); });
+                }
+            }
+            if (api.on.state) api.on.state();
+        }
+        function range() {
+            var ts = mates(S.level).map(function (x) { return x.m; });
+            if (!ts.length) ts = Object.keys(M.tiles).map(function (k) { return M.tiles[k]; });
+            S.first = Math.min.apply(null, ts.map(function (t) { return t.first; }));
+            S.last = Math.max.apply(null, ts.map(function (t) { return t.last; }));
+            if (S.frame < S.first || S.frame > S.last) go(S.frame < 0 ? S.last : Math.max(S.first, Math.min(S.last, S.frame)));
+        }
+        // Which tiles should exist for this view.
+        function sync() {
+            if (!M || !S.attached) return;
+            var z = wantLevel(), want = {};
+            S.level = z;
+            inView(z).forEach(function (t) { want[t.key] = 1; add(t); });
+            Object.keys(T).forEach(function (k) { if (T[k].z === z && !want[k]) drop(k); });
+            range();
+            settle();
+            edges();
+        }
+        function go(f) {
+            S.frame = Math.max(S.first, Math.min(S.last, f));
+            Object.keys(T).forEach(function (k) { seek(T[k]); });
+            if (api.on.frame) api.on.frame(S.frame, label(S.frame));
+        }
+        function edges() {
+            if (!S.edges && !map.getSource('tl-edges')) return;
+            var fc = { type: 'FeatureCollection', features: !S.edges ? [] : Object.keys(T).map(function (k) {
+                var c = T[k].m.coords;
+                return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c.concat([c[0]]) } };
+            }) };
+            if (map.getSource('tl-edges')) map.getSource('tl-edges').setData(fc);
+            else {
+                map.addSource('tl-edges', { type: 'geojson', data: fc });
+                map.addLayer({ id: 'tl-edges', type: 'line', source: 'tl-edges', paint: { 'line-color': '#00e5ff', 'line-width': 1 } });
+            }
+        }
+        function tick(now) {
+            if (!S.attached) return;
+            requestAnimationFrame(tick);
+            if (!S.playing || !M || now < S.due) return;
+            // every tile of the level on screen must hold the current frame first
+            if (!mates(S.level).every(function (x) { return x.landed === S.frame; })) return;
+            S.due = now + 1000 / S.rate;
+            go(S.frame >= S.last ? S.first : S.frame + 1);
+        }
+
+        api.ready = fetch(opts.base + 'manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+            if (!m || !m.tiles) return false;
+            M = api.M = m;
+            Object.keys(m.tiles).forEach(function (k) {
+                var z = +k.split('/')[0];
+                (byLevel[z] = byLevel[z] || []).push({ key: k, z: z, m: m.tiles[k] });
+                scenes[m.tiles[k].scene] = 1;
+            });
+            levels = Object.keys(byLevel).map(Number).sort(function (a, b) { return a - b; });
+            return true;
+        }).catch(function () { return false; });
+        api.has = function (scene) { return !!scenes[scene]; };
+        api.attach = function () {
+            if (!M || S.attached) return;
+            S.attached = true;
+            map.on('moveend', sync);
+            sync();
+            requestAnimationFrame(tick);
+        };
+        api.detach = function () {
+            S.attached = false; S.playing = false;
+            map.off('moveend', sync);
+            Object.keys(T).forEach(drop);
+            if (map.getLayer('tl-edges')) map.removeLayer('tl-edges');
+            if (map.getSource('tl-edges')) map.removeSource('tl-edges');
+        };
+        api.attached = function () { return S.attached; };
+        api.play = function (on) { S.playing = !!on; if (api.on.state) api.on.state(); };
+        api.playing = function () { return S.playing; };
+        api.go = function (f) { if (M) go(f); };
+        api.step = function (d) {                    // wraps both ways
+            if (!M) return;
+            S.playing = false;
+            var n = S.last - S.first + 1;
+            go(S.first + (((S.frame - S.first + d) % n) + n) % n);
+            if (api.on.state) api.on.state();
+        };
+        api.frame = function () { return S.frame; };
+        api.first = function () { return S.first; };
+        api.last = function () { return S.last; };
+        api.label = function (i) { return M ? label(i == null ? S.frame : i) : ''; };
+        api.frameOf = function (month) { return M ? frameOf(month) : -1; };
+        api.setRate = function (r) { S.rate = r; };
+        api.setOpacity = function (o) {
+            S.opacity = o;
+            Object.keys(T).forEach(function (k) { if (map.getLayer('tl-' + k)) map.setPaintProperty('tl-' + k, 'raster-opacity', o); });
+        };
+        api.setVisible = function (v) {
+            S.visible = v;
+            Object.keys(T).forEach(function (k) { if (map.getLayer('tl-' + k)) map.setLayoutProperty('tl-' + k, 'visibility', v ? 'visible' : 'none'); });
+        };
+        api.setEdges = function (on) { S.edges = on; edges(); };
+        api.status = function () {
+            var ks = Object.keys(T);
+            return { level: S.level, tiles: ks.length, landed: ks.filter(function (k) { return T[k].landed === S.frame; }).length };
+        };
+        return api;
+    }
+    return { create: create };
+})();

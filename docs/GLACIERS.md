@@ -1041,3 +1041,15 @@ month in every tile.
 5. The bytes belong on R2; Django serves them only in dev.
 6. Faces, flow lines and the retreat plot on this page, and this player
    replacing the placed single videos in `/glaciers/`.
+
+**In the main viewer (2026-11-27, same day).** The engine is
+`gl_tiles.js` (`GLTiles.create(map, {base, before})`); `gl_timelapse.js` is
+only the bare page. `gl_videos.js` makes one engine (`TL`) and, when a
+placed video's scene (`georef.build`, now in the listing) has tiles in the
+manifest, `showOverlay(id, 'video')` attaches the engine instead of adding
+the single `gv-ov` video: all tiles in view play, not only that scene's.
+The panel's play, slider (months of the shared calendar), arrow keys,
+opacity and date label drive the engine. No manifest (production) means
+`TL.M` is unset and the single video plays as before. The product images
+(Median and the rest) are still the single frames. Checked in Chrome on
+video 139 (`columbia_big`, loaded into dev with its 17 `--wide` faces).
