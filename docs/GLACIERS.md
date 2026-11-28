@@ -647,6 +647,19 @@ reads `georef` as "placed").
 
 ### Start here (as shipped 2026-11-24)
 
+**Where work stopped, 2026-11-28 (nothing below is pushed or deployed;
+production is at ab4f702).** Two threads, both waiting on Hig's review in dev:
+1. *Tiled timelapse, two look directions, on R2*: section "Two look
+   directions, every placed video, R2". Built, uploaded, playing in dev.
+   Next: Hig's review; then the "Still to do before production" list there;
+   then deploy and set `GLACIER_TILES_ON` (two separate approvals).
+   Rebuild: `manage.py s1_videos tilesrc data/glaciers/s1_tiles_src/sources.json`,
+   `tools/glaciers/s1_build/tiles.py --sources ...`, `r2_tiles.sh`.
+2. *Path faces* (Columbia 70 months, Chenega 74, loaded in dev): section
+   "Path faces, last round before the pause", with its "Next" list.
+Nothing was left running. On Nunatak: `glacier_s1_tiles/out` (the tiles,
+3.1 GB, also on R2) and `glacier_s1_tiles/cache` (8 GB, deletable).
+
 **Live on prod** (ead84b5): source `s1auto` in `glacier_obs`, 234 faces:
 Endicott/Dawes 63 (video 112, line 2199), South Sawyer 69 (video 113, line
 149), Sitkagi 102 (video 114, line 280, lake mode; filed under RGI's
