@@ -1294,3 +1294,44 @@ small-frame `columbia` faces still showing were hidden as "Superseded", so
 Columbia shows one S1 face a month. Chenega was cut into tiles
 (`tiles.py chenega`, 10 tiles), so the map's Timelapse button plays it
 with the highlight.
+
+#### Path faces, after Hig's dev review (2026-11-28, later)
+
+Hig: melange in front of the face traced as the face (Chenega 2020-03,
+2020-09, 2024-04, 2024-05, 2026-09; Columbia September months, 2023-09
+north end), clear months unmarked (Chenega 2018-08, 2023-11; Columbia
+2018-11, 2025-01), Columbia January-April 2022 running up the southeast
+margin. Cues offered: the true face is uniform in brightness along its
+length; melange texture differs from the glacier's.
+
+- **Water memory** (`water_memory`): ground that was open water, well
+  inside it, in 3 or more of the months around this one is not glacier
+  this month. Columbia looks 12 months back only (it retreats); Chenega
+  12 each way (it oscillates).
+- **Novelty** (`novelty`, Columbia): ground unlike any of the month's
+  labelled ice (Mahalanobis distance in brightness and fine texture, over
+  1.3 x the ice's own 97th percentile) is not ice whatever the two-class
+  model said. Fixed Columbia 2023-09's north end. Texture alone (no
+  brightness) did not separate Chenega's melange from its ice
+  (`pf_tex1.py`), so it is off there.
+- **End trim** (`end_trim_cos`): a stretch of 300 m or more running along
+  the flow within the outer 35% of the face is a margin or shore leg; the
+  face is cut inside it. Removed the 2022-01 and 2022-04 tails.
+- **Land map**: ground dark in most months is never land (Chenega's calm
+  fjord kept a steady pattern and read as rock, so there was no water in
+  front of the face to label).
+- **Seeds**: `bad_seeds` per glacier (the Chenega months above were among
+  the old detector's 0.9 faces it was seeded from).
+- **Second tier** takes the extended length and one-sided neighbours
+  (Columbia 2025-01 kept); a trace along the scene seam is no face;
+  `ext_step_frac` 0.35; Chenega's clear test compares the iciest point
+  up-glacier with the wettest seaward (`clear_best`), its fjord being too
+  narrow for a fixed offset.
+
+Columbia: 68 of 90 months. Chenega: 35 of 90, median face 2.4 km (was 60
+months at 2.2 km with a 1.1 km clear part); the 30 looked at run the full
+face. 2024-04 and 2026-09 now follow the face; 2018-08 is kept. Still
+missed: Chenega 2020-03 (path still on the melange edge), 2020-09,
+2024-05, 2023-11 (no face kept); Columbia 2018-11 (the ice map calls the
+melange in front ice; only far labels exist that early). Not tried: the
+uniform-brightness-along-the-face cue as a path cost.
