@@ -1271,3 +1271,12 @@ plausibly so. Known doubtful: 2022-09 (through the fjord, position
 plausible), 2022-06 (extension round a melange lobe), 2024-10. Where the
 front crosses the flow line now reads as a clean retreat series, 594 px
 (2018-08) to 1260 px (2026-11).
+
+Chenega with its own rules: 60 of 90 months kept, median face 2.2 km
+with a clear part of 1.1 km (the extension doubles it; the face is about
+2.5 km). A month's own model now fits in 57 of 88 month-fits (was 33 of
+134). Of the 30 looked at (`_pfsheet_chenega_1.jpg`, `_3.jpg`) all lie on
+the face; still short: 2022-03, 2025-03, 2025-05 (0.6-0.8 km); 2026-06
+and 2026-08 sit at the north corner and turn along the shore. There is no
+far-water zone at all (the flow line leaves the frame just past the
+face), which a slightly larger frame would cure.
