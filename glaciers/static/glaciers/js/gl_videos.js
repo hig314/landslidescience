@@ -123,6 +123,7 @@ window.GLVideos = (function () {
             hoverWired = true;
         }
         if (OV.id != null && !map.getSource('gv-ov') && !tilesOnMap()) showOverlay(OV.id, OV.product, false);
+        else if (OV.map && !tilesOnMap()) showTimelapse();
         if (map.getLayer('gv-pt')) map.moveLayer('gv-pt');
         applyVis();
     }
@@ -133,6 +134,7 @@ window.GLVideos = (function () {
         });
         if (ovDate) ovDate.getElement().style.display = v ? '' : 'none';
         if (TL) TL.setVisible(v);
+        mapBtn();
         hlApply();
     }
     // A video placed from its content (georef) is reached from its footprint
@@ -161,7 +163,7 @@ window.GLVideos = (function () {
     // ------------------------------------------------------------------
     // Placed videos: the footprint boxes, and one overlay drawn in place
     // ------------------------------------------------------------------
-    var OV = { id: null, product: null, opacity: 0.9, tiles: false, hl: false, ym: null }, ovEl = null, hoverId = null, hoverWired = false;
+    var OV = { id: null, product: null, opacity: 0.9, tiles: false, hl: false, ym: null, map: false }, ovEl = null, hoverId = null, hoverWired = false;
     // The tiled timelapse (gl_tiles.js): a built video whose scene has been
     // cut into tiles plays from them, in step with every other scene in view,
     // at any zoom. Where there are no tiles (production, today) TL.M stays
@@ -178,7 +180,7 @@ window.GLVideos = (function () {
         return ['all', ['==', ['get', 'kind'], 'terminus'], ['<=', ['get', 'ym0'], m], ['>=', ['get', 'ym1'], m]];
     }
     function hlApply() {
-        var on = OV.hl && OV.id != null && OV.product === 'video' && visible();
+        var on = OV.hl && (OV.id != null || OV.map) && OV.product === 'video' && visible();
         if (on && map.getSource('gx') && !map.getLayer('gv-hl')) {
             map.addLayer({ id: 'gv-hl-casing', type: 'line', source: 'gx', 'source-layer': 'obs', filter: hlFilter(),
                            layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -253,7 +255,7 @@ window.GLVideos = (function () {
         if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
         if (map.getSource('gv-ov')) map.removeSource('gv-ov');
         if (TL) TL.detach();
-        OV.id = null; OV.product = null; OV.tiles = false; OV.ym = null;
+        OV.id = null; OV.product = null; OV.tiles = false; OV.ym = null; OV.map = false;
         hlApply();
         ovPanel();
     }
@@ -267,7 +269,7 @@ window.GLVideos = (function () {
         // the same tiled video put back after a basemap change keeps its month
         var keep = (OV.tiles && OV.id === id && product === 'video') ? { f: TL.frame(), playing: TL.playing() } : null;
         if (TL) TL.detach();
-        OV.id = id; OV.product = product; OV.tiles = product === 'video' && tiled(v);
+        OV.id = id; OV.product = product; OV.tiles = product === 'video' && tiled(v); OV.map = false;
         var coords = corners(v.georef.bounds);
         if (OV.tiles) {
             TL.setOpacity(OV.opacity); TL.setVisible(visible());
@@ -296,6 +298,55 @@ window.GLVideos = (function () {
         if (fit) fitTo(v);
         ovPanel();
     }
+    // The timelapse as a property of the MAP (Hig, 2026-11-27): one button on
+    // the map plays whatever Sentinel-1 timelapse covers the view, and is
+    // greyed out where none does. Tiles if the view has any (every scene in
+    // view, one clock); else the placed video nearest the middle of the view.
+    var tlBtn = null;
+    function videoInView() {
+        var b = map.getBounds(), c = map.getCenter(), best = null, bd = Infinity;
+        placed().forEach(function (v) {
+            var q = v.georef.bounds;
+            if (!(q[0] < b.getEast() && q[2] > b.getWest() && q[1] < b.getNorth() && q[3] > b.getSouth())) return;
+            var d = Math.pow((q[0] + q[2]) / 2 - c.lng, 2) + Math.pow(((q[1] + q[3]) / 2 - c.lat) * 2, 2);
+            if (d < bd) { bd = d; best = v; }
+        });
+        return best;
+    }
+    function showTimelapse() {
+        dropDate();
+        if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
+        if (map.getSource('gv-ov')) map.removeSource('gv-ov');
+        // put back after a basemap change, or taken over from a tiled video: the month is kept
+        var keep = OV.tiles ? { f: TL.frame(), playing: TL.playing() } : null;
+        TL.detach();
+        OV.id = null; OV.product = 'video'; OV.tiles = true; OV.map = true;
+        TL.setOpacity(OV.opacity); TL.setVisible(visible());
+        TL.attach();
+        if (keep) TL.go(keep.f);
+        TL.play(keep ? keep.playing : true);
+        ovPanel();
+    }
+    function mapBtn() {
+        if (!map) return;
+        if (!tlBtn) {
+            tlBtn = document.createElement('button');
+            tlBtn.type = 'button'; tlBtn.className = 'gv-tlbtn'; tlBtn.textContent = '▶ Timelapse';
+            map.getContainer().appendChild(tlBtn);
+            tlBtn.addEventListener('click', function () {
+                if (TL && TL.M && TL.covers()) return showTimelapse();
+                var v = videoInView();
+                if (v) showOverlay(v.id, 'video', false);
+            });
+            map.on('moveend', mapBtn);
+        }
+        var open = OV.id != null || OV.map;
+        var can = (TL && TL.M && TL.covers()) || !!videoInView();
+        tlBtn.style.display = (open || !visible()) ? 'none' : '';
+        tlBtn.disabled = !can;
+        tlBtn.title = can ? 'Play the Sentinel-1 timelapse of this view on the map'
+                          : 'No Sentinel-1 timelapse covers this view';
+    }
     // One frame on or back, paused, landing mid-frame. Earth Engine exports
     // (and build.py) run at 10 fps; a built video says so in georef.fps.
     function stepFrame(vid, d) {
@@ -312,6 +363,7 @@ window.GLVideos = (function () {
         var src = map.getSource('gv-ov');
         return src && src.getVideo ? src.getVideo() : null;
     }
+    var MAPV = { caption: 'Sentinel-1 timelapse', georef: { months: true, products: [] } };
     function ovPanel() {
         if (!ovEl) {
             ovEl = document.createElement('div');
@@ -336,9 +388,11 @@ window.GLVideos = (function () {
             });
         }
         var v = OV.id != null ? byId[OV.id] : null;
+        mapBtn();
+        if (!v && OV.map) v = MAPV;          // the map's own timelapse: no one video, so no products and no frame to zoom to
         if (!v || !visible()) { ovEl.style.display = 'none'; ovEl.innerHTML = ''; return; }
         ovEl.style.display = '';
-        var opts = [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }].concat(v.georef.products);
+        var opts = v === MAPV ? [] : [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }].concat(v.georef.products);
         ovEl.innerHTML =
             '<div class="gv-ovh"><b title="' + esc(v.caption || '') + '">' + esc((v.caption || v.kind_label).slice(0, 40)) + '</b>' +
             '<button type="button" data-a="close" title="Remove from the map">×</button></div>' +
@@ -353,14 +407,14 @@ window.GLVideos = (function () {
                   (v.georef.months ? '<div class="gv-ovv"><label title="Draw heavy the ice faces, from every source, whose dates include the month on screen"><input type="checkbox" data-a="hl"' + (OV.hl ? ' checked' : '') + '> Highlight this month\'s faces</label></div>' : '')
                 : '') +
             '<div class="gv-ovv"><span>Opacity</span><input type="range" data-a="op" min="0.1" max="1" step="0.05" value="' + OV.opacity + '">' +
-            '<button type="button" data-a="zoom" title="Zoom to the video">Zoom</button></div>' +
+            (v === MAPV ? '' : '<button type="button" data-a="zoom" title="Zoom to the video">Zoom</button>') + '</div>' +
             (v.georef.grade && v.georef.grade !== 'good'
                 ? '<div class="rt-sub">Placed from its content, ' + esc(v.georef.grade) + ' match: check the fit against the outlines.</div>' : '');
         Array.prototype.forEach.call(ovEl.querySelectorAll('[data-p]'), function (b) {
             b.addEventListener('click', function () { showOverlay(OV.id, b.getAttribute('data-p'), false); });
         });
         ovEl.querySelector('[data-a=close]').addEventListener('click', clearOverlay);
-        ovEl.querySelector('[data-a=zoom]').addEventListener('click', function () { fitTo(v); });
+        if (v !== MAPV) ovEl.querySelector('[data-a=zoom]').addEventListener('click', function () { fitTo(v); });
         ovEl.querySelector('[data-a=op]').addEventListener('input', function (e) {
             OV.opacity = +e.target.value;
             if (map.getLayer('gv-ov')) map.setPaintProperty('gv-ov', 'raster-opacity', OV.opacity);
@@ -731,6 +785,8 @@ window.GLVideos = (function () {
                 el.kind.innerHTML = d.kinds.map(function (k) { return '<option value="' + k.id + '">' + esc(k.label) + '</option>'; }).join('');
             }
             if (map.isStyleLoaded()) addLayers();
+            mapBtn();
+            if (TL) TL.ready.then(mapBtn);
         });
     }
 

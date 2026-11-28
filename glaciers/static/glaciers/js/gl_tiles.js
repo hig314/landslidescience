@@ -205,6 +205,8 @@ window.GLTiles = (function () {
             if (map.getSource('tl-edges')) map.removeSource('tl-edges');
         };
         api.attached = function () { return S.attached; };
+        // is any tile in the map's view (whether attached or not)
+        api.covers = function () { return !!M && inView(levels[levels.length - 1]).length > 0; };
         api.play = function (on) { S.playing = !!on; if (api.on.state) api.on.state(); };
         api.playing = function () { return S.playing; };
         api.go = function (f) { if (M) go(f); };

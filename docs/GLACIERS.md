@@ -1132,3 +1132,27 @@ texture neighbours was that bias, not evidence against the face. Use
 texture to say which side is ice, and the brightness edge (as
 `faces_local` does) to place the line; score each stretch of a trace, not
 the whole.
+
+### The timelapse as a property of the map (2026-11-27)
+
+Hig: access to the videos should belong to the map, not to the face traces
+or a video's box. `gl_videos.js` puts one button on the map, "▶ Timelapse"
+(`mapBtn`, `.gv-tlbtn`), greyed out where nothing covers the view. Pressed,
+it plays the tiles in view (`showTimelapse`: `OV.map`, no single video, so
+the panel has no products and no Zoom); where the view has no tiles
+(production today) it plays the placed video nearest the middle of the view.
+A video's box and corner dot still open that video and its products.
+
+### Columbia: one face a month (dev, 2026-11-27)
+
+With two Columbia builds loaded, months had two faces. Each month's faces
+were looked at over that month's image and all but the best hidden through
+the rejection table (`glacier_face_rejects`, user `claude`, the note says
+"Duplicate: ..." or "Bad: ..."), so each can be restored from the glacier's
+rejected list. 23 months remain, one face each. Hidden as bad, not as
+duplicates: `columbia:2019-08`, `columbia:2021-09`, `columbia:2022-04`,
+`columbia_big:2025-03`. A rejection is keyed on build and month, so it will
+also hide a better face a later detector run makes for that month: clear
+the "Bad" rows when the detector is re-run. Kept with known flaws (the face
+stretch is right, a leg runs on along the margin or shore): 2022-01,
+2022-11, 2022-12, 2023-05, 2024-02, 2024-03.
