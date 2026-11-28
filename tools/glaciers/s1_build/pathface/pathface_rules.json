@@ -1,0 +1,52 @@
+{
+  "_about": "Path-face rules. A month's rule = default, then its season, then the glacier, then the glacier's season (later wins). Lengths in px (10 m).",
+  "default": {
+    "min_run_px": 150,
+    "gap_px": 10,
+    "clear_thr": 0.5,
+    "keep_clear": 0.75,
+    "clear_offsets": [
+      20,
+      30,
+      40
+    ],
+    "label_margin_px": 30,
+    "own_min_px": 2000,
+    "snap_px": 30,
+    "ext_gap_px": 8,
+    "ext_step_frac": 0.5,
+    "ext_min_db": 2.0,
+    "spike_down_px": 20,
+    "spike_up_px": 50,
+    "confirm_run_px": 100,
+    "confirm_px": 15
+  },
+  "seasons": {
+    "summer": {
+      "months": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "clear_thr": 0.6,
+      "keep_clear": 0.85,
+      "shape_px": 25
+    }
+  },
+  "glaciers": {
+    "chenega": {
+      "min_run_px": 60,
+      "clear_offsets": [
+        10,
+        15,
+        20
+      ],
+      "label_margin_px": 10,
+      "own_min_px": 500,
+      "seasons": {},
+      "confirm_run_px": 40,
+      "confirm_px": 10
+    }
+  }
+}

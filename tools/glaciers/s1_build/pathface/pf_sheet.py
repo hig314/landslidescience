@@ -7,24 +7,24 @@ Q = os.path.dirname(os.path.abspath(__file__))
 NAME = os.environ.get('PFNAME', 'columbia_big'); Wd = Q if NAME == 'columbia_big' else os.path.join(Q, 'pf_' + NAME)
 z = np.load(os.path.join(Wd, 'pf_crop.npz'))
 ms = [str(m) for m in z['months']]; vv, vh = z['vv'], z['vh']
-P = json.load(open(os.path.join(Wd, 'pf_paths.json')))
-mr = int(sys.argv[1]) if len(sys.argv) > 1 else 150
+P = json.load(open(os.path.join(Wd, 'pf_faces.json')))
 tiles = []
 W = min(560, vv.shape[1] // 2 * 2, vv.shape[2] // 2 * 2)
+only = set(sys.argv[1:])
 for m in ms:
     o = P.get(m)
-    if not o or o['run'][1] - o['run'][0] < mr:
+    if not o or (only and m not in only):
         continue
-    k = ms.index(m); p = np.array(o['coords']); a, b = o['run']
-    cx, cy = p[a:b + 1].mean(0)
+    k = ms.index(m); p = np.array(o['coords']); a, b = o['clear']
+    cx, cy = p.mean(0)
     x0 = int(min(max(0, cx - W / 2), vv.shape[2] - W)); y0 = int(min(max(0, cy - W / 2), vv.shape[1] - W))
     raw = Image.fromarray(fk.render(vv[k][y0:y0 + W, x0:x0 + W], vh[k][y0:y0 + W, x0:x0 + W]))
     im = raw.copy(); d = ImageDraw.Draw(im)
     q = [(x - x0, y - y0) for x, y in p]
-    d.line(q[:a + 1], fill=(255, 60, 60), width=1); d.line(q[b:], fill=(255, 60, 60), width=1)
-    d.line(q[a:b + 1], fill=(0, 255, 255), width=2)
+    d.line(q, fill=(255, 255, 0), width=2)              # the face as extended
+    d.line(q[a:b + 1], fill=(0, 255, 255), width=2)     # its clear stretch
     pair = Image.new('RGB', (W, W // 2)); pair.paste(raw.resize((W // 2, W // 2)), (0, 0)); pair.paste(im.resize((W // 2, W // 2)), (W // 2, 0))
-    ImageDraw.Draw(pair).text((4, 4), '%s  %.1f km clear' % (m, (b - a) / 100), fill='white')
+    ImageDraw.Draw(pair).text((4, 4), '%s  %.1f km (%.1f clear)' % (m, len(p) / 100, (b - a) / 100), fill='white')
     tiles.append(pair)
 cols = 3; per = 15
 for s in range(0, len(tiles), per):

@@ -1229,3 +1229,45 @@ face about 2.5 km wide. The front barely moves, so the "water where both
 neighbours have water, 300 m clear" rule leaves almost none: only 33 of
 the 134 month-fits over the two rounds had labels enough for a month's own
 model; the rest used the all-months model.
+
+#### Path faces, second day (2026-11-28): rules by glacier and season, extension, time and shape filters
+
+Hig: keep improving, extend the partial traces, consider glacier-specific
+and season-specific rule parameters.
+
+- **Rules file** `pathface_rules.json` (beside `pathface.py`). A month's
+  rule is `default`, then its season, then the glacier, then the glacier's
+  season; later wins (`rule(month)`). Today: `summer` (June to September)
+  asks a clearer stretch (`clear_thr` 0.6, `keep_clear` 0.85) and sets
+  `shape_px`; `chenega` has shorter lengths, nearer clear offsets
+  (100-200 m, not 200-400 m), a 100 m label margin (not 300 m) and a lower
+  bar for a month's own model, its front being narrow and nearly still.
+- **Extension.** Beyond the clear stretch the face carries on along the
+  path while the image keeps the same kind of step across it: same sign as
+  the clear stretch's median step, and at least half its size (2 dB at
+  least), across gaps of 80 m. Columbia November 2026: the clear 1.5 km is
+  the shadowed part, and the extension carries it up the bright north end
+  (3.0 km); the tails to the walls over debris do not pass.
+- **Kept** = a clear stretch of `min_run_px` at `keep_clear`; then the
+  time filter (`facekit.drop_spikes` on where the path crosses the flow
+  line); then a **second tier**, a shorter stretch (`confirm_run_px`) that
+  crosses the line between the kept faces either side of it in time, give
+  or take `confirm_px`; then the **summer shape rule**: the clear stretch
+  must lie within `shape_px` plus half of what the front moved between the
+  nearest faces kept in the other seasons (a melange edge can cross the
+  flow line in the right place and lie the wrong way: Columbia August and
+  September 2024, 36-39 px off, dropped). Reviewed faces are exempt from
+  the filters.
+- **The scene seam** was an edge in the ice map (unpredicted pixels read
+  as 0): the map is now filled from where it was predicted. February 2019
+  moved from the seam onto the face.
+- **Two passes in one run**, the first with the reviewed (or seed) faces
+  alone as the known ones, the second with those it kept added, so a run
+  no longer depends on the run before it.
+
+Columbia: 58 of 90 months kept, median face 3.2 km (clear part 3.0 km).
+The 28 months of 2023-26 were looked at again and all lie on the face or
+plausibly so. Known doubtful: 2022-09 (through the fjord, position
+plausible), 2022-06 (extension round a melange lobe), 2024-10. Where the
+front crosses the flow line now reads as a clean retreat series, 594 px
+(2018-08) to 1260 px (2026-11).

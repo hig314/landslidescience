@@ -16,6 +16,21 @@ LEGS = {'2022-01', '2022-11', '2022-12', '2024-01', '2024-02', '2024-03'} if os.
 SKIP = {'2023-05'}                                                             # Hig 2026-11-27: wrong
 
 
+def rule(month=None):
+    """The rule set for one month of this glacier (pathface_rules.json): default < season < glacier < glacier's season."""
+    J = json.load(open(os.path.join(Q, 'pathface_rules.json')))
+    r = dict(J['default'])
+    g = J.get('glaciers', {}).get(NAME, {})
+    mo = int(month[5:7]) if month else None
+    for name, s_ in J.get('seasons', {}).items():
+        if mo in s_.get('months', []):
+            r.update({k: v for k, v in s_.items() if k != 'months'}); r['season'] = name
+    r.update({k: v for k, v in g.items() if k != 'seasons'})
+    if r.get('season'):
+        r.update(g.get('seasons', {}).get(r['season'], {}))
+    return r
+
+
 def load():
     z = np.load(os.path.join(W, 'pf_crop.npz'))
     D = {k: z[k] for k in ('vv', 'vh', 'channel', 'line', 'box', 'T', 'cor')}
@@ -121,6 +136,7 @@ def land_map(D, dist):
 def train(D):
     from sklearn.ensemble import HistGradientBoostingClassifier
     A, dist, side = along_field(D)
+    RG = rule()
     L = land_map(D, dist)
     print('land: %.0f%% of the crop (channel was %.0f%% not land)' % (100 * (L > 0.5).mean(), 100 * D['channel'].mean()), flush=True)
     ms = D['months']; F = D['faces']
@@ -161,10 +177,10 @@ def train(D):
             # between two reviewed faces: ice where both have ice, water where both have water, 300 m clear of each
             ice = far_ice.copy(); wat = far_wat.copy()
             if nxt:
-                u = SL[nxt[0]][0] & (SL[nxt[0]][2] > 30)
+                u = SL[nxt[0]][0] & (SL[nxt[0]][2] > RG['label_margin_px'])
                 ice |= (u & SL[prev[-1]][0]) if prev else u
             if prev:
-                v = SL[prev[-1]][1] & (SL[prev[-1]][2] > 30)
+                v = SL[prev[-1]][1] & (SL[prev[-1]][2] > RG['label_margin_px'])
                 wat |= (v & SL[nxt[0]][1]) if nxt else v
         ice &= ok; wat &= ok
         LAB[m] = (ice, wat)
@@ -191,7 +207,7 @@ def train(D):
         if m in old and np.array_equal(old[m], ice.astype(np.int8) - wat.astype(np.int8)):
             continue
         Fc = np.load(os.path.join(W, 'pf_feat', '%s.npy' % m))
-        if ice.sum() >= 2000 and wat.sum() >= 2000:
+        if ice.sum() >= RG['own_min_px'] and wat.sum() >= RG['own_min_px']:
             Xm, Ym = [], []
             for M, y in ((ice, 1), (wat, 0)):
                 i, j = np.nonzero(M); p = rng.choice(len(i), min(6000, len(i)), replace=False)
@@ -225,11 +241,11 @@ def walls(D, side):
     return ch, edge & (side > 0), edge & (side < 0)
 
 
-def face_path(Pk, ch, wl, wr, ux, uy, es=0.07, excl=None):
+def face_path(Pk, ch, wl, wr, ux, uy, es=0.07, excl=None, known=None):
     """Least-cost path from one wall to the other along the ice edge of Pk. Returns (coords xy, evidence along it)."""
     from scipy.ndimage import gaussian_filter
     from skimage.graph import MCP_Geometric
-    G = gaussian_filter(fill_out(Pk.astype(np.float32), ch), 2.0)
+    G = gaussian_filter(fill_out(Pk.astype(np.float32), ch if known is None else known), 2.0)
     gy, gx = np.gradient(G)
     mag = np.hypot(gx, gy)
     cos = (gx * ux + gy * uy) / np.maximum(mag, 1e-6)
@@ -274,7 +290,7 @@ def refine(p, B, ch, wl, wr, R=30, gs=1.0, lam=0.5):
     return np.array(m.traceback(end))[:, ::-1].astype(float)
 
 
-def clear_along(p, G, ux, uy, up=25, dn=10):
+def clear_along(p, G, ux, uy, offs=(20, 30, 40)):
     """Per path point: smoothed P `up` px on the up-glacier side minus `dn` px on the other, across the path."""
     h, w = G.shape
     k = 6
@@ -286,11 +302,47 @@ def clear_along(p, G, ux, uy, up=25, dn=10):
         if n[0] * ux[y, x] + n[1] * uy[y, x] < 0:
             n = -n
         at = lambda q: G[min(h - 1, max(0, int(round(q[1])))), min(w - 1, max(0, int(round(q[0]))))]
-        out[i] = np.mean([at(p[i] + o * n) for o in (20, 30, 40)]) - np.mean([at(p[i] - o * n) for o in (20, 30, 40)])
+        out[i] = np.mean([at(p[i] + o * n) for o in offs]) - np.mean([at(p[i] - o * n) for o in offs])
     return out
 
 
-def paths(D, show):
+def runs_of(good, gap):
+    """Longest run of True, bridging gaps of up to `gap`: (first, last), or (0, 0)."""
+    runs, i = [], 0
+    while i < len(good):
+        if good[i]:
+            j = i; g = 0; last = i
+            while j + 1 < len(good) and g <= gap:
+                j += 1
+                if good[j]: last = j; g = 0
+                else: g += 1
+            runs.append((i, last)); i = j + 1
+        else:
+            i += 1
+    return max(runs, key=lambda r: r[1] - r[0]) if runs else (0, 0)
+
+
+def extend(a, b, ok, gap):
+    """Carry a run [a, b] outwards over points that are `ok`, across gaps of up to `gap`."""
+    n = len(ok)
+    i, g, lo = a, 0, a
+    while i > 0 and g <= gap:
+        i -= 1
+        if ok[i]: lo = i; g = 0
+        else: g += 1
+    i, g, hi = b, 0, b
+    while i < n - 1 and g <= gap:
+        i += 1
+        if ok[i]: hi = i; g = 0
+        else: g += 1
+    return lo, hi
+
+
+def paths(D, show, _pass=1):
+    # two passes, so a run does not depend on the run before it: first with the reviewed (or seed) faces
+    # alone as the known faces, then with those it kept added
+    if _pass == 1 and not show:
+        D['faces'] = {m: f for m, f in D['faces'].items() if m in D['reviewed']}
     from scipy.ndimage import gaussian_filter
     from PIL import Image, ImageDraw
     A, dist, side = along_field(D)
@@ -299,6 +351,7 @@ def paths(D, show):
     ch, wl, wr = walls(D, side)
     P = np.load(os.path.join(W, 'pf_P.npy'))
     LBL = np.load(os.path.join(W, 'pf_labels.npz'))
+    OKM = D['channel'] & (np.load(os.path.join(W, 'pf_land.npy')) < 0.5)
     EXL = np.load(os.path.join(W, 'pf_excl.npz'))
     out = {}
     tiles = []
@@ -320,28 +373,29 @@ def paths(D, show):
             on = np.ones(ex.shape, bool); f = D['faces'][m].round().astype(int)
             on[f[:, 1].clip(0, ex.shape[0] - 1), f[:, 0].clip(0, ex.shape[1] - 1)] = False
             ex &= distance_transform_edt(on) > 170
-        r = face_path(P[k], ch, wl, wr, ux, uy, excl=ex)
+        r = face_path(P[k], ch, wl, wr, ux, uy, excl=ex, known=OKM)
         if r is None:
             continue
         p0, E, G = r
         B = (np.nan_to_num(D['vv'][k], nan=-25.0, neginf=-25.0) + np.nan_to_num(D['vh'][k], nan=-32.0, neginf=-32.0)) / 2
-        p = refine(p0, B, ch, wl, wr)
-        c = clear_along(p, G, ux, uy)
+        R = rule(m)
+        p = refine(p0, B, ch, wl, wr, R=R['snap_px'])
+        c = clear_along(p, G, ux, uy, R['clear_offsets'])
+        # the brightness step across the path (up-glacier side minus the other, dB, 30-60 m out)
+        from scipy.ndimage import gaussian_filter as _gf
+        st = clear_along(p, _gf(B, 1.5), ux, uy, (3, 4, 5, 6))
         # the clear stretch: the longest run with c > 0.5, bridging gaps of up to 10 px
-        good = c > 0.5
-        runs, i = [], 0
-        while i < len(good):
-            if good[i]:
-                j = i; gap = 0; last = i
-                while j + 1 < len(good) and gap <= 10:
-                    j += 1
-                    if good[j]: last = j; gap = 0
-                    else: gap += 1
-                runs.append((i, last)); i = j + 1
-            else:
-                i += 1
-        a_, b_ = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, 0)
-        out[m] = {'coords': p.tolist(), 'clear': float(good.mean()), 'len': len(p), 'run': [int(a_), int(b_)],
+        good = c > R['clear_thr']
+        a_, b_ = runs_of(good, R['gap_px'])
+        # extension (Hig, 2026-11-28): beyond the clear stretch the face carries on while the image keeps
+        # the same kind of step across it (same sign, at least ext_step_frac of the clear stretch's median)
+        e0, e1 = a_, b_
+        if b_ > a_:
+            s0 = float(np.median(st[a_:b_ + 1]))
+            need = max(R['ext_min_db'], R['ext_step_frac'] * abs(s0))
+            e0, e1 = extend(a_, b_, good | (np.sign(s0) * st >= need), R['ext_gap_px'])
+        ic = int(np.argmin(dist[p[:, 1].astype(int), p[:, 0].astype(int)]))
+        out[m] = {'coords': p.tolist(), 'clear': float(good.mean()), 'len': len(p), 'run': [int(a_), int(b_)], 'ext': [int(e0), int(e1)], 'cross': float(A[int(p[ic, 1]), int(p[ic, 0])]),
                   'run_clear': float(good[a_:b_ + 1].mean()) if b_ > a_ else 0.0}
         if m in D['faces']:
             from scipy.spatial import cKDTree
@@ -356,7 +410,7 @@ def paths(D, show):
                 d.line([tuple(q) for q in D['faces'][m]], fill=(255, 255, 0), width=1)
             d.line([tuple(q) for q in p0], fill=(255, 255, 255), width=1)
             for i in range(len(p) - 1):
-                d.line([tuple(p[i]), tuple(p[i + 1])], fill=(0, 255, 255) if c[i] > 0.5 else (255, 60, 60), width=2)
+                d.line([tuple(p[i]), tuple(p[i + 1])], fill=(0, 255, 255) if a_ <= i <= b_ else (255, 255, 0) if e0 <= i <= e1 else (255, 60, 60), width=2)
             d.text((6, 6), '%s  clear %.2f' % (m, out[m]['clear']), fill='white')
             pa = np.repeat((np.clip(P[k].astype(np.float32), 0, 1) * 255).astype(np.uint8)[..., None], 3, -1)
             lb = LBL[m]
@@ -384,10 +438,66 @@ def paths(D, show):
     else:
         json.dump(out, open(os.path.join(W, 'pf_paths.json'), 'w'))
         # faces sure enough to label their neighbours in time: a clear stretch of 1.5 km or more
-        auto = {m: o['coords'][o['run'][0]:o['run'][1] + 1] for m, o in out.items()
-                if m not in D['reviewed'] and o['run'][1] - o['run'][0] >= int(os.environ.get('PFMINRUN', 150)) and o['run_clear'] >= 0.9}
+        # kept: a clear stretch long enough and clear enough for its season, then the time filter
+        ks = [m for m in D['months'] if m in out and out[m]['run'][1] - out[m]['run'][0] >= rule(m)['min_run_px']
+              and out[m]['run_clear'] >= rule(m)['keep_clear']]
+        R0 = rule()
+        keep = fk.drop_spikes([out[m]['cross'] for m in ks], tol=R0['spike_down_px'], up_tol=R0['spike_up_px'])
+        spikes = [ks[i] for i in range(len(ks)) if i not in keep and ks[i] not in D['reviewed']]
+        keep = [i for i in range(len(ks)) if ks[i] not in spikes]
+        ks = [ks[i] for i in keep]
+        # second tier: a shorter clear stretch stands when the faces kept either side of it in time agree on
+        # where the front is (it crosses the flow line between them, give or take confirm_px)
+        conf = []
+        for m in D['months']:
+            if m in ks or m not in out:
+                continue
+            R = rule(m); o = out[m]
+            if o['run'][1] - o['run'][0] < R['confirm_run_px'] or o['run_clear'] < R['keep_clear']:
+                continue
+            before = [x for x in ks if x < m]; after = [x for x in ks if x > m]
+            if not before or not after:
+                continue
+            c0, c1 = sorted((out[before[-1]]['cross'], out[after[0]]['cross']))
+            if c0 - R['confirm_px'] <= o['cross'] <= c1 + R['confirm_px']:
+                conf.append(m)
+        ks = sorted(ks + conf)
+        print('confirmed by their neighbours: %s' % (' '.join(conf) or 'none'))
+        # seasonal shape rule (summer: a wet glacier and melange look alike, and the path can take a melange
+        # edge that crosses the flow line in the right place but lies the wrong way): the clear stretch must
+        # lie near the nearest faces kept in the other seasons, give or take half of what the front moved
+        # between them plus shape_px
+        from scipy.spatial import cKDTree
+        cs = lambda m: np.array(out[m]['coords'][out[m]['run'][0]:out[m]['run'][1] + 1])
+        firm = [m for m in ks if rule(m).get('shape_px') is None]
+        odd = []
+        for m in list(ks):
+            sp = rule(m).get('shape_px')
+            if sp is None:
+                continue
+            b4 = [x for x in firm if x < m]; af = [x for x in firm if x > m]
+            refs = ([b4[-1]] if b4 else []) + ([af[0]] if af else [])
+            if not refs:
+                continue
+            d = np.min([cKDTree(cs(r)).query(cs(m))[0] for r in refs], 0)
+            moved = float(np.median(cKDTree(cs(refs[0])).query(cs(refs[1]))[0])) if len(refs) == 2 else 0.0
+            if m not in D['reviewed'] and np.median(d) > 0.5 * moved + sp * (1 if len(refs) == 2 else 2):
+                odd.append('%s (%.0f px off, front moved %.0f)' % (m, np.median(d), moved)); ks.remove(m)
+        print('summer faces unlike their neighbours, dropped: %s' % ('; '.join(odd) or 'none'))
+        faces = {m: {'coords': out[m]['coords'][out[m]['ext'][0]:out[m]['ext'][1] + 1],
+                     'clear': [out[m]['run'][0] - out[m]['ext'][0], out[m]['run'][1] - out[m]['ext'][0]],
+                     'run_clear': out[m]['run_clear'], 'cross': out[m]['cross']} for m in ks}
+        json.dump(faces, open(os.path.join(W, 'pf_faces.json'), 'w'))
+        auto = {m: out[m]['coords'][out[m]['run'][0]:out[m]['run'][1] + 1] for m in ks if m not in D['reviewed']}
         json.dump(auto, open(os.path.join(W, 'pf_auto.json'), 'w'))
-        print('accepted for labels: %d months (%s)' % (len(auto), ' '.join(sorted(auto))))
+        ln = [len(f['coords']) for f in faces.values()]; cl = [f['clear'][1] - f['clear'][0] for f in faces.values()]
+        print('pass %d: ' % _pass, end='')
+        print('kept %d of %d months; spikes dropped: %s; median face %.1f km (clear part %.1f km)'
+              % (len(ks), len(out), ' '.join(spikes) or 'none', np.median(ln) / 100 if ln else 0, np.median(cl) / 100 if cl else 0))
+        if _pass == 1:
+            for m, c in auto.items():
+                D['faces'][m] = np.array(c)
+            return paths(D, show, 2)
 
 
 TAG = 'a'
