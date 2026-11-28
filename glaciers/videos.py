@@ -48,6 +48,7 @@ Positions along lines are metric fractions, as everywhere in network.py.
 import json
 import logging
 import math
+import os
 import re
 import secrets
 import threading
@@ -657,12 +658,16 @@ def _ranged(request, path, ctype, cache='public, max-age=31536000, immutable'):
 # Video tiles on the web map's own grid, one frame per calendar month in
 # every tile, two layers (ascending, descending), cut by
 # tools/glaciers/s1_build/tiles.py. The bytes and the manifest live on R2
-# (settings.GLACIER_TILES_URL), which the browser reads directly: the bucket
+# (TILES_URL below), which the browser reads directly: the bucket
 # allows this site's origin. A copy under data/glaciers/s1_tiles/ wins where
 # there is one, and dev (another origin, which the bucket does not allow)
 # passes R2's bytes through this server instead.
-# settings.GLACIER_TILES_ON off = no manifest = the single videos play.
+# TILES_ON off = no manifest = the single videos play.
 TILE_DIR = Path(settings.BASE_DIR) / 'data' / 'glaciers' / 's1_tiles'
+# Read from the environment here, not in landslidescience/settings.py, which
+# belongs to the main work stream (WORKSTREAMS.md).
+TILES_URL = os.environ.get('GLACIER_TILES_URL', 'https://lidar.landslidescience.org/glaciers/s1_tiles/')
+TILES_ON = os.environ.get('GLACIER_TILES_ON', 'true' if settings.DEBUG else 'false').lower() == 'true'
 _MAN = {'t': 0.0, 'body': None}
 
 
@@ -670,7 +675,7 @@ def _r2_manifest():
     import time
     if _MAN['body'] is None or time.time() - _MAN['t'] > 300:
         try:
-            with urllib.request.urlopen(urllib.request.Request(settings.GLACIER_TILES_URL + 'manifest.json', headers=_UA),
+            with urllib.request.urlopen(urllib.request.Request(TILES_URL + 'manifest.json', headers=_UA),
                                         timeout=20) as r:
                 _MAN['body'] = r.read()
         except Exception as e:
@@ -683,7 +688,7 @@ def _r2_manifest():
 
 @require_safe
 def tile_manifest(request):
-    if not settings.GLACIER_TILES_ON:
+    if not TILES_ON:
         return HttpResponseNotFound()
     p = TILE_DIR / 'manifest.json'
     local = p.is_file()
@@ -693,7 +698,7 @@ def tile_manifest(request):
     man = json.loads(body)
     if man.get('version') != 2:
         return HttpResponseNotFound()
-    man['tile_base'] = '/glaciers/timelapse/t/' if (local or settings.DEBUG) else settings.GLACIER_TILES_URL
+    man['tile_base'] = '/glaciers/timelapse/t/' if (local or settings.DEBUG) else TILES_URL
     resp = HttpResponse(json.dumps(man), content_type='application/json')
     resp['Cache-Control'] = 'no-cache'
     return resp
@@ -705,9 +710,9 @@ def serve_tile(request, d, z, x, y):
     path = TILE_DIR / rel
     if path.is_file():
         return _ranged(request, path, 'video/mp4', cache='no-cache')
-    if not settings.GLACIER_TILES_ON:
+    if not TILES_ON:
         return HttpResponseNotFound()
-    url = settings.GLACIER_TILES_URL + rel + ('?v=' + request.GET['v'] if re.fullmatch(r'[0-9a-f]{1,16}', request.GET.get('v', '')) else '')
+    url = TILES_URL + rel + ('?v=' + request.GET['v'] if re.fullmatch(r'[0-9a-f]{1,16}', request.GET.get('v', '')) else '')
     if not settings.DEBUG:
         from django.http import HttpResponseRedirect
         return HttpResponseRedirect(url)

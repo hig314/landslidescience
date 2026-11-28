@@ -1115,8 +1115,8 @@ so any placed video's "Video" plays from tiles.
 
 **Where the bytes are.** R2, `glaciers/s1_tiles/` in the lidar bucket
 (`tools/glaciers/s1_build/r2_tiles.sh`: tiles first, manifest last; never
-deletes). `settings.GLACIER_TILES_URL` is the public address;
-`GLACIER_TILES_ON` (default: on in dev, **off in production**) decides
+deletes). the environment variable `GLACIER_TILES_URL` is the public address
+(read in `glaciers/videos.py`); `GLACIER_TILES_ON` (default: on in dev, **off in production**) decides
 whether `/glaciers/timelapse/manifest.json` answers at all, and with no
 manifest the single videos play as before. So deploying this code changes
 nothing on production until that variable is set. The manifest view reads
