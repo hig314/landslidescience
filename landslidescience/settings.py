@@ -30,6 +30,12 @@ UMAMI_PUBLIC_URL = os.environ.get('UMAMI_PUBLIC_URL', '')
 UMAMI_BRIDGE_USER = os.environ.get('UMAMI_BRIDGE_USER', '')
 UMAMI_BRIDGE_PASSWORD = os.environ.get('UMAMI_BRIDGE_PASSWORD', '')
 
+# Tiled Sentinel-1 timelapse (glaciers/videos.py, the last section): where the
+# video tiles and their manifest are, and whether /glaciers/ uses them. Off
+# (the default outside dev) the placed single videos play as before.
+GLACIER_TILES_URL = os.environ.get('GLACIER_TILES_URL', 'https://lidar.landslidescience.org/glaciers/s1_tiles/')
+GLACIER_TILES_ON = os.environ.get('GLACIER_TILES_ON', 'true' if DEBUG else 'false').lower() == 'true'
+
 # Photo drops (drops/): a PRIVATE Cloudflare R2 bucket the browser uploads to
 # directly with URLs the app presigns. Needs its own token — the lidar token in
 # ~/.r2.env is scoped to the public lidar bucket only. All four empty = drops

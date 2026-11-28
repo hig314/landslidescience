@@ -35,7 +35,9 @@
         var s = tl.status();
         $('tl-play').textContent = tl.playing() ? '❚❚' : '▶';
         $('tl-seek').min = tl.first(); $('tl-seek').max = tl.last();
-        $('tl-info').textContent = 'zoom ' + map.getZoom().toFixed(1) + ' · level ' + s.level + ' · ' + s.landed + '/' + s.tiles + ' tiles';
+        $('tl-info').textContent = 'zoom ' + map.getZoom().toFixed(1) + ' · level ' + s.level + ' · ' + s.landed + '/' + s.tiles + ' tiles · ' +
+            tl.dirs().map(function (d) { return d === 'a' ? 'ascending' : 'descending'; }).join(' + ');
+        $('tl-altrow').style.display = tl.hasAlt() ? '' : 'none';
     };
     map.on('load', function () { tl.ready.then(function (ok) { if (ok) tl.attach(); }); });
 
@@ -50,6 +52,7 @@
         map.once('styledata', function () { setTimeout(function () { tl.attach(); tl.go(f); tl.play(playing); }, 0); });
     });
     $('tl-op').addEventListener('input', function () { tl.setOpacity(+this.value); });
+    $('tl-alt').addEventListener('change', function () { tl.setAlt(this.checked); });
     $('tl-edges').addEventListener('change', function () { tl.setEdges(this.checked); });
     $('tl-play').addEventListener('click', function () { tl.play(!tl.playing()); });
     $('tl-back').addEventListener('click', function () { tl.step(-1); });

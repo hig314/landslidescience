@@ -13,6 +13,12 @@
 // level being left stays underneath until every tile of the new level has
 // its frame, so a zoom never flashes to the basemap.
 //
+// Two layers, one per look direction (2026-11-28): a tile's key is
+// 'a/12/x/y' (ascending) or 'd/12/x/y'. Most places are seen one way only
+// and that tile shows. Where both exist the manifest marks one `alt`; it is
+// shown instead of the other while setAlt(true). hasAlt() says whether the
+// view has such a place (the page shows its toggle only then).
+//
 // Used by /glaciers/timelapse/ (gl_timelapse.js) and by the placed videos of
 // /glaciers/ (gl_videos.js). One engine per map:
 //   var tl = GLTiles.create(map, { base: '/glaciers/timelapse/', before: fn -> layer id });
@@ -26,10 +32,10 @@ window.GLTiles = (function () {
     var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     function create(map, opts) {
-        var M = null, byLevel = {}, levels = [], scenes = {};
+        var M = null, byLevel = {}, levels = [], scenes = {}, both = {}, tbase = '';
         var T = {};             // key -> {key, z, m, video, landed, asked, painted}
         var S = { frame: -1, first: 0, last: 0, playing: false, level: null, opacity: 1, visible: true, rate: 10, due: 0,
-                  attached: false, edges: false };
+                  attached: false, edges: false, alt: false };
         var api = { on: { frame: null, state: null }, S: S, T: T };
 
         function label(i) {
@@ -45,7 +51,9 @@ window.GLTiles = (function () {
         function held(f) {
             var ms = mates(S.level);
             if (!ms.length || !M.scenes) return false;
-            return ms.every(function (x) { var a = M.scenes[x.m.scene]; return a && a.indexOf(f) < 0; });
+            return ms.every(function (x) {
+                return x.m.scenes.every(function (n) { var a = M.scenes[n]; return a && a.months.indexOf(f) < 0; });
+            });
         }
         function ym(f) { return (+M.epoch.slice(0, 4)) * 12 + (+M.epoch.slice(5, 7)) + f; }
         function bbox(m) { var c = m.coords; return [c[0][0], c[2][1], c[2][0], c[0][1]]; }
@@ -55,11 +63,16 @@ window.GLTiles = (function () {
             levels.forEach(function (l) { if (Math.abs(l - z) < Math.abs(best - z)) best = l; });
             return best;
         }
-        function inView(z) {
+        // every tile of the level that reaches the view, both directions
+        function reach(z) {
             var b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
             return (byLevel[z] || []).filter(function (t) {
                 var q = bbox(t.m); return q[0] < e && q[2] > w && q[1] < n && q[3] > s;
             });
+        }
+        // ... and the ones to show: where a place is seen both ways, the default direction or the other
+        function inView(z) {
+            return reach(z).filter(function (t) { return !both[t.loc] || (!!t.m.alt === S.alt); });
         }
         function mates(z) { return Object.keys(T).map(function (k) { return T[k]; }).filter(function (x) { return x.z === z; }); }
         function above(z) {
@@ -73,7 +86,7 @@ window.GLTiles = (function () {
             var k = t.key;
             if (T[k]) return;
             var e = T[k] = { key: k, z: t.z, m: t.m, video: null, landed: -1, asked: -1, painted: -1 };
-            map.addSource('tl-' + k, { type: 'video', urls: [opts.base + 't/' + k + '.mp4'], coordinates: t.m.coords });
+            map.addSource('tl-' + k, { type: 'video', urls: [tbase + t.m.src + (t.m.v ? '?v=' + t.m.v : '')], coordinates: t.m.coords });
             map.addLayer({ id: 'tl-' + k, type: 'raster', source: 'tl-' + k,
                            layout: { visibility: S.visible ? 'visible' : 'none' },
                            paint: { 'raster-opacity': S.opacity, 'raster-fade-duration': 0 } }, above(t.z));
@@ -181,10 +194,14 @@ window.GLTiles = (function () {
         api.ready = fetch(opts.base + 'manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
             if (!m || !m.tiles) return false;
             M = api.M = m;
+            tbase = m.tile_base || (opts.base + 't/');
+            var seen = {};
             Object.keys(m.tiles).forEach(function (k) {
-                var z = +k.split('/')[0];
-                (byLevel[z] = byLevel[z] || []).push({ key: k, z: z, m: m.tiles[k] });
-                scenes[m.tiles[k].scene] = 1;
+                var q = k.split('/'), z = +q[1], loc = q.slice(1).join('/');
+                (byLevel[z] = byLevel[z] || []).push({ key: k, z: z, dir: q[0], loc: loc, m: m.tiles[k] });
+                m.tiles[k].scenes.forEach(function (n) { scenes[n] = 1; });
+                if (seen[loc]) both[loc] = 1;
+                seen[loc] = 1;
             });
             levels = Object.keys(byLevel).map(Number).sort(function (a, b) { return a - b; });
             return true;
@@ -207,6 +224,15 @@ window.GLTiles = (function () {
         api.attached = function () { return S.attached; };
         // is any tile in the map's view (whether attached or not)
         api.covers = function () { return !!M && inView(levels[levels.length - 1]).length > 0; };
+        // is any place in view seen both ways; which directions are on screen ('a', 'd')
+        api.hasAlt = function () { return !!M && S.level != null && reach(S.level).some(function (t) { return both[t.loc]; }); };
+        api.alt = function () { return S.alt; };
+        api.setAlt = function (on) { S.alt = !!on; sync(); };
+        api.dirs = function () {
+            var d = {};
+            if (M && S.level != null) inView(S.level).forEach(function (t) { d[t.dir] = 1; });
+            return Object.keys(d).sort();
+        };
         api.play = function (on) { S.playing = !!on; if (api.on.state) api.on.state(); };
         api.playing = function () { return S.playing; };
         api.go = function (f) { if (M) go(f); };

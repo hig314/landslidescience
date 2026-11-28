@@ -1054,6 +1054,86 @@ opacity and date label drive the engine. No manifest (production) means
 (Median and the rest) are still the single frames. Checked in Chrome on
 video 139 (`columbia_big`, loaded into dev with its 17 `--wide` faces).
 
+### Two look directions, every placed video, R2 (2026-11-28)
+
+Hig, 2026-11-28: move the embedded single videos to the free-navigation
+tiles, as two layers (ascending, descending, mostly not overlapping); reuse
+the Earth Engine exports already downloaded rather than fetch the same
+images again; one direction shows by default, and where both exist a toggle
+"Alt look direction" appears. **This supersedes items 1, 2, 4 and 5 of the
+list above.** Dev only; production still plays the single videos
+(`GLACIER_TILES_ON` is off there by default, see below).
+
+**The scheme (`version: 2`).** A tile's key is `a/{z}/{x}/{y}` or
+`d/{z}/{x}/{y}`. The manifest: `tiles[key] = {src, scenes: [names], first,
+last, nreal, w, h, v, coords, alt?}` and `scenes[name] = {dir, id, kind:
+build | export, grade, months: [calendar index]}`. A scene is named for its
+build, or `v` + the file's stem for an export. `v` is a hash of what went
+into the tile; it rides on the tile's URL (`?v=`) so a recut tile gets past
+the browser's and the CDN's cached copy.
+
+**The builder, per tile** (`tools/glaciers/s1_build/tiles.py --sources
+FILE [--only NAME|id ...] [--plan]`).
+- `manage.py s1_videos tilesrc data/glaciers/s1_tiles_src/sources.json`
+  lists every placed S1 video: bounds, the month of each frame, direction.
+  **Not into `data/glaciers/` itself**: `views._catalog` reads every
+  `*.json` there as a site bundle and a list in one is a 500 on `/glaciers/`.
+- Two kinds of source: a build (`stack.npz`, rendered here) and an export
+  (the mp4 as placed: `georef.bounds_3857` over its frame, `georef.months`
+  per frame; a frame whose label was not read is skipped).
+- Every source of one direction that reaches a tile is drawn into it, the
+  surest last: a build over an export, a `good` placement over a `fair` one,
+  then the longer record. A tile's video covers the box round its sources;
+  ground inside the box that none covers is **black** (mp4 has no
+  transparency). Coarser levels are the zoom-12 pixels averaged in whole
+  blocks.
+- Nothing is stored between sources and tiles except the builds' rendered
+  zoom-12 frames (`/Volumes/Nunatak/glacier_s1_tiles/cache/`, 8 GB, safe to
+  delete; Nunatak had 30 GB free). Tiles are cut 40 at a time (one ffmpeg
+  each), the exports decoded again for each batch.
+- Resumable: `out/done.json` holds each finished tile's signature; a rerun
+  cuts only tiles whose sources changed. `--only` merges into the manifest.
+- **Default direction** (`prefer`): where both directions have a tile, the
+  choice is made per patch of touching zoom-12 tiles (more ground x months
+  wins) and carried down the levels, so neither a pan inside a patch nor a
+  zoom changes the look. The other tile carries `alt: 1`.
+
+**How well the exports sit** (`tile_audit.py SOURCES`): each export against
+a build of ours covering the same ground the same way (median images,
+edges, cross-correlation). 24 of the 104 overlap a build: 21 within 100 m,
+Columbia 101 m, Guyot and Tsaa about 250 m (both weak matches, 0.19 and
+0.25). Where the match is clear (0.4 or more) `tiles.py` moves the export
+onto the build (`cache/audit.json`). The other 80 exports have no build to
+check against.
+
+**The player** (`gl_tiles.js`): `inView` shows a place's default tile, or
+the `alt` one while `setAlt(true)`; `hasAlt()` is true where the view holds
+a place seen both ways, and the panel of `/glaciers/` (and the bare page)
+shows the "Alt look direction" box only then, with the directions on
+screen named beside it. `gl_videos.js` `tiled(v)` now matches exports too,
+so any placed video's "Video" plays from tiles.
+
+**Where the bytes are.** R2, `glaciers/s1_tiles/` in the lidar bucket
+(`tools/glaciers/s1_build/r2_tiles.sh`: tiles first, manifest last; never
+deletes). `settings.GLACIER_TILES_URL` is the public address;
+`GLACIER_TILES_ON` (default: on in dev, **off in production**) decides
+whether `/glaciers/timelapse/manifest.json` answers at all, and with no
+manifest the single videos play as before. So deploying this code changes
+nothing on production until that variable is set. The manifest view reads
+R2's manifest (kept 5 minutes) and adds `tile_base`: R2 itself in
+production (the bucket's CORS allows `https://landslidescience.org`), and
+in dev `/glaciers/timelapse/t/`, which passes R2's bytes through Django
+because the bucket does not allow `127.0.0.1`. A copy under
+`data/glaciers/s1_tiles/` wins where there is one (the first rough-out's
+tiles were moved to `s1_tiles_v0/`, old scheme, deletable).
+
+**Still to do before production:** the product images (Median and the
+rest) and Zoom are per video; faces and flow lines are untouched by this;
+black corners where two offset scenes share a tile; the month label burned
+into each export shows in its tiles; exports and builds are rendered with
+different stretches, which shows at a seam between them; nothing builds the
+second direction for a glacier that has only one.
+
 ## Texture: ice against water (`faces.py --texture`, 2026-11-27)
 
 Hig, 2026-11-27: the glacier's texture differs from the water's; explore

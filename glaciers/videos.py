@@ -653,30 +653,80 @@ def _ranged(request, path, ctype, cache='public, max-age=31536000, immutable'):
     return resp
 
 
-# ---- Tiled timelapse (ROUGH-OUT 2026-11-27; docs/GLACIERS.md "Tiled timelapse")
+# ---- Tiled timelapse (docs/GLACIERS.md "Tiled timelapse")
 # Video tiles on the web map's own grid, one frame per calendar month in
-# every tile, cut by tools/glaciers/s1_build/tiles.py into data/glaciers/
-# s1_tiles/. Dev only until the scheme is settled: the bytes would live on
-# R2, not behind Django.
+# every tile, two layers (ascending, descending), cut by
+# tools/glaciers/s1_build/tiles.py. The bytes and the manifest live on R2
+# (settings.GLACIER_TILES_URL), which the browser reads directly: the bucket
+# allows this site's origin. A copy under data/glaciers/s1_tiles/ wins where
+# there is one, and dev (another origin, which the bucket does not allow)
+# passes R2's bytes through this server instead.
+# settings.GLACIER_TILES_ON off = no manifest = the single videos play.
 TILE_DIR = Path(settings.BASE_DIR) / 'data' / 'glaciers' / 's1_tiles'
+_MAN = {'t': 0.0, 'body': None}
+
+
+def _r2_manifest():
+    import time
+    if _MAN['body'] is None or time.time() - _MAN['t'] > 300:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(settings.GLACIER_TILES_URL + 'manifest.json', headers=_UA),
+                                        timeout=20) as r:
+                _MAN['body'] = r.read()
+        except Exception as e:
+            log.warning('tile manifest: %s', e)
+            if _MAN['body'] is None:
+                return None
+        _MAN['t'] = time.time()
+    return _MAN['body']
 
 
 @require_safe
 def tile_manifest(request):
-    p = TILE_DIR / 'manifest.json'
-    if not p.is_file():
+    if not settings.GLACIER_TILES_ON:
         return HttpResponseNotFound()
-    resp = HttpResponse(p.read_bytes(), content_type='application/json')
+    p = TILE_DIR / 'manifest.json'
+    local = p.is_file()
+    body = p.read_bytes() if local else _r2_manifest()
+    if body is None:
+        return HttpResponseNotFound()
+    man = json.loads(body)
+    if man.get('version') != 2:
+        return HttpResponseNotFound()
+    man['tile_base'] = '/glaciers/timelapse/t/' if (local or settings.DEBUG) else settings.GLACIER_TILES_URL
+    resp = HttpResponse(json.dumps(man), content_type='application/json')
     resp['Cache-Control'] = 'no-cache'
     return resp
 
 
 @require_safe
-def serve_tile(request, z, x, y):
-    path = TILE_DIR / str(int(z)) / str(int(x)) / ('%d.mp4' % int(y))
-    if not path.is_file():
+def serve_tile(request, d, z, x, y):
+    rel = '%s/%d/%d/%d.mp4' % (d, int(z), int(x), int(y))
+    path = TILE_DIR / rel
+    if path.is_file():
+        return _ranged(request, path, 'video/mp4', cache='no-cache')
+    if not settings.GLACIER_TILES_ON:
         return HttpResponseNotFound()
-    return _ranged(request, path, 'video/mp4', cache='no-cache')
+    url = settings.GLACIER_TILES_URL + rel + ('?v=' + request.GET['v'] if re.fullmatch(r'[0-9a-f]{1,16}', request.GET.get('v', '')) else '')
+    if not settings.DEBUG:
+        from django.http import HttpResponseRedirect
+        return HttpResponseRedirect(url)
+    # dev: R2's bytes passed through, the Range with them
+    h = dict(_UA)
+    if request.headers.get('Range'):
+        h['Range'] = request.headers['Range']
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30)
+    except urllib.error.HTTPError as e:
+        return HttpResponse(status=e.code)
+    except Exception:
+        return HttpResponse(status=502)
+    resp = HttpResponse(r.read(), status=r.status, content_type='video/mp4')
+    for k in ('Content-Range', 'Accept-Ranges', 'ETag'):
+        if r.headers.get(k):
+            resp[k] = r.headers[k]
+    resp['Cache-Control'] = 'public, max-age=86400' if request.GET.get('v') else 'no-cache'
+    return resp
 
 
 @require_safe

@@ -169,7 +169,14 @@ window.GLVideos = (function () {
     // at any zoom. Where there are no tiles (production, today) TL.M stays
     // unset and the single video plays as before.
     var TL = null;
-    function tiled(v) { return !!(TL && TL.M && v && v.georef && v.georef.build && TL.has(v.georef.build)); }
+    // A scene is named for its build, or 'v' + the file's stem for an Earth
+    // Engine export (tools/glaciers/s1_build/tiles.py).
+    function tiled(v) {
+        if (!(TL && TL.M && v && v.georef)) return false;
+        if (v.georef.build && TL.has(v.georef.build)) return true;
+        var f = (v.src || '').split('/').pop().replace(/\.[^.]+$/, '');
+        return !!f && TL.has('v' + f);
+    }
     // "Highlight faces" (Hig, 2026-11-27): while a dated video plays, the
     // terminus lines of every source whose dates include the month on screen
     // are drawn heavy, so a face can be checked against its own image. The
@@ -404,6 +411,7 @@ window.GLVideos = (function () {
                 ? '<div class="gv-ovv"><button type="button" data-a="play" title="Play or pause">❚❚</button>' +
                   '<input type="range" data-a="seek" min="0" max="1" step="0.001" value="0" title="Position in the series (with this panel focused, ← → step one frame)">' +
                   (v.georef.months ? '<span class="gv-date" data-a="date" title="The month this frame shows"></span>' : '') + '</div>' +
+                  (OV.tiles ? '<div class="gv-ovv" data-a="altrow" style="display:none"><label title="This view is covered from both sides (ascending and descending passes): show the other one"><input type="checkbox" data-a="alt"' + (TL.alt() ? ' checked' : '') + '> Alt look direction</label> <span class="rt-sub" data-a="dir"></span></div>' : '') +
                   (v.georef.months ? '<div class="gv-ovv"><label title="Draw heavy the ice faces, from every source, whose dates include the month on screen"><input type="checkbox" data-a="hl"' + (OV.hl ? ' checked' : '') + '> Highlight this month\'s faces</label></div>' : '')
                 : '') +
             '<div class="gv-ovv"><span>Opacity</span><input type="range" data-a="op" min="0.1" max="1" step="0.05" value="' + OV.opacity + '">' +
@@ -441,7 +449,16 @@ window.GLVideos = (function () {
                 if (!ovEl.contains(play)) return;
                 play.textContent = TL.playing() ? '❚❚' : '▶';
                 seek.min = TL.first(); seek.max = TL.last();
+                // the look-direction toggle shows only where the view is seen both ways
+                var row = ovEl.querySelector('[data-a=altrow]');
+                if (row) {
+                    row.style.display = TL.hasAlt() ? '' : 'none';
+                    row.querySelector('[data-a=dir]').textContent =
+                        TL.dirs().map(function (d) { return d === 'a' ? 'ascending' : 'descending'; }).join(' + ');
+                }
             };
+            var altEl = ovEl.querySelector('[data-a=alt]');
+            if (altEl) altEl.addEventListener('change', function () { TL.setAlt(altEl.checked); });
             play.addEventListener('click', function () { TL.play(!TL.playing()); });
             seek.addEventListener('input', function () { TL.play(false); TL.go(+seek.value); });
             TL.on.state(); TL.on.frame(TL.frame(), TL.label(), TL.held());

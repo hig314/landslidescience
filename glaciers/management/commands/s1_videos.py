@@ -114,7 +114,7 @@ class Command(BaseCommand):
     help = __doc__.split('\n\n')[0]
 
     def add_arguments(self, p):
-        p.add_argument('step', choices=['resolve', 'fixes', 'import', 'georef', 'built', 'faces', 'months', 'refit'])
+        p.add_argument('step', choices=['resolve', 'fixes', 'import', 'georef', 'built', 'faces', 'months', 'refit', 'tilesrc'])
         p.add_argument('path')
         p.add_argument('decisions', nargs='?')
         p.add_argument('--dry-run', action='store_true')
@@ -134,6 +134,8 @@ class Command(BaseCommand):
             self.months(Path(o['path']), o['dry_run'])
         elif o['step'] == 'refit':
             self.refit(int(o['path']), o['dry_run'])
+        elif o['step'] == 'tilesrc':
+            self.tilesrc(Path(o['path']))
         elif o['step'] == 'fixes':
             if not o['decisions']:
                 raise CommandError('fixes needs the review dir and the decisions file')
@@ -142,6 +144,34 @@ class Command(BaseCommand):
             if not o['decisions']:
                 raise CommandError('import needs the manifest and the decisions file')
             self.do_import(Path(o['path']), Path(o['decisions']), o['dry_run'])
+
+    # ------------------------------------------------------------------
+    def tilesrc(self, out):
+        """Every placed S1 video as a source for the tile builder
+        (tools/glaciers/s1_build/tiles.py --sources): where its frame sits,
+        the month of each frame, the look direction."""
+        import json
+        from inventory.views import _get_conn, _put_conn
+        conn = _get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, file, caption, georef FROM glacier_videos "
+                            "WHERE kind = 's1' AND georef ? 'bounds' ORDER BY id")
+                rows = cur.fetchall()
+        finally:
+            _put_conn(conn)
+        res = []
+        for vid, f, cap, g in rows:
+            meth = g.get('method') or ''
+            d = g.get('orbit') or ('ascending' if '_asc' in meth else 'descending' if '_desc' in meth else
+                                   'ascending' if 'ascending' in cap.lower() else
+                                   'descending' if 'descending' in cap.lower() else None)
+            res.append({'id': vid, 'file': f, 'caption': cap, 'dir': d, 'build': g.get('build'),
+                        'grade': g.get('grade'), 'bounds_3857': g.get('bounds_3857'), 'bounds': g.get('bounds'),
+                        'months': g.get('months') or [], 'dropped': g.get('dropped') or []})
+        out.write_text(json.dumps(res))
+        self.stdout.write('%d placed videos (%d built, %d without a direction) -> %s' % (
+            len(res), sum(1 for r in res if r['build']), sum(1 for r in res if not r['dir']), out))
 
     # ------------------------------------------------------------------
     def refit(self, vid, dry):
