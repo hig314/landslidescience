@@ -209,6 +209,22 @@ def plan(sources, min_z):
                     key = '%s/%d/%d/%d' % (s.dir, z, tx, ty)
                     t = tiles.setdefault(key, {'key': key, 'd': s.dir, 'z': z, 'tx': tx, 'ty': ty, 'parts': []})
                     t['parts'].append((si, rect))
+    # Sources that do not touch inside a tile each get their own piece (key, key-1, ...): one box round
+    # them all was mostly black where several scenes share a tile (Icy Bay, 2026-11-28).
+    pieces = {}
+    for key, t in tiles.items():
+        groups = []
+        for part in sorted(t['parts'], key=lambda p: p[1]):
+            r = part[1]
+            hit = [g for g in groups if any(r[0] <= q[2] and q[0] <= r[2] and r[1] <= q[3] and q[1] <= r[3] for _, q in g)]
+            for g in hit:
+                groups.remove(g)
+            groups.append(sum(hit, []) + [part])
+        groups.sort(key=lambda g: min(q for _, q in g))
+        for i, g in enumerate(groups):
+            k = key if i == 0 else '%s-%d' % (key, i)
+            pieces[k] = dict(t, key=k, parts=g)
+    tiles = pieces
     out = {}
     for key, t in tiles.items():
         rs = [r for _, r in t['parts']]
@@ -239,13 +255,13 @@ def prefer(man):
     zoom-12 tiles (the direction with more ground x months), and carried down to the coarser levels so a
     zoom does not change the look. The other direction's tile gets alt = 1."""
     T = man['tiles']
-    loc = lambda k: tuple(int(v) for v in k.split('/')[1:])
+    loc = lambda k: tuple(int(v) for v in k.split('-')[0].split('/')[1:])
     both = {}
     for k in T:
         d, l = k[0], loc(k)
-        both.setdefault(l, {})[d] = k
+        both.setdefault(l, {}).setdefault(d, []).append(k)          # a place can hold several pieces a direction
     both = {l: v for l, v in both.items() if len(v) == 2}
-    wt = lambda k: T[k]['w'] * T[k]['h'] * T[k]['nreal']
+    wt = lambda ks: sum(T[k]['w'] * T[k]['h'] * T[k]['nreal'] for k in ks)
     pref = {}
     todo = {l for l in both if l[0] == Z0}
     while todo:
@@ -270,7 +286,8 @@ def prefer(man):
     for k in T:
         T[k].pop('alt', None)
     for l, v in both.items():
-        T[v['d' if pref[l] == 'a' else 'a']]['alt'] = 1
+        for k in v['d' if pref[l] == 'a' else 'a']:
+            T[k]['alt'] = 1
     return len(both)
 
 

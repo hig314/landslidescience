@@ -14,10 +14,12 @@
 // its frame, so a zoom never flashes to the basemap.
 //
 // Two layers, one per look direction (2026-11-28): a tile's key is
-// 'a/12/x/y' (ascending) or 'd/12/x/y'. Most places are seen one way only
-// and that tile shows. Where both exist the manifest marks one `alt`; it is
-// shown instead of the other while setAlt(true). hasAlt() says whether the
-// view has such a place (the page shows its toggle only then).
+// 'a/12/x/y' (ascending) or 'd/12/x/y'. Every tile in view is on the map,
+// both directions. Where a place is seen both ways the manifest marks one
+// tile `alt`: it lies UNDER the other, and on top of it while setAlt(true).
+// (Showing one or the other per tile tore a scene wherever only part of it
+// was seen both ways.) hasAlt() says whether the view has such a place (the
+// page shows its toggle only then).
 //
 // Used by /glaciers/timelapse/ (gl_timelapse.js) and by the placed videos of
 // /glaciers/ (gl_videos.js). One engine per map:
@@ -70,13 +72,16 @@ window.GLTiles = (function () {
                 var q = bbox(t.m); return q[0] < e && q[2] > w && q[1] < n && q[3] > s;
             });
         }
-        // ... and the ones to show: where a place is seen both ways, the default direction or the other
-        function inView(z) {
-            return reach(z).filter(function (t) { return !both[t.loc] || (!!t.m.alt === S.alt); });
-        }
+        function inView(z) { return reach(z); }
+        // where a place is seen both ways: is this the tile that lies underneath
+        function under(t) { return !!both[t.loc] && (!!t.m.alt !== S.alt); }
         function mates(z) { return Object.keys(T).map(function (k) { return T[k]; }).filter(function (x) { return x.z === z; }); }
-        function above(z) {
-            // finer levels sit above coarser ones
+        function above(z, t) {
+            // finer levels sit above coarser ones; within a level, the direction not chosen lies beneath the other
+            if (t && under(t)) {
+                var tops = Object.keys(T).filter(function (k) { return T[k].z === z && !T[k].under && map.getLayer('tl-' + k); });
+                if (tops.length) return 'tl-' + tops[0];
+            }
             var ids = Object.keys(T).filter(function (k) { return T[k].z > z && map.getLayer('tl-' + k); });
             if (ids.length) return 'tl-' + ids[0];
             if (map.getLayer('tl-edges')) return 'tl-edges';
@@ -85,11 +90,11 @@ window.GLTiles = (function () {
         function add(t) {
             var k = t.key;
             if (T[k]) return;
-            var e = T[k] = { key: k, z: t.z, m: t.m, video: null, landed: -1, asked: -1, painted: -1 };
+            var e = T[k] = { key: k, z: t.z, m: t.m, dir: t.dir, under: under(t), video: null, landed: -1, asked: -1, painted: -1 };
             map.addSource('tl-' + k, { type: 'video', urls: [tbase + t.m.src + (t.m.v ? '?v=' + t.m.v : '')], coordinates: t.m.coords });
             map.addLayer({ id: 'tl-' + k, type: 'raster', source: 'tl-' + k,
                            layout: { visibility: S.visible ? 'visible' : 'none' },
-                           paint: { 'raster-opacity': S.opacity, 'raster-fade-duration': 0 } }, above(t.z));
+                           paint: { 'raster-opacity': S.opacity, 'raster-fade-duration': 0 } }, above(t.z, t));
             (function hook(tries) {
                 if (T[k] !== e) return;
                 var src = map.getSource('tl-' + k), v = src && src.getVideo && src.getVideo();
@@ -197,11 +202,12 @@ window.GLTiles = (function () {
             tbase = m.tile_base || (opts.base + 't/');
             var seen = {};
             Object.keys(m.tiles).forEach(function (k) {
-                var q = k.split('/'), z = +q[1], loc = q.slice(1).join('/');
+                // 'd/12/x/y', or 'd/12/x/y-1' for a second piece of the same tile
+                var q = k.split('-')[0].split('/'), z = +q[1], loc = q.slice(1).join('/');
                 (byLevel[z] = byLevel[z] || []).push({ key: k, z: z, dir: q[0], loc: loc, m: m.tiles[k] });
                 m.tiles[k].scenes.forEach(function (n) { scenes[n] = 1; });
-                if (seen[loc]) both[loc] = 1;
-                seen[loc] = 1;
+                if (seen[loc] && seen[loc] !== q[0]) both[loc] = 1;
+                seen[loc] = q[0];
             });
             levels = Object.keys(byLevel).map(Number).sort(function (a, b) { return a - b; });
             return true;
@@ -227,10 +233,15 @@ window.GLTiles = (function () {
         // is any place in view seen both ways; which directions are on screen ('a', 'd')
         api.hasAlt = function () { return !!M && S.level != null && reach(S.level).some(function (t) { return both[t.loc]; }); };
         api.alt = function () { return S.alt; };
-        api.setAlt = function (on) { S.alt = !!on; sync(); };
+        api.setAlt = function (on) {
+            S.alt = !!on;
+            // the order of the layers changes: put the tiles of both-way places back in the new order
+            Object.keys(T).forEach(function (k) { if (both[k.split('-')[0].split('/').slice(1).join('/')]) drop(k); });
+            sync();
+        };
         api.dirs = function () {
             var d = {};
-            if (M && S.level != null) inView(S.level).forEach(function (t) { d[t.dir] = 1; });
+            if (M && S.level != null) inView(S.level).forEach(function (t) { if (!under(t)) d[t.dir] = 1; });
             return Object.keys(d).sort();
         };
         api.play = function (on) { S.playing = !!on; if (api.on.state) api.on.state(); };

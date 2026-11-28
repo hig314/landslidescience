@@ -706,7 +706,7 @@ def tile_manifest(request):
 
 @require_safe
 def serve_tile(request, d, z, x, y):
-    rel = '%s/%d/%d/%d.mp4' % (d, int(z), int(x), int(y))
+    rel = '%s/%d/%d/%s.mp4' % (d, int(z), int(x), y)                # y may carry a piece number, '1186-1'
     path = TILE_DIR / rel
     if path.is_file():
         return _ranged(request, path, 'video/mp4', cache='no-cache')

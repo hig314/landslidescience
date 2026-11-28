@@ -38,6 +38,6 @@ urlpatterns = [
     # Tiled timelapse rough-out (glaciers/videos.py, the last section)
     path('timelapse/', videos.timelapse, name='timelapse'),
     path('timelapse/manifest.json', videos.tile_manifest, name='tile_manifest'),
-    re_path(r'^timelapse/t/(?P<d>[ad])/(?P<z>\d{1,2})/(?P<x>\d{1,6})/(?P<y>\d{1,6})\.mp4$', videos.serve_tile, name='tile_video'),
+    re_path(r'^timelapse/t/(?P<d>[ad])/(?P<z>\d{1,2})/(?P<x>\d{1,6})/(?P<y>\d{1,6}(?:-\d{1,2})?)\.mp4$', videos.serve_tile, name='tile_video'),
     re_path(r'^g/(?P<gid>RGI2000-v7\.0-G-\d\d-\d{5})/$', views.glacier_redirect, name='glacier'),
 ]

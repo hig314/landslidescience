@@ -1083,9 +1083,12 @@ FILE [--only NAME|id ...] [--plan]`).
   per frame; a frame whose label was not read is skipped).
 - Every source of one direction that reaches a tile is drawn into it, the
   surest last: a build over an export, a `good` placement over a `fair` one,
-  then the longer record. A tile's video covers the box round its sources;
-  ground inside the box that none covers is **black** (mp4 has no
-  transparency). Coarser levels are the zoom-12 pixels averaged in whole
+  then the longer record. Sources that do not touch inside a tile each get
+  their own piece (`d/11/x/y`, `d/11/x/y-1`, ...): one box round them all
+  was mostly black at Icy Bay. A piece's video covers the box round its
+  sources; ground inside that box that none covers is **black** (mp4 has no
+  transparency), so two overlapping but offset scenes still leave black
+  corners. Coarser levels are the zoom-12 pixels averaged in whole
   blocks.
 - Nothing is stored between sources and tiles except the builds' rendered
   zoom-12 frames (`/Volumes/Nunatak/glacier_s1_tiles/cache/`, 8 GB, safe to
@@ -1106,8 +1109,11 @@ Columbia 101 m, Guyot and Tsaa about 250 m (both weak matches, 0.19 and
 onto the build (`cache/audit.json`). The other 80 exports have no build to
 check against.
 
-**The player** (`gl_tiles.js`): `inView` shows a place's default tile, or
-the `alt` one while `setAlt(true)`; `hasAlt()` is true where the view holds
+**The player** (`gl_tiles.js`): every tile in view is on the map, both
+directions; where a place is seen both ways the `alt` tile lies under the
+other, and on top while `setAlt(true)`. (Showing one or the other per tile
+tore a scene apart wherever only part of it was seen both ways. The cost is
+that both directions' tiles load there.) `hasAlt()` is true where the view holds
 a place seen both ways, and the panel of `/glaciers/` (and the bare page)
 shows the "Alt look direction" box only then, with the directions on
 screen named beside it. `gl_videos.js` `tiled(v)` now matches exports too,
@@ -1127,10 +1133,23 @@ because the bucket does not allow `127.0.0.1`. A copy under
 `data/glaciers/s1_tiles/` wins where there is one (the first rough-out's
 tiles were moved to `s1_tiles_v0/`, old scheme, deletable).
 
+**Checked in Chrome** (bare page, Icy Bay, both directions): 18 tiles land
+through the dev pass-through, the box appears, the toggle swaps which
+direction is on top. Not checked: the same in the `/glaciers/` panel, play
+speed with both directions loaded, any other region. Dev's pass-through
+reads a whole tile per request, so first load of a view takes 10 to 20 s;
+production reads R2 directly.
+
+**A full run** (2026-11-28): 134 sources, 1,360 pieces, 3.1 GB, about 15
+minutes with two workers. Five workers at 40 tiles a batch held 200 ffmpeg
+at once; two at 24 is what was used. The first attempt kept every decoded
+frame of an export in memory (15 GB across five workers): `frames()` now
+yields one at a time. The upload took 30 minutes at 1.5 MB/s.
+
 **Still to do before production:** the product images (Median and the
 rest) and Zoom are per video; faces and flow lines are untouched by this;
-black corners where two offset scenes share a tile; the month label burned
-into each export shows in its tiles; exports and builds are rendered with
+the month label burned into each export shows in its tiles (and reads a
+different month from the clock when that export is holding its last frame); exports and builds are rendered with
 different stretches, which shows at a seam between them; nothing builds the
 second direction for a glacier that has only one.
 
