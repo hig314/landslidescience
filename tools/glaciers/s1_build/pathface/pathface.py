@@ -1,0 +1,402 @@
+"""pathface.py STEP [months...]   (exploratory, 2026-11-27; crop from pf_crop.py)
+
+The face as a wall-to-wall least-cost path through a learned ice map.
+  train : ice map P for every month -> pf_P.npy   (labels: the reviewed faces, by side; far zones every month)
+  path  : paths for all months -> pf_paths.json, sheets review/_pf_*.jpg for the months named
+"""
+import sys, os, json, time, numpy as np
+sys.path.insert(0, '/Users/Hig/Claude_projects/landslidescience-glaciers/tools/glaciers/s1_build')
+import facekit as fk
+Q = os.path.dirname(os.path.abspath(__file__))
+NAME = os.environ.get('PFNAME', 'columbia_big')
+W = Q if NAME == 'columbia_big' else os.path.join(Q, 'pf_' + NAME)       # working files of one build
+REJ = {91423, 91424, 91425, 91426, 91428, 91429, 91430, 91431, 91440, 91488, 91491, 91427, 91432, 91436, 91494}
+FINE = [0, 1, 2, 3, 4, 8, 9, 10]          # support <= 60 m: the coarse ones blur across the face
+LEGS = {'2022-01', '2022-11', '2022-12', '2024-01', '2024-02', '2024-03'} if os.environ.get('PFNAME', 'columbia_big') == 'columbia_big' else set()       # trusted near the flow line only
+SKIP = {'2023-05'}                                                             # Hig 2026-11-27: wrong
+
+
+def load():
+    z = np.load(os.path.join(W, 'pf_crop.npz'))
+    D = {k: z[k] for k in ('vv', 'vh', 'channel', 'line', 'box', 'T', 'cor')}
+    D['months'] = [str(m) for m in z['months']]
+    T, (X0, Y0) = D['T'], D['box'][:2]
+    F = {}
+    if NAME == 'columbia_big':
+        for id_, ext, meth, sc, g in json.load(open(os.path.join(W, 'pf_colfaces.json'))):
+            mo = ext.split(':')[1]
+            if id_ in REJ or mo in SKIP:
+                continue
+            c = g['coordinates'] if g['type'] == 'LineString' else max(g['coordinates'], key=len)
+            F[mo] = np.array([((x - T[2]) / T[0] - X0, (y - T[5]) / T[4] - Y0) for x, y in c])
+    else:
+        # no reviewed faces: the build's own surest faces (score >= 0.9) start it off
+        fc = json.load(open(os.path.join(fk.OUT, NAME, 'faces', 'faces.geojson')))
+        for f in fc['features']:
+            if f['properties']['score'] >= 0.9:
+                F[f['properties']['month']] = np.array([fk.to_px(T, *c) for c in f['geometry']['coordinates']]) - [X0, Y0]
+    D['reviewed'] = set(F)
+    ap = os.path.join(W, 'pf_auto.json')
+    if os.path.exists(ap):
+        for m, c in json.load(open(ap)).items():
+            F.setdefault(m, np.array(c))
+    D['faces'] = F
+    return D
+
+
+def along_field(D):
+    """(A, dist): each pixel's distance up the flow line at its nearest point, and how far off the line it is."""
+    from scipy.spatial import cKDTree
+    from shapely.geometry import LineString
+    L = LineString(D['line'])
+    ds = np.arange(0, L.length, 1.0)
+    P = np.array([L.interpolate(d).coords[0] for d in ds])
+    h, w = D['channel'].shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dist, idx = cKDTree(P).query(np.c_[xx.ravel(), yy.ravel()])
+    # which side of the line: cross product with the line's direction there
+    t = P[np.minimum(idx + 1, len(P) - 1)] - P[np.maximum(idx - 1, 0)]
+    side = np.sign(t[:, 0] * (yy.ravel() - P[idx, 1]) - t[:, 1] * (xx.ravel() - P[idx, 0]))
+    return ds[idx].reshape(h, w).astype(np.float32), dist.reshape(h, w).astype(np.float32), side.reshape(h, w).astype(np.int8)
+
+
+def side_labels(D, face, A, dist, legs, reach=400):
+    """(ice, water, d) from one reviewed face: the channel within `reach` px of the face, cut by it; d = px from the face."""
+    from scipy.ndimage import distance_transform_edt, binary_dilation
+    from skimage.draw import line as dline
+    from skimage.measure import label
+    h, w = D['channel'].shape
+    on = np.zeros((h, w), bool)
+    p = np.round(face).astype(int)
+    for (x0, y0), (x1, y1) in zip(p[:-1], p[1:]):
+        rr, cc = dline(y0, x0, y1, x1)
+        ok = (rr >= 0) & (rr < h) & (cc >= 0) & (cc < w)
+        on[rr[ok], cc[ok]] = True
+    d, ix = distance_transform_edt(~on, return_indices=True)
+    ends = np.zeros((h, w), bool)
+    for x, y in (p[0], p[-1]):
+        ends[max(0, y - 6):y + 7, max(0, x - 6):x + 7] = True
+    zone = D['channel'] & (d <= reach) & (d > 4) & ~ends[ix[0], ix[1]]
+    if legs:
+        zone &= dist <= 150
+    lab = label(zone & ~binary_dilation(on, iterations=2), connectivity=1)
+    a0 = np.median(A[on & (dist < 30)]) if (on & (dist < 30)).any() else np.median(A[on])
+    near = dist < 25
+    up = set(np.unique(lab[near & (A > a0 + 15) & (A < a0 + 150)])) - {0}
+    dn = set(np.unique(lab[near & (A < a0 - 15) & (A > a0 - 150)])) - {0}
+    if not up or not dn or up & dn:
+        return None
+    return np.isin(lab, list(up - dn)), np.isin(lab, list(dn - up)), d
+
+
+def static_feats(D):
+    """Per pixel, over all months: median and spread of VV and VH, and the mean of the monthly texture features."""
+    vv = np.nan_to_num(D['vv'], nan=-25.0, neginf=-25.0); vh = np.nan_to_num(D['vh'], nan=-32.0, neginf=-32.0)
+    f = [np.median(vv, 0), np.median(vh, 0), vv.std(0), vh.std(0)]
+    T = np.mean([fk.tex_features(D['vv'][k], D['vh'][k]) for k in range(0, len(D['months']), 6)], 0)
+    return np.concatenate([np.stack(f, -1), T], -1).astype(np.float32)
+
+
+def land_map(D, dist):
+    """Static P(land): rock (outside the channel) against the channel near the flow line."""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    fp = os.path.join(W, 'pf_land.npy')
+    if os.path.exists(fp):
+        return np.load(fp)
+    F = static_feats(D)
+    rng = np.random.default_rng(1)
+    X, Y = [], []
+    for M, y in ((~D['channel'], 1), (D['channel'] & (dist < 150), 0)):
+        i, j = np.nonzero(M); p = rng.choice(len(i), min(40000, len(i)), replace=False)
+        X.append(F[i[p], j[p]]); Y.append(np.full(len(p), y))
+    X, Y = np.concatenate(X), np.concatenate(Y)
+    n = len(Y) // 2
+    mdl = HistGradientBoostingClassifier(max_iter=150, max_depth=4).fit(X, Y)
+    L = mdl.predict_proba(F.reshape(-1, F.shape[-1]))[:, 1].reshape(F.shape[:2]).astype(np.float32)
+    L[~D['channel']] = 1.0
+    np.save(fp, L)
+    return L
+
+
+def train(D):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    A, dist, side = along_field(D)
+    L = land_map(D, dist)
+    print('land: %.0f%% of the crop (channel was %.0f%% not land)' % (100 * (L > 0.5).mean(), 100 * D['channel'].mean()), flush=True)
+    ms = D['months']; F = D['faces']
+    rng = np.random.default_rng(0)
+    h, w = A.shape
+    al = {m: np.array([A[min(h - 1, max(0, int(round(y)))), min(w - 1, max(0, int(round(x))))] for x, y in f]) for m, f in F.items()}
+    lo = min(np.percentile(a, 5) for a in al.values()); hi = max(np.percentile(a, 95) for a in al.values())
+    ok = D['channel'] & (L < 0.5)
+    far_ice = ok & (dist < 250) & (A > hi + 150)
+    far_wat = ok & (dist < 250) & (A < lo - 60)
+    print('far zones: ice %d px, water %d px; faces along %.0f..%.0f' % (far_ice.sum(), far_wat.sum(), lo, hi), flush=True)
+    SL = {}
+    for m in F:
+        f = F[m]
+        if m in LEGS:
+            a = al[m]; near = np.array([dist[min(h - 1, max(0, int(round(y)))), min(w - 1, max(0, int(round(x))))] for x, y in f])
+            a0 = a[np.argmin(near)]
+            keep = np.nonzero(a <= a0 + 60)[0]
+            f = f[keep.min():keep.max() + 1]
+        r = side_labels(D, f, A, dist, False)
+        if r is None:
+            print('  %s: face does not cut the zone' % m, flush=True)
+        else:
+            SL[ms.index(m)] = r
+    rk = sorted(SL)
+    Xs, Ys, Gs = [], [], []
+    cidx = np.full(D['channel'].shape, -1); cidx[D['channel']] = np.arange(D['channel'].sum())
+    LAB, EXC = {}, {}
+    for k, m in enumerate(ms):
+        fp = os.path.join(W, 'pf_feat', '%s.npy' % m)
+        if not os.path.exists(fp):
+            np.save(fp, fk.tex_features(D['vv'][k], D['vh'][k])[D['channel']].astype(np.float16))
+        Fc = np.load(fp)
+        prev = [j for j in rk if j <= k]; nxt = [j for j in rk if j >= k]
+        if k in SL:
+            ice, wat = SL[k][0] & (SL[k][2] <= 150), SL[k][1] & (SL[k][2] <= 150)
+        else:
+            # between two reviewed faces: ice where both have ice, water where both have water, 300 m clear of each
+            ice = far_ice.copy(); wat = far_wat.copy()
+            if nxt:
+                u = SL[nxt[0]][0] & (SL[nxt[0]][2] > 30)
+                ice |= (u & SL[prev[-1]][0]) if prev else u
+            if prev:
+                v = SL[prev[-1]][1] & (SL[prev[-1]][2] > 30)
+                wat |= (v & SL[nxt[0]][1]) if nxt else v
+        ice &= ok; wat &= ok
+        LAB[m] = (ice, wat)
+        # where the face cannot be: ground labelled ice or water (a month with its own face: only beyond 400 m of it)
+        EXC[m] = ((ice | wat) & (SL[k][2] > 40)) | far_ice | far_wat if k in SL else (ice | wat)
+        for M, y, n in ((ice, 1, 2500), (wat, 0, 2500), (far_ice, 1, 300), (far_wat, 0, 300)):
+            i, j = np.nonzero(M)
+            if len(i) == 0:
+                continue
+            p = rng.choice(len(i), min(n, len(i)), replace=False)
+            Xs.append(Fc[cidx[i[p], j[p]]].astype(np.float32)); Ys.append(np.full(len(p), y)); Gs.append(np.full(len(p), k))
+    np.savez_compressed(os.path.join(W, 'pf_excl.npz'), **EXC)
+    old = dict(np.load(os.path.join(W, 'pf_labels.npz'))) if os.path.exists(os.path.join(W, 'pf_labels.npz')) and os.path.exists(os.path.join(W, 'pf_P.npy')) else {}
+    np.savez_compressed(os.path.join(W, 'pf_labels.npz'), **{m: (a.astype(np.int8) - b.astype(np.int8)) for m, (a, b) in LAB.items()})
+    X, Y, G = np.concatenate(Xs), np.concatenate(Ys), np.concatenate(Gs)
+    print('samples %d (%.0f%% ice) from %d months' % (len(Y), 100 * Y.mean(), len(ms)), flush=True)
+    P = np.load(os.path.join(W, 'pf_P.npy')) if old else np.zeros(D['vv'].shape, np.float16)
+    sel = ok[D['channel']]
+    # one model per month from that month's own labels ("ice this month looks like the trunk this month,
+    # water like the fjord seaward of the last reviewed face"); the all-months model where a month lacks either
+    allm = None
+    for k, m in enumerate(ms):
+        ice, wat = LAB[m]
+        if m in old and np.array_equal(old[m], ice.astype(np.int8) - wat.astype(np.int8)):
+            continue
+        Fc = np.load(os.path.join(W, 'pf_feat', '%s.npy' % m))
+        if ice.sum() >= 2000 and wat.sum() >= 2000:
+            Xm, Ym = [], []
+            for M, y in ((ice, 1), (wat, 0)):
+                i, j = np.nonzero(M); p = rng.choice(len(i), min(6000, len(i)), replace=False)
+                Xm.append(Fc[cidx[i[p], j[p]]][:, FINE].astype(np.float32)); Ym.append(np.full(len(p), y))
+            mdl = HistGradientBoostingClassifier(max_iter=60, max_depth=3, learning_rate=0.1).fit(np.concatenate(Xm), np.concatenate(Ym))
+            how = 'own'
+        else:
+            if allm is None:
+                allm = HistGradientBoostingClassifier(max_iter=120, max_depth=5, learning_rate=0.1).fit(X, Y)
+            mdl, how = allm, 'all-months'
+        P[k][ok] = mdl.predict_proba(Fc[sel][:, FINE].astype(np.float32) if how == 'own' else Fc[sel].astype(np.float32))[:, 1]
+        print('  %s %s model (ice %d, water %d px labelled)' % (m, how, ice.sum(), wat.sum()), flush=True)
+    np.save(os.path.join(W, 'pf_P.npy'), P)
+
+
+def fill_out(P, channel):
+    """P carried out of the channel from its nearest channel pixel, so the wall is not an edge."""
+    from scipy.ndimage import distance_transform_edt
+    i = distance_transform_edt(~channel, return_distances=False, return_indices=True)
+    return P[i[0], i[1]]
+
+
+def walls(D, side):
+    """(open ground, left wall, right wall): land is the static land map, opened so a thin strip (the seam
+    between two radar scenes) is no wall, less islands under 4000 px."""
+    from scipy.ndimage import binary_dilation, binary_opening
+    from skimage.morphology import remove_small_holes, disk
+    land = binary_opening(np.load(os.path.join(W, 'pf_land.npy')) > 0.5, disk(9))
+    ch = remove_small_holes(~land, 4000)
+    edge = binary_dilation(ch) & ~ch
+    return ch, edge & (side > 0), edge & (side < 0)
+
+
+def face_path(Pk, ch, wl, wr, ux, uy, es=0.07, excl=None):
+    """Least-cost path from one wall to the other along the ice edge of Pk. Returns (coords xy, evidence along it)."""
+    from scipy.ndimage import gaussian_filter
+    from skimage.graph import MCP_Geometric
+    G = gaussian_filter(fill_out(Pk.astype(np.float32), ch), 2.0)
+    gy, gx = np.gradient(G)
+    mag = np.hypot(gx, gy)
+    cos = (gx * ux + gy * uy) / np.maximum(mag, 1e-6)
+    E = mag * np.clip(0.5 + cos, 0, 1)
+    cost = 1.0 - 0.96 * np.clip(E / es, 0, 1)
+    cost[~(ch | wl | wr)] = -1                 # impassable
+    if excl is not None:
+        cost[excl & ch] = -1
+    m = MCP_Geometric(cost)
+    starts = list(zip(*np.nonzero(wl)))
+    cum, _ = m.find_costs(starts)
+    c = np.where(wr, cum, np.inf)
+    end = np.unravel_index(np.argmin(c), c.shape)
+    if not np.isfinite(c[end]):
+        return None
+    p = np.array(m.traceback(end))[:, ::-1].astype(float)
+    return p, E[p[:, 1].astype(int), p[:, 0].astype(int)], G
+
+
+def refine(p, B, ch, wl, wr, R=30, gs=1.0, lam=0.5):
+    """The sharpest brightness edge within R px of the ice-map path, again wall to wall."""
+    from scipy.ndimage import gaussian_filter, distance_transform_edt
+    from skimage.graph import MCP_Geometric
+    h, w = B.shape
+    on = np.ones((h, w), bool)
+    on[p[:, 1].astype(int), p[:, 0].astype(int)] = False
+    d = distance_transform_edt(on)
+    g = gaussian_filter(B, 1.5)
+    gy, gx = np.gradient(g)
+    cost = 1.0 - 0.96 * np.clip(np.hypot(gx, gy) / gs, 0, 1) + lam * (d / R) ** 2
+    band = d <= R
+    cost[~(band & (ch | wl | wr))] = -1
+    m = MCP_Geometric(cost)
+    st = list(zip(*np.nonzero(wl & band)))
+    if not st or not (wr & band).any():
+        return p
+    cum, _ = m.find_costs(st)
+    c = np.where(wr & band, cum, np.inf)
+    end = np.unravel_index(np.argmin(c), c.shape)
+    if not np.isfinite(c[end]):
+        return p
+    return np.array(m.traceback(end))[:, ::-1].astype(float)
+
+
+def clear_along(p, G, ux, uy, up=25, dn=10):
+    """Per path point: smoothed P `up` px on the up-glacier side minus `dn` px on the other, across the path."""
+    h, w = G.shape
+    k = 6
+    out = np.zeros(len(p))
+    for i in range(len(p)):
+        t = p[min(len(p) - 1, i + k)] - p[max(0, i - k)]
+        n = np.array([-t[1], t[0]]); n = n / max(np.hypot(*n), 1e-6)
+        x, y = int(p[i, 0]), int(p[i, 1])
+        if n[0] * ux[y, x] + n[1] * uy[y, x] < 0:
+            n = -n
+        at = lambda q: G[min(h - 1, max(0, int(round(q[1])))), min(w - 1, max(0, int(round(q[0]))))]
+        out[i] = np.mean([at(p[i] + o * n) for o in (20, 30, 40)]) - np.mean([at(p[i] - o * n) for o in (20, 30, 40)])
+    return out
+
+
+def paths(D, show):
+    from scipy.ndimage import gaussian_filter
+    from PIL import Image, ImageDraw
+    A, dist, side = along_field(D)
+    As = gaussian_filter(A, 15)
+    uy, ux = np.gradient(As); n = np.maximum(np.hypot(ux, uy), 1e-6); ux, uy = ux / n, uy / n
+    ch, wl, wr = walls(D, side)
+    P = np.load(os.path.join(W, 'pf_P.npy'))
+    LBL = np.load(os.path.join(W, 'pf_labels.npz'))
+    EXL = np.load(os.path.join(W, 'pf_excl.npz'))
+    out = {}
+    tiles = []
+    hh, ww = A.shape
+    FA = {D['months'].index(m): float(np.percentile([A[min(hh - 1, max(0, int(round(y)))), min(ww - 1, max(0, int(round(x))))] for x, y in f], 5))
+          for m, f in D['faces'].items()}
+    FK = sorted(FA)
+    for k, m in enumerate(D['months']):
+        if show and m not in show:
+            continue
+        from scipy.ndimage import binary_closing, distance_transform_edt
+        from skimage.morphology import disk
+        ex = binary_closing(EXL[m], disk(6))
+        # nor anywhere seaward of the last face before this month (the whole fjord, not just the labelled part)
+        pv = [j for j in FK if j < k]
+        if pv:
+            ex |= ch & (A < FA[pv[-1]] - 100)          # no way through a thin gap in the labels (the seam between two radar scenes)
+        if m in D['faces']:                           # a month with its own face: its side labels can wrap round the face's ends
+            on = np.ones(ex.shape, bool); f = D['faces'][m].round().astype(int)
+            on[f[:, 1].clip(0, ex.shape[0] - 1), f[:, 0].clip(0, ex.shape[1] - 1)] = False
+            ex &= distance_transform_edt(on) > 170
+        r = face_path(P[k], ch, wl, wr, ux, uy, excl=ex)
+        if r is None:
+            continue
+        p0, E, G = r
+        B = (np.nan_to_num(D['vv'][k], nan=-25.0, neginf=-25.0) + np.nan_to_num(D['vh'][k], nan=-32.0, neginf=-32.0)) / 2
+        p = refine(p0, B, ch, wl, wr)
+        c = clear_along(p, G, ux, uy)
+        # the clear stretch: the longest run with c > 0.5, bridging gaps of up to 10 px
+        good = c > 0.5
+        runs, i = [], 0
+        while i < len(good):
+            if good[i]:
+                j = i; gap = 0; last = i
+                while j + 1 < len(good) and gap <= 10:
+                    j += 1
+                    if good[j]: last = j; gap = 0
+                    else: gap += 1
+                runs.append((i, last)); i = j + 1
+            else:
+                i += 1
+        a_, b_ = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, 0)
+        out[m] = {'coords': p.tolist(), 'clear': float(good.mean()), 'len': len(p), 'run': [int(a_), int(b_)],
+                  'run_clear': float(good[a_:b_ + 1].mean()) if b_ > a_ else 0.0}
+        if m in D['faces']:
+            from scipy.spatial import cKDTree
+            d = cKDTree(p).query(D['faces'][m][dist[D['faces'][m][:, 1].clip(0, A.shape[0] - 1).astype(int), D['faces'][m][:, 0].clip(0, A.shape[1] - 1).astype(int)] < 150])[0]
+            out[m]['to_reviewed_med'] = float(np.median(d)) if len(d) else None
+            out[m]['to_reviewed_p90'] = float(np.percentile(d, 90)) if len(d) else None
+        print(m, 'len %d clear %.2f run %d' % (len(p), out[m]['clear'], out[m]['run'][1] - out[m]['run'][0]), 'vs reviewed med %.1f p90 %.1f px' % (out[m]['to_reviewed_med'], out[m]['to_reviewed_p90']) if out[m].get('to_reviewed_med') is not None else '', flush=True)
+        if show:
+            im = Image.fromarray(fk.render(D['vv'][k], D['vh'][k]))
+            raw = im.copy(); d = ImageDraw.Draw(im)
+            if m in D['faces']:
+                d.line([tuple(q) for q in D['faces'][m]], fill=(255, 255, 0), width=1)
+            d.line([tuple(q) for q in p0], fill=(255, 255, 255), width=1)
+            for i in range(len(p) - 1):
+                d.line([tuple(p[i]), tuple(p[i + 1])], fill=(0, 255, 255) if c[i] > 0.5 else (255, 60, 60), width=2)
+            d.text((6, 6), '%s  clear %.2f' % (m, out[m]['clear']), fill='white')
+            pa = np.repeat((np.clip(P[k].astype(np.float32), 0, 1) * 255).astype(np.uint8)[..., None], 3, -1)
+            lb = LBL[m]
+            pa[lb == 1] = (0.6 * pa[lb == 1] + [0, 100, 0]).astype(np.uint8); pa[lb == -1] = (0.6 * pa[lb == -1] + [0, 0, 100]).astype(np.uint8)
+            pa[wl] = (255, 0, 0); pa[wr] = (255, 160, 0)
+            pm = Image.fromarray(pa)
+            row = Image.new('RGB', (im.width * 3 + 8, im.height))
+            row.paste(raw, (0, 0)); row.paste(im, (im.width + 4, 0)); row.paste(pm, (2 * im.width + 8, 0))
+            if os.environ.get('ZOOM'):
+                x0, y0, x1, y1 = map(int, os.environ['ZOOM'].split(','))
+                row = Image.new('RGB', (3 * (x1 - x0) + 8, y1 - y0))
+                for n_, im_ in enumerate((raw, im, pm)):
+                    row.paste(im_.crop((x0, y0, x1, y1)), (n_ * (x1 - x0 + 4), 0))
+                tiles.append(row)
+            else:
+                tiles.append(row.resize((row.width // 2, row.height // 2)))
+    if show:
+        for s in range(0, len(tiles), 3):
+            t = tiles[s:s + 3]
+            sh = Image.new('RGB', (t[0].width, sum(x.height + 4 for x in t)))
+            y = 0
+            for x in t:
+                sh.paste(x, (0, y)); y += x.height + 4
+            sh.save(os.path.join(Q, 'review', '_pf_%s%s_%d.jpg' % ('' if NAME == 'columbia_big' else NAME + '_', TAG, s // 3)), quality=85)
+    else:
+        json.dump(out, open(os.path.join(W, 'pf_paths.json'), 'w'))
+        # faces sure enough to label their neighbours in time: a clear stretch of 1.5 km or more
+        auto = {m: o['coords'][o['run'][0]:o['run'][1] + 1] for m, o in out.items()
+                if m not in D['reviewed'] and o['run'][1] - o['run'][0] >= int(os.environ.get('PFMINRUN', 150)) and o['run_clear'] >= 0.9}
+        json.dump(auto, open(os.path.join(W, 'pf_auto.json'), 'w'))
+        print('accepted for labels: %d months (%s)' % (len(auto), ' '.join(sorted(auto))))
+
+
+TAG = 'a'
+if __name__ == '__main__':
+    os.makedirs(os.path.join(W, 'pf_feat'), exist_ok=True)
+    D = load()
+    if sys.argv[1] == 'train':
+        train(D)
+    else:
+        if len(sys.argv) > 2 and sys.argv[2].startswith('tag='):
+            TAG = sys.argv[2][4:]; sys.argv.pop(2)
+        paths(D, sys.argv[2:])

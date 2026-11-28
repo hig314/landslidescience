@@ -1156,3 +1156,66 @@ also hide a better face a later detector run makes for that month: clear
 the "Bad" rows when the detector is re-run. Kept with known flaws (the face
 stretch is right, a leg runs on along the margin or shore): 2022-01,
 2022-11, 2022-12, 2023-05, 2024-02, 2024-03.
+
+### Path faces: a wall-to-wall path through a per-month ice map (experiment, 2026-11-27)
+
+Hig's review of the pruned Columbia set: May 2023 follows dark water
+against berg-rich water and misses the obvious face; January 2024 outlines
+some melange; clear faces go untraced (May 2026, a shadow along the face;
+November 2026, shadow turning to a bright face). The existing passes all
+start from "the glacier is the bright part", so they fail when it is not,
+and their traces are contours, which run on up a margin.
+
+The experiment (`tools/glaciers/s1_build/pathface/`, working copies and
+data in `/Volumes/Nunatak/glacier_s1_build/queue/`: `pf_crop.py`,
+`pathface.py`, `pf_sheet.py`, `pf_run.sh NAME MINRUN`; not yet part of
+`faces.py`):
+
+1. **Land, once.** A classifier on per-pixel statistics over all months
+   (median and spread of VV and VH, mean texture) separates rock (outside
+   the old channel) from the channel near the flow line. At Columbia the
+   old channel was 67% of the crop and took in the vegetated ground beside
+   the glacier; the land map cuts it to the fjord and the ice. The fjord
+   walls are this land, opened by 9 px so the seam between two radar
+   scenes is not a wall.
+2. **Labels for every month, from the faces either side in time.** For a
+   month between two known faces: ice where both have ice, water where
+   both have water, 300 m clear of each; plus ice far up the trunk and
+   water far down the fjord. A month with its own known face is labelled
+   by the side of it.
+3. **One ice/water model per month, from that month's own labels**
+   ("ice this month looks like the trunk this month, water like the fjord
+   seaward of the last face"). This is what fixed the reversed months: a
+   single model for all months called bright melange ice in May 2023 and
+   May 2026 whatever labels it had. Fine features only (brightness,
+   roughness at 20 and 40 m, gradient, 40 m striping): with the coarse
+   ones the map called the last 300 m of the glacier water.
+4. **The face is the cheapest path from one wall to the other** along the
+   ice edge of that map (`skimage.graph.MCP_Geometric`), ice on the
+   up-glacier side, kept out of ground already labelled ice or water and
+   out of the fjord more than 1 km seaward of the last known face. A path
+   has two ends on the walls, so it cannot run up a margin.
+5. **Snapped to the sharpest brightness edge within 300 m**, by a second
+   path. The ice map says which side is ice; the image places the line.
+6. **Clear stretch.** Along the path, ice-map value 200-400 m up-glacier
+   minus the same seaward; the longest run above 0.5 is the face. A run
+   of 1.5 km at 90% clear is used as a known face for its neighbours in
+   the next round.
+
+Columbia, 90 months, two rounds from the 22 reviewed faces: 60 months
+with a clear run of 1.5 km or more (the old passes kept 20 on this
+frame). Against the reviewed faces the path is 10-40 m off (median).
+Looked at one by one (`review/_pfsheet_*.jpg`): about 50 right, among
+them March 2025 and September 2021 (which the old passes got wrong), May
+2023, May and November 2026, and most of 2025-26; about 7 wrong, nearly
+all June to September, when the wet glacier and the melange look alike
+(2022-08, 2022-09, 2024-06, 2024-08, 2024-09), one down the scene seam
+(2019-02). November 2026 is traced only along the shadowed 1.6 km.
+
+Not done: the wrong summer months pass the clear test (it was loosened
+from a 250/100 m to a 200-400 m comparison to survive the map's bias, and
+went from 29 to 59 months passing; that needs a second look); no time
+filter (the worst misses sit far seaward of their neighbours); rounds are
+not stable (a face accepted in one round can change the next); the far
+ice zone is assumed to be ice in every month; nothing is loaded into the
+viewer.
