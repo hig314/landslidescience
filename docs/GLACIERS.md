@@ -1280,3 +1280,17 @@ the face; still short: 2022-03, 2025-03, 2025-05 (0.6-0.8 km); 2026-06
 and 2026-08 sit at the north corner and turn along the shore. There is no
 far-water zone at all (the flow line leaves the frame just past the
 face), which a slightly larger frame would cure.
+
+**In dev for review (2026-11-28).** `pathface/pf_export.py NAME` writes
+the kept path faces as `OUT/NAME/faces_path/faces.geojson` (method
+`path`, score = clear share of the clear stretch, plus `clear_m` and
+`length_m`) and stages it beside the mp4, keeping the older staged file
+as `faces_before_path.geojson`; `OUT/NAME/faces/faces.geojson` is left
+alone because it seeds pathface. Loaded with `manage.py s1_videos faces`:
+columbia_big 58 faces (replacing 20), chenega 60 (replacing 63). In the
+dev rejection table the three `columbia_big` rejections of 2026-11-27 were
+cleared (they would have hidden the new faces of those months) and the six
+small-frame `columbia` faces still showing were hidden as "Superseded", so
+Columbia shows one S1 face a month. Chenega was cut into tiles
+(`tiles.py chenega`, 10 tiles), so the map's Timelapse button plays it
+with the highlight.
