@@ -1335,3 +1335,33 @@ missed: Chenega 2020-03 (path still on the melange edge), 2020-09,
 2024-05, 2023-11 (no face kept); Columbia 2018-11 (the ice map calls the
 melange in front ice; only far labels exist that early). Not tried: the
 uniform-brightness-along-the-face cue as a path cost.
+
+#### Path faces, more experiments (2026-11-28, evening)
+
+- **A bug cost Chenega 39 months.** The seam test ("a trace along
+  unpredicted ground is no face") took the whole fjord outside the old
+  channel for a seam once the land fix had opened it, and zeroed every
+  face beside it. Only thin unpredicted ground counts now, except where a
+  glacier's rule says `seam_any` (Columbia, where the old channel stops at
+  the scene seam in places and two seam traces, 2019-09 and 2019-10, came
+  through the thin test). The right cure is to predict the ice map on all
+  non-land ground, not only the old channel (features are stored for the
+  channel only): not done.
+- **Local faces** (`local`, third tier, method `local`): a month still
+  without a face is searched within `half_px` of the kept faces either
+  side of it in time (within `max_gap` months), for the sharpest
+  brightness edge of one sign from one end of the neighbour to the other.
+  Kept if the step is 2 dB or more along 80% of it and the brightness
+  just up-glacier of it varies by under 5 dB (10th to 90th percentile;
+  Hig's cue that the true face is uniform along its length). Chenega
+  2023-01, 2024-03, 2025-06 and Columbia 2019-01 are right; Columbia
+  2026-03 passed at 70% and was wrong, hence 80%.
+
+Chenega 77 of 90 months (median face 2.4 km); 2020-09 now follows the
+face behind the melange. Columbia 69. Still without a face: Chenega
+2020-03, 2020-10, 2021-10, 2022-11, 2023-09, 2023-10, 2023-11, 2026-10
+(the first path crosses the flow line about 400 m seaward, on a melange
+edge, and nothing is kept; no neighbour-guided face passed either),
+2024-05, 2018-09, 2019-09, 2023-04, 2026-03; Columbia 2018-11. Doubtful
+and kept: Chenega 2024-10 (about 300 m up-glacier of the bright face
+line), 2022-04, 2022-05.

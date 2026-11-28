@@ -293,6 +293,54 @@ def refine(p, B, ch, wl, wr, R=30, gs=1.0, lam=0.5):
     return np.array(m.traceback(end))[:, ::-1].astype(float)
 
 
+def local_face(B, refs, ux, uy, half=15, gs=1.0):
+    """A month with no face of its own, searched beside the kept faces either side of it in time (Hig
+    2026-11-28: clear months unmarked, melange edges taken): the sharpest brightness edge from one end of
+    the neighbouring face to the other, inside the ground within `half` px of the neighbours (and between
+    them). Returns (path, step across it in dB, brightness just up-glacier of it) or None."""
+    from scipy.ndimage import gaussian_filter, distance_transform_edt
+    from skimage.graph import MCP_Geometric
+    h, w = B.shape
+    ds = []
+    for r in refs:
+        on = np.ones((h, w), bool); q = np.asarray(r).astype(int)
+        on[q[:, 1].clip(0, h - 1), q[:, 0].clip(0, w - 1)] = False
+        ds.append(distance_transform_edt(on))
+    if len(ds) == 2:
+        from scipy.spatial import cKDTree
+        moved = float(np.median(cKDTree(np.asarray(refs[0])).query(np.asarray(refs[1]))[0]))
+        band = (ds[0] + ds[1]) <= moved + 2 * half
+    else:
+        band = ds[0] <= half
+    g = gaussian_filter(B, 1.5)
+    gy, gx = np.gradient(g)
+    # an edge with the brighter OR the darker side up-glacier, but the same way all along: both are tried
+    best = None
+    r0 = np.asarray(refs[0])
+    for sgn in (1, -1):
+        e = np.clip(sgn * (gx * ux + gy * uy) / gs, 0, 1)
+        cost = 1.0 - 0.96 * e
+        cost[~band] = -1
+        a = r0[0].astype(int); b = r0[-1].astype(int)
+        m = MCP_Geometric(cost)
+        try:
+            cum, _ = m.find_costs([(a[1], a[0])], [(b[1], b[0])])
+        except Exception:
+            continue
+        if not np.isfinite(cum[b[1], b[0]]):
+            continue
+        p = np.array(m.traceback((b[1], b[0])))[:, ::-1].astype(float)
+        if best is None or cum[b[1], b[0]] / len(p) < best[0]:
+            best = (cum[b[1], b[0]] / len(p), p, sgn)
+    if best is None:
+        return None
+    p, sgn = best[1], best[2]
+    st = sgn * clear_along(p, g, ux, uy, (3, 4, 5, 6))
+    xi = (p[:, 0] + 5 * ux[p[:, 1].astype(int), p[:, 0].astype(int)]).round().astype(int).clip(0, w - 1)
+    yi = (p[:, 1] + 5 * uy[p[:, 1].astype(int), p[:, 0].astype(int)]).round().astype(int).clip(0, h - 1)
+    return p, st, g[yi, xi]
+
+
 def clear_along(p, G, ux, uy, offs=(20, 30, 40), best=False):
     """Per path point: smoothed P `up` px on the up-glacier side minus `dn` px on the other, across the path."""
     h, w = G.shape
@@ -516,10 +564,16 @@ def paths(D, show, _pass=1):
         # faces sure enough to label their neighbours in time: a clear stretch of 1.5 km or more
         # kept: a clear stretch long enough and clear enough for its season, then the time filter
         from scipy.ndimage import binary_dilation as _bd
-        seam = _bd(ch & ~OKM, iterations=3)
+        # the seam is the THIN unpredicted ground only (Chenega: the whole fjord outside the old channel is
+        # unpredicted, and every face beside it was thrown out as a seam trace: 25 good months lost)
+        from scipy.ndimage import binary_opening as _bo
+        from skimage.morphology import disk as _dk
+        unp = ch & ~OKM
+        # seam_any: any unpredicted ground counts, whatever its width (Columbia: the old channel stops at the seam in places)
+        seam = _bd(unp if rule().get('seam_any') else unp & ~_bo(unp, _dk(4)), iterations=rule().get('seam_px', 6))
         for m in list(out):
             q = np.array(out[m]['coords'][out[m]['run'][0]:out[m]['run'][1] + 1]).astype(int)
-            if len(q) > 1 and seam[q[:, 1], q[:, 0]].mean() > 0.5:
+            if len(q) > 1 and seam[q[:, 1], q[:, 0]].mean() > 0.4:
                 out[m]['run'] = [0, 0]; out[m]['ext'] = [0, 0]; out[m]['run_clear'] = 0.0
         ks = [m for m in D['months'] if m in out and out[m]['run'][1] - out[m]['run'][0] >= rule(m)['min_run_px']
               and out[m]['run_clear'] >= rule(m)['keep_clear']]
@@ -568,10 +622,40 @@ def paths(D, show, _pass=1):
             if m not in D['reviewed'] and np.median(d) > 0.5 * moved + sp * (1 if len(refs) == 2 else 2):
                 odd.append('%s (%.0f px off, front moved %.0f)' % (m, np.median(d), moved)); ks.remove(m)
         print('summer faces unlike their neighbours, dropped: %s' % ('; '.join(odd) or 'none'))
+        # third tier, pass 2 only: months still without a face, searched beside their kept neighbours
+        loc = {}
+        LR = rule().get('local')
+        if LR and _pass == 2:
+            tt_ = {m: int(m[:4]) * 12 + int(m[5:7]) for m in D['months']}
+            ext_ = lambda m: np.array(out[m]['coords'][out[m]['ext'][0]:out[m]['ext'][1] + 1])
+            for k, m in enumerate(D['months']):
+                if m in ks:
+                    continue
+                b4 = [x for x in ks if x < m and tt_[m] - tt_[x] <= LR['max_gap']]
+                af = [x for x in ks if x > m and tt_[x] - tt_[m] <= LR['max_gap']]
+                refs = ([ext_(b4[-1])] if b4 else []) + ([ext_(af[0])] if af else [])
+                if len(refs) < LR.get('need', 2):
+                    continue
+                B = (np.nan_to_num(D['vv'][k], nan=-25.0, neginf=-25.0) + np.nan_to_num(D['vh'][k], nan=-32.0, neginf=-32.0)) / 2
+                r = local_face(B, refs, ux, uy, LR['half_px'])
+                if r is None:
+                    continue
+                p, st, bu = r
+                strong = float((st >= LR['min_db']).mean())
+                spread = float(np.percentile(bu, 90) - np.percentile(bu, 10))       # Hig: the true face is uniform in brightness
+                okl = strong >= LR['min_frac'] and spread <= LR['uniform_db'] and len(p) >= rule(m)['min_run_px']
+                print('  local %s: step>=%.0f dB along %.2f, up-side spread %.1f dB, %d px %s'
+                      % (m, LR['min_db'], strong, spread, len(p), 'KEPT' if okl else ''), flush=True)
+                if okl:
+                    ic = int(np.argmin(dist[p[:, 1].astype(int), p[:, 0].astype(int)]))
+                    loc[m] = {'coords': p.tolist(), 'clear': [0, len(p) - 1], 'run_clear': strong,
+                              'cross': float(A[int(p[ic, 1]), int(p[ic, 0])]), 'method': 'local'}
         faces = {m: {'coords': out[m]['coords'][out[m]['ext'][0]:out[m]['ext'][1] + 1],
                      'clear': [out[m]['run'][0] - out[m]['ext'][0], out[m]['run'][1] - out[m]['ext'][0]],
                      'run_clear': out[m]['run_clear'], 'cross': out[m]['cross']} for m in ks}
+        faces.update(loc)
         json.dump(faces, open(os.path.join(W, 'pf_faces.json'), 'w'))
+        print('local faces: %s' % (' '.join(sorted(loc)) or 'none'))
         auto = {m: out[m]['coords'][out[m]['run'][0]:out[m]['run'][1] + 1] for m in ks if m not in D['reviewed']}
         json.dump(auto, open(os.path.join(W, 'pf_auto.json'), 'w'))
         ln = [len(f['coords']) for f in faces.values()]; cl = [f['clear'][1] - f['clear'][0] for f in faces.values()]

@@ -29,7 +29,16 @@
     },
     "novelty": {
       "ratio": 1.3
-    }
+    },
+    "local": {
+      "max_gap": 4,
+      "need": 2,
+      "half_px": 15,
+      "min_db": 2.0,
+      "min_frac": 0.8,
+      "uniform_db": 5.0
+    },
+    "seam_px": 6
   },
   "seasons": {
     "summer": {
@@ -73,7 +82,19 @@
         "2026-09"
       ],
       "novelty": null,
-      "clear_best": true
+      "clear_best": true,
+      "local": {
+        "max_gap": 6,
+        "need": 2,
+        "half_px": 10,
+        "min_db": 2.0,
+        "min_frac": 0.8,
+        "uniform_db": 5.0
+      },
+      "seam_px": 3
+    },
+    "columbia_big": {
+      "seam_any": true
     }
   }
 }

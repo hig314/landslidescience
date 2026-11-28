@@ -18,7 +18,7 @@ for m in sorted(F):
     f = F[m]
     c = np.array(f['coords'], float)[::2] + [X0, Y0]          # every 20 m
     feats.append({'type': 'Feature',
-                  'properties': {'month': m, 'score': round(f['run_clear'], 2), 'method': 'path',
+                  'properties': {'month': m, 'score': round(f['run_clear'], 2), 'method': f.get('method', 'path'),
                                  'along_m': round(f['cross'] * 10), 'line_id': int(z['line_id']),
                                  'clear_m': int((f['clear'][1] - f['clear'][0]) * 10), 'length_m': len(f['coords']) * 10,
                                  'frame_uv': [[round(x / w, 6), round(y / h, 6)] for x, y in c]},
