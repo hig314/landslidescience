@@ -1219,3 +1219,13 @@ filter (the worst misses sit far seaward of their neighbours); rounds are
 not stable (a face accepted in one round can change the next); the far
 ice zone is assumed to be ice in every month; nothing is loaded into the
 viewer.
+
+Chenega through the same scripts (`pf_run.sh chenega 60`, seeded from its
+53 existing faces scoring 0.9 or more, there being no reviewed ones): 84
+of 90 months have a clear run of 600 m or more. Of the 30 looked at
+(`review/_pfsheet_chenega_0.jpg` and `_4.jpg`) all but one (2018-11,
+inside the glacier) lie on the face, but many cover only 0.7-1.4 km of a
+face about 2.5 km wide. The front barely moves, so the "water where both
+neighbours have water, 300 m clear" rule leaves almost none: only 33 of
+the 134 month-fits over the two rounds had labels enough for a month's own
+model; the rest used the all-months model.
