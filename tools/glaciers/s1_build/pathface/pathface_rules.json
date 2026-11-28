@@ -36,7 +36,8 @@
       "half_px": 15,
       "min_db": 2.0,
       "min_frac": 0.8,
-      "uniform_db": 5.0
+      "uniform_db": 5.0,
+      "part_px": 150
     },
     "seam_px": 6
   },
@@ -89,9 +90,12 @@
         "half_px": 10,
         "min_db": 2.0,
         "min_frac": 0.8,
-        "uniform_db": 5.0
+        "uniform_db": 5.0,
+        "part_px": 100
       },
-      "seam_px": 3
+      "seam_px": 3,
+      "seam_frac": 0.3,
+      "path_uniform_db": 8.5
     },
     "columbia_big": {
       "seam_any": true

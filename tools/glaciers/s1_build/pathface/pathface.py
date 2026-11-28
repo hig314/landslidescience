@@ -309,7 +309,9 @@ def local_face(B, refs, ux, uy, half=15, gs=1.0):
     if len(ds) == 2:
         from scipy.spatial import cKDTree
         moved = float(np.median(cKDTree(np.asarray(refs[0])).query(np.asarray(refs[1]))[0]))
-        band = (ds[0] + ds[1]) <= moved + 2 * half
+        # plus the ground beside the first neighbour itself: where one neighbour is longer than the other its
+        # end lay outside the band and no path could start (11 of Chenega's 13 empty months were never searched)
+        band = ((ds[0] + ds[1]) <= moved + 2 * half) | (ds[0] <= half)
     else:
         band = ds[0] <= half
     g = gaussian_filter(B, 1.5)
@@ -325,9 +327,11 @@ def local_face(B, refs, ux, uy, half=15, gs=1.0):
         m = MCP_Geometric(cost)
         try:
             cum, _ = m.find_costs([(a[1], a[0])], [(b[1], b[0])])
-        except Exception:
+        except Exception as e_:
+            if os.environ.get('PFDBG'): print('    local: find_costs', repr(e_)[:120], 'band at ends', band[a[1], a[0]], band[b[1], b[0]])
             continue
         if not np.isfinite(cum[b[1], b[0]]):
+            if os.environ.get('PFDBG'): print('    local: no way through; band at ends', band[a[1], a[0]], band[b[1], b[0]])
             continue
         p = np.array(m.traceback((b[1], b[0])))[:, ::-1].astype(float)
         if best is None or cum[b[1], b[0]] / len(p) < best[0]:
@@ -573,8 +577,40 @@ def paths(D, show, _pass=1):
         seam = _bd(unp if rule().get('seam_any') else unp & ~_bo(unp, _dk(4)), iterations=rule().get('seam_px', 6))
         for m in list(out):
             q = np.array(out[m]['coords'][out[m]['run'][0]:out[m]['run'][1] + 1]).astype(int)
-            if len(q) > 1 and seam[q[:, 1], q[:, 0]].mean() > 0.4:
+            if len(q) > 1 and seam[q[:, 1], q[:, 0]].mean() > rule().get('seam_frac', 0.4):
                 out[m]['run'] = [0, 0]; out[m]['ext'] = [0, 0]; out[m]['run_clear'] = 0.0
+        # uniform brightness (Hig 2026-11-28: "the true face is more uniform in brightness - the brightness dips
+        # as the line goes out along the melange"): a path whose up-glacier side varies by more than
+        # path_uniform_db along its length has left the face for a melange or water edge; it is not kept, and
+        # the neighbour-guided search gets the month instead
+        PU = rule().get('path_uniform_db')
+        if PU:
+            for m in list(out):
+                e0_, e1_ = out[m]['ext']
+                if e1_ - e0_ < 10 or (NAME == 'columbia_big' and m in D['reviewed']):
+                    continue
+                k_ = D['months'].index(m); q = np.array(out[m]['coords'][e0_:e1_ + 1])
+                g_ = gaussian_filter((np.nan_to_num(D['vv'][k_], nan=-25.0, neginf=-25.0) + np.nan_to_num(D['vh'][k_], nan=-32.0, neginf=-32.0)) / 2, 1.5)
+                qx, qy = q[:, 0].astype(int), q[:, 1].astype(int)
+                bu_ = g_[(qy + 5 * uy[qy, qx]).round().astype(int).clip(0, hh - 1), (qx + 5 * ux[qy, qx]).round().astype(int).clip(0, ww - 1)]
+                sp_ = float(np.percentile(bu_, 90) - np.percentile(bu_, 10))
+                if sp_ > PU:
+                    # cut back to the longest stretch within PU / 2 of its own median; too short, and the month
+                    # goes to the neighbour-guided search
+                    g0 = np.ones(len(bu_), bool); a2, b2 = 0, len(bu_) - 1
+                    for _ in range(4):
+                        g0 = np.abs(bu_ - np.median(bu_[a2:b2 + 1][g0[a2:b2 + 1]])) <= PU / 2
+                        a2, b2 = runs_of(g0, 4)
+                        if b2 <= a2:
+                            break
+                    r0_, r1_ = max(out[m]['run'][0], e0_ + a2), min(out[m]['run'][1], e0_ + b2)
+                    # (tried 2026-11-28 and left off: at Chenega the longer uniform stretch was the melange one, three times)
+                    if rule().get('path_uniform_cut') and r1_ - r0_ >= rule(m)['min_run_px']:
+                        print('  not uniform: %s (%.1f dB), cut to %d of %d px' % (m, sp_, b2 - a2, e1_ - e0_))
+                        out[m]['ext'] = [e0_ + a2, e0_ + b2]; out[m]['run'] = [r0_, r1_]
+                    else:
+                        print('  not uniform: %s (%.1f dB), dropped' % (m, sp_))
+                        out[m]['run'] = [0, 0]; out[m]['ext'] = [0, 0]; out[m]['run_clear'] = 0.0
         ks = [m for m in D['months'] if m in out and out[m]['run'][1] - out[m]['run'][0] >= rule(m)['min_run_px']
               and out[m]['run_clear'] >= rule(m)['keep_clear']]
         R0 = rule()
@@ -644,6 +680,24 @@ def paths(D, show, _pass=1):
                 strong = float((st >= LR['min_db']).mean())
                 spread = float(np.percentile(bu, 90) - np.percentile(bu, 10))       # Hig: the true face is uniform in brightness
                 okl = strong >= LR['min_frac'] and spread <= LR['uniform_db'] and len(p) >= rule(m)['min_run_px']
+                # part of it (Hig: "the brightness dips as the line goes out along the melange"): where the whole
+                # line fails, the longest stretch that keeps the step and whose up-glacier brightness stays
+                # within uniform_db / 2 of that stretch's own median
+                if not okl and LR.get('part_px'):
+                    g0 = st >= LR['min_db']
+                    for _ in range(3):
+                        a2, b2 = runs_of(g0, 4)
+                        if b2 - a2 < LR['part_px']:
+                            break
+                        g1 = (st >= LR['min_db']) & (np.abs(bu - np.median(bu[a2:b2 + 1][g0[a2:b2 + 1]])) <= LR['uniform_db'] / 2)
+                        if np.array_equal(g1, g0):
+                            break
+                        g0 = g1
+                    a2, b2 = runs_of(g0, 4)
+                    if b2 - a2 >= LR['part_px'] and g0[a2:b2 + 1].mean() >= LR['min_frac']:
+                        p, st, bu = p[a2:b2 + 1], st[a2:b2 + 1], bu[a2:b2 + 1]
+                        strong = float(g0[a2:b2 + 1].mean()); spread = float(np.percentile(bu, 90) - np.percentile(bu, 10)); okl = True
+                        print('    part %d..%d' % (a2, b2))
                 print('  local %s: step>=%.0f dB along %.2f, up-side spread %.1f dB, %d px %s'
                       % (m, LR['min_db'], strong, spread, len(p), 'KEPT' if okl else ''), flush=True)
                 if okl:

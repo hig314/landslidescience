@@ -1365,3 +1365,48 @@ edge, and nothing is kept; no neighbour-guided face passed either),
 2024-05, 2018-09, 2019-09, 2023-04, 2026-03; Columbia 2018-11. Doubtful
 and kept: Chenega 2024-10 (about 300 m up-glacier of the bright face
 line), 2022-04, 2022-05.
+
+#### Path faces, last round before the pause (2026-11-28, late)
+
+State in dev: Columbia 70 months (68 path + 2 neighbour-guided), Chenega 74
+(53 path + 21 neighbour-guided). The sets they replaced are kept as
+`queue/pf_faces_r6.json` and `queue/pf_chenega/pf_faces_r6.json`.
+
+- **The neighbour-guided search had never run for most empty months.** Its
+  band was the ground between the two neighbouring faces; where one
+  neighbour is longer than the other, the path's start lay outside the band
+  and the search returned nothing without a word (11 of Chenega's 13 empty
+  months). The band now includes the ground beside the first neighbour.
+  `PFDBG=1` prints why a search returned nothing.
+- **Partial neighbour-guided faces** (`local.part_px`): where the whole line
+  fails the step or the uniform-brightness test, the longest stretch that
+  passes both is kept if it is `part_px` long.
+- **What the Chenega "400 m seaward" months were.** Not a melange edge: a
+  strip of unpredicted ground (the seam between two radar scenes) runs down
+  the fjord in front of the face, and the path ran along it. The seam test
+  was already throwing those out. It also means a path face that hugs the
+  dark water for a long way at Chenega is suspect: the face is the bright
+  rim, and since about 2020 a lobe of melange sits between the rim and the
+  water. `seam_frac` (default 0.4, Chenega 0.3) is the share of the clear
+  stretch on the seam above which a face is dropped; 0.6 let three seam
+  traces back in.
+- **Uniform brightness as a test on path faces** (`path_uniform_db`, Chenega
+  8.5, off elsewhere): brightness 50 m up-glacier of the line, 10th to 90th
+  percentile along it. Twelve Chenega path faces fail; the search above
+  re-traces six of them along the rim. It also drops months that look clear
+  (March, April and December 2022, December 2023, March 2025, April 2026):
+  not checked whether their traces were right, and the search does not
+  recover them. Columbia's kept faces all sit under 7.6 dB except two
+  reviewed ones, so the test would cost nothing there, but it is not on.
+- **Tried and left off** (`path_uniform_cut`): cutting a non-uniform path
+  back to its longest uniform stretch. At Chenega the longer stretch was the
+  melange one three times out of five.
+- `pf_check.py OUT.jpg month...|all i j` draws raw / traced pairs at full
+  resolution (magenta = neighbour-guided); the half-size contact sheets hid
+  the rim against the water edge.
+
+Next, in order: (1) predict the ice map on all non-land ground, which
+removes the seam strip that causes most of the above; (2) Chenega seeds that
+fail the uniform test should stop being seeds (they label the melange lobe
+as ice) and the model retrained; (3) the uniform test as a cost in the path
+itself, not only a test after it.
