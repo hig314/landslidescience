@@ -97,6 +97,8 @@ def main():
         at = {mi(m): k for k, m in enumerate(months)}
         first, last = min(at), max(at)
         man['n'] = max(man['n'], last + 1)
+        # the frames that are this scene's own months; the others hold the month before (no acquisition)
+        man.setdefault('scenes', {})[name] = sorted(at)
         n = man['n']
         # the tiles of every level, each with its open encoder
         jobs = []

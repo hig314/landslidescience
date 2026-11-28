@@ -133,6 +133,7 @@ window.GLVideos = (function () {
         });
         if (ovDate) ovDate.getElement().style.display = v ? '' : 'none';
         if (TL) TL.setVisible(v);
+        hlApply();
     }
     // A video placed from its content (georef) is reached from its footprint
     // box; its dot and segment on the glacier path are left off, so there is
@@ -160,13 +161,42 @@ window.GLVideos = (function () {
     // ------------------------------------------------------------------
     // Placed videos: the footprint boxes, and one overlay drawn in place
     // ------------------------------------------------------------------
-    var OV = { id: null, product: null, opacity: 0.9, tiles: false }, ovEl = null, hoverId = null, hoverWired = false;
+    var OV = { id: null, product: null, opacity: 0.9, tiles: false, hl: false, ym: null }, ovEl = null, hoverId = null, hoverWired = false;
     // The tiled timelapse (gl_tiles.js): a built video whose scene has been
     // cut into tiles plays from them, in step with every other scene in view,
     // at any zoom. Where there are no tiles (production, today) TL.M stays
     // unset and the single video plays as before.
     var TL = null;
     function tiled(v) { return !!(TL && TL.M && v && v.georef && v.georef.build && TL.has(v.georef.build)); }
+    // "Highlight faces" (Hig, 2026-11-27): while a dated video plays, the
+    // terminus lines of every source whose dates include the month on screen
+    // are drawn heavy, so a face can be checked against its own image. The
+    // obs tiles carry ym0 / ym1 (year * 12 + month of date_min / date_max);
+    // a face dated only to a year lights for the whole year.
+    function hlFilter() {
+        var m = OV.hl && OV.ym != null ? OV.ym : -1;
+        return ['all', ['==', ['get', 'kind'], 'terminus'], ['<=', ['get', 'ym0'], m], ['>=', ['get', 'ym1'], m]];
+    }
+    function hlApply() {
+        var on = OV.hl && OV.id != null && OV.product === 'video' && visible();
+        if (on && map.getSource('gx') && !map.getLayer('gv-hl')) {
+            map.addLayer({ id: 'gv-hl-casing', type: 'line', source: 'gx', 'source-layer': 'obs', filter: hlFilter(),
+                           layout: { 'line-cap': 'round', 'line-join': 'round' },
+                           paint: { 'line-color': '#101820', 'line-opacity': 0.8, 'line-width': 6 } });
+            map.addLayer({ id: 'gv-hl', type: 'line', source: 'gx', 'source-layer': 'obs', filter: hlFilter(),
+                           layout: { 'line-cap': 'round', 'line-join': 'round' },
+                           paint: { 'line-color': '#00e5ff', 'line-width': 3 } });
+        }
+        ['gv-hl-casing', 'gv-hl'].forEach(function (id) {
+            if (!map.getLayer(id)) return;
+            if (!on) map.removeLayer(id); else map.setFilter(id, hlFilter());
+        });
+    }
+    function hlMonth(ym) { if (ym !== OV.ym) { OV.ym = ym; if (OV.hl) hlApply(); } }
+    function ymOfLabel(s) {             // 'Mar 2022' -> 2022 * 12 + 3
+        var i = s ? MON.indexOf(s.slice(0, 3)) : -1;
+        return i < 0 ? null : (+s.slice(4)) * 12 + i + 1;
+    }
     function tilesOnMap() {
         return OV.tiles && TL.attached() && Object.keys(TL.T).some(function (k) { return map.getLayer('tl-' + k); });
     }
@@ -223,7 +253,8 @@ window.GLVideos = (function () {
         if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
         if (map.getSource('gv-ov')) map.removeSource('gv-ov');
         if (TL) TL.detach();
-        OV.id = null; OV.product = null; OV.tiles = false;
+        OV.id = null; OV.product = null; OV.tiles = false; OV.ym = null;
+        hlApply();
         ovPanel();
     }
     // product: 'video' or a georef product id
@@ -318,7 +349,8 @@ window.GLVideos = (function () {
             (OV.product === 'video'
                 ? '<div class="gv-ovv"><button type="button" data-a="play" title="Play or pause">❚❚</button>' +
                   '<input type="range" data-a="seek" min="0" max="1" step="0.001" value="0" title="Position in the series (with this panel focused, ← → step one frame)">' +
-                  (v.georef.months ? '<span class="gv-date" data-a="date" title="The month this frame shows"></span>' : '') + '</div>'
+                  (v.georef.months ? '<span class="gv-date" data-a="date" title="The month this frame shows"></span>' : '') + '</div>' +
+                  (v.georef.months ? '<div class="gv-ovv"><label title="Draw heavy the ice faces, from every source, whose dates include the month on screen"><input type="checkbox" data-a="hl"' + (OV.hl ? ' checked' : '') + '> Highlight this month\'s faces</label></div>' : '')
                 : '') +
             '<div class="gv-ovv"><span>Opacity</span><input type="range" data-a="op" min="0.1" max="1" step="0.05" value="' + OV.opacity + '">' +
             '<button type="button" data-a="zoom" title="Zoom to the video">Zoom</button></div>' +
@@ -335,15 +367,21 @@ window.GLVideos = (function () {
             if (OV.tiles) TL.setOpacity(OV.opacity);
         });
         var play = ovEl.querySelector('[data-a=play]'), seek = ovEl.querySelector('[data-a=seek]');
+        var hl = ovEl.querySelector('[data-a=hl]');
+        if (hl) hl.addEventListener('change', function () { OV.hl = hl.checked; hlApply(); });
+        hlApply();
         if (play && OV.tiles) {
             // tiles: the slider counts months of the shared calendar
             var dEl = ovEl.querySelector('[data-a=date]');
             seek.step = 1;
-            TL.on.frame = function (f, label) {
+            TL.on.frame = function (f, label, held) {
                 if (!ovEl.contains(seek)) return;
                 seek.min = TL.first(); seek.max = TL.last(); seek.value = f;
-                if (dEl) dEl.textContent = label;
-                if (ovDate) ovDate.getElement().textContent = label;
+                // held: the satellite has no image this month; the month before is on screen
+                var t = label + (held ? ' (no image)' : '');
+                if (dEl) { dEl.textContent = t; dEl.style.color = held ? '#b26a00' : ''; }
+                if (ovDate) ovDate.getElement().textContent = t;
+                hlMonth(TL.ym(f));
             };
             TL.on.state = function () {
                 if (!ovEl.contains(play)) return;
@@ -352,7 +390,7 @@ window.GLVideos = (function () {
             };
             play.addEventListener('click', function () { TL.play(!TL.playing()); });
             seek.addEventListener('input', function () { TL.play(false); TL.go(+seek.value); });
-            TL.on.state(); TL.on.frame(TL.frame(), TL.label());
+            TL.on.state(); TL.on.frame(TL.frame(), TL.label(), TL.held());
         } else if (play) {
             play.addEventListener('click', function () {
                 var vid = ovVideo(); if (!vid) return;
@@ -380,6 +418,7 @@ window.GLVideos = (function () {
                     followMonths(v, vid, function () { return tok === frameTok && ovVideo() === vid; }, function (s) {
                         if (dateEl) dateEl.textContent = s;
                         if (ovDate) ovDate.getElement().textContent = s;
+                        hlMonth(ymOfLabel(s));
                     });
                 }
                 // MapLibre's video source (5.5 VideoSource.prepare) copies a

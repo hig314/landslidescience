@@ -212,6 +212,8 @@ SELECT
     SELECT o.id, o.source, o.kind, o.glacier_id AS gid,
            extract(year FROM o.date_min)::int AS y0,
            extract(year FROM o.date_max)::int AS y1,
+           (extract(year FROM o.date_min) * 12 + extract(month FROM o.date_min))::int AS ym0,
+           (extract(year FROM o.date_max) * 12 + extract(month FROM o.date_max))::int AS ym1,
            ST_AsMVTGeom({geom_o}, b.m, 4096, 64, true) AS geom
     FROM glacier_obs o, b
     WHERE %(obs)s AND o.{gcol} && b.{env} AND NOT o.rejected

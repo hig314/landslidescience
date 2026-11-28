@@ -19,7 +19,8 @@
 //   tl.ready.then(...)   manifest loaded (resolves false where there is none)
 //   tl.attach() / tl.detach()      on the map or off it
 //   tl.play(bool), tl.go(frame), tl.step(±1), tl.frameOf('2024-03')
-//   tl.on.frame = function (frame, label) {}; tl.on.state = function () {}
+//   tl.on.frame = function (frame, label, held) {}; tl.on.state = function () {}
+//   (held: no scene on screen has that month; the month before is showing)
 window.GLTiles = (function () {
     'use strict';
     var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -38,6 +39,15 @@ window.GLTiles = (function () {
         function frameOf(month) {
             return (+month.slice(0, 4) - +M.epoch.slice(0, 4)) * 12 + (+month.slice(5, 7)) - (+M.epoch.slice(5, 7));
         }
+        // No scene on screen has an image for this month: the tiles are
+        // holding the month before (the satellite did not pass, or the
+        // provider has no scene).
+        function held(f) {
+            var ms = mates(S.level);
+            if (!ms.length || !M.scenes) return false;
+            return ms.every(function (x) { var a = M.scenes[x.m.scene]; return a && a.indexOf(f) < 0; });
+        }
+        function ym(f) { return (+M.epoch.slice(0, 4)) * 12 + (+M.epoch.slice(5, 7)) + f; }
         function bbox(m) { var c = m.coords; return [c[0][0], c[2][1], c[2][0], c[0][1]]; }
         function wantLevel() {
             // MapLibre's zoom counts 512 px tiles, as the manifest's levels do
@@ -144,7 +154,7 @@ window.GLTiles = (function () {
         function go(f) {
             S.frame = Math.max(S.first, Math.min(S.last, f));
             Object.keys(T).forEach(function (k) { seek(T[k]); });
-            if (api.on.frame) api.on.frame(S.frame, label(S.frame));
+            if (api.on.frame) api.on.frame(S.frame, label(S.frame), held(S.frame));
         }
         function edges() {
             if (!S.edges && !map.getSource('tl-edges')) return;
@@ -209,6 +219,8 @@ window.GLTiles = (function () {
         api.first = function () { return S.first; };
         api.last = function () { return S.last; };
         api.label = function (i) { return M ? label(i == null ? S.frame : i) : ''; };
+        api.held = function (f) { return M ? held(f == null ? S.frame : f) : false; };
+        api.ym = function (f) { return M ? ym(f == null ? S.frame : f) : null; };      // year * 12 + month, as the obs tiles' ym0 / ym1
         api.frameOf = function (month) { return M ? frameOf(month) : -1; };
         api.setRate = function (r) { S.rate = r; };
         api.setOpacity = function (o) {

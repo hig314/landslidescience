@@ -1106,3 +1106,29 @@ against 0.44, median step 2.1 against 2.9 on the 10-point scale): in the
 wider channel the traces run further along the margins, and the margin
 length counts against them. So the margin legs are what holds the texture
 pass back, not only a cosmetic fault. Loaded in dev (video 139).
+
+**Review aids (2026-11-27).** (1) "Highlight this month's faces" in the
+video panel (`gl_videos.js` `hlApply`, layers `gv-hl`, `gv-hl-casing` over
+the `gx` obs tiles): terminus lines of every source whose dates include
+the month on screen, in cyan. The obs tiles now carry `ym0` / `ym1`
+(year * 12 + month of `date_min` / `date_max`); **after a deploy the tile
+stamp must be bumped** (`views.bump_stamp()`), and a browser that has
+`api/sources/` cached keeps the old stamp until a hard reload. (2) A month
+the scene has no image for (the manifest's `scenes[name]` lists the frames
+that are real) shows "(no image)" beside the date: the tile holds the
+month before. Columbia's pass (descending 160) has no scene in 2025-02 or
+2025-04, which is why March and April 2025 looked the same.
+
+**What the review found (Hig, 2026-11-27), not fixed:** Columbia 2025-03
+(wide frame, `single`, score 0.91) follows the front on its east half and
+a melange edge out in the fjord on its west half; 2021-09 (small frame)
+likewise follows a contrast in the water. And the texture map is not a
+position reference: its ice edge sits up to 300 m up-glacier of very clear
+brightness faces on the small frame (2021-02, 2021-03, 2021-12, 2023-03,
+2024-01) and 50 to 110 m seaward on the wide frame, from the 250 m label
+margin and the 80 to 160 m windows. So a texture face's position is good
+to a few hundred metres only, and 2024-03 being "a spike" against its
+texture neighbours was that bias, not evidence against the face. Use
+texture to say which side is ice, and the brightness edge (as
+`faces_local` does) to place the line; score each stretch of a trace, not
+the whole.

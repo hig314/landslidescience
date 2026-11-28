@@ -26,9 +26,10 @@
     }
     var tl = window.GLTiles.create(map, { base: CFG.base, before: firstVector });
     window.__tl = tl;
-    tl.on.frame = function (f, label) {
+    tl.on.frame = function (f, label, held) {
         var sk = $('tl-seek'); sk.min = tl.first(); sk.max = tl.last(); sk.value = f;
-        $('tl-month').textContent = label;
+        $('tl-month').textContent = label + (held ? ' (no image)' : '');
+        $('tl-month').style.color = held ? '#b26a00' : '';
     };
     tl.on.state = function () {
         var s = tl.status();
