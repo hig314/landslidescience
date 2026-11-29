@@ -71,7 +71,7 @@
     body.mobile header h1 { font-size: 20px; }
     body.mobile header h1 .tier, body.mobile header p:not(.lede-m), body.mobile header nav,
     body.mobile footer, body.mobile #uiToggle, body.mobile .col .sub, body.mobile svg.sec text,
-    body.mobile #hideBtn, body.mobile #copyBtn, body.mobile #svgBtn, body.mobile #resetBtn, body.mobile #qrBtn, body.mobile #methodsBtn { display: none; }
+    body.mobile #hideBtn, body.mobile #copyBtn, body.mobile #svgBtn, body.mobile #qrBtn, body.mobile #methodsBtn { display: none; }
     body.mobile .lede-m { display: block; font-size: 13px; color: #444; margin: 0; }
     body.mobile .lede-m a { color: #555; }
     body.mobile .layout { display: block; padding: 4px 10px 0; }
@@ -114,7 +114,7 @@
     <nav class="tiers">
       <a href="/models/">models</a>
       <a class="current" href="./">Buttressed valley wall: three styles of failure under a thinning glacier</a>
-      <a href="https://github.com/hig314/geomorph_sandbox/tree/44f8c9129561ec07dc78ba168a3c6ccb5a275e48/d2_across">source: geomorph_sandbox @ 44f8c91</a>
+      <a href="https://github.com/hig314/geomorph_sandbox/tree/a3f72985904394071c511bb695e377b4719f755e/d2_across">source: geomorph_sandbox @ a3f7298</a>
     </nav>
   </header>
 
@@ -123,12 +123,11 @@
     <div id="multiples"></div>
     <div id="sidebar">
       <div class="buttons">
-        <button id="resetBtn">Reset</button>
         <button id="qrBtn" title="A QR code of a link to this view, to open it on a phone">QR code</button>
+        <button id="methodsBtn" onclick="window.open('methods.html','_blank')" title="Equations, numerics, validation and references">Methods</button>
       </div>
       <div class="buttons">
         <button id="svgBtn" title="Download the three columns as one SVG figure, with the parameters at the foot">Save SVG</button>
-        <button id="methodsBtn" onclick="window.open('methods.html','_blank')" title="Equations, numerics, validation and references">Methods</button>
       </div>
       <div class="buttons">
         <button id="hideBtn" title="Show only the three columns (key H toggles)">Hide controls</button>
@@ -137,6 +136,7 @@
       <div id="viewControls"></div>
       <div id="viewStatus"></div>
       <div id="readout"></div>
+      <div class="buttons"><button id="resetBtn" title="Every parameter, lock and the Equalize settings back to the page's defaults (the view, rows and controls, is kept)">Reset to defaults</button></div>
       <h3>The wall, the ice and the water</h3>
       <div id="controls"></div>
       <div class="mParams"><h4>Topple</h4><div id="mParams_topple"></div><h4>Rotation</h4><div id="mParams_rot"></div><h4>Translation</h4><div id="mParams_planar"></div></div>
