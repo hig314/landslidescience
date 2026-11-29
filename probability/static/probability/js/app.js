@@ -195,7 +195,8 @@
     PH.Surface.restore(Q);     // before the map exists, so the first tiles asked for carry the link's shading
     if (Q.has('sop')) $('sop').value = Q.get('sop');
     if (Q.get('sym') === '0') $('sym').checked = false;
-    ['scars', 'scarps', 'deposits', 'runouts'].forEach(function (k) { if (Q.has(k)) $('l-' + k).checked = Q.get(k) === '1'; });
+    // The link is the only state: a browser restoring form fields on reload would otherwise keep a box ticked off-default.
+    ['scars', 'scarps', 'deposits', 'runouts'].forEach(function (k) { var i = $('l-' + k); i.checked = Q.has(k) ? Q.get(k) === '1' : i.defaultChecked; });
   }
 
   function build(inv) {
