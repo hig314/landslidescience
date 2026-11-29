@@ -44,6 +44,7 @@ probe"); `/traffic/services/` shows the current state.
 | `/files/`, photo drops `/drops/`, field photos | [docs/FILES_DROPS_PHOTOS.md](docs/FILES_DROPS_PHOTOS.md) |
 | `/probability/`: site-specific hazard analyses hosted from the ProbHaz repository (gated until published; data in the private bucket) | [docs/PROBABILITY.md](docs/PROBABILITY.md) |
 | `/glaciers/` | [docs/GLACIERS.md](docs/GLACIERS.md); generalisation + retreat histories plan in [GLACIERS_PLAN.md](GLACIERS_PLAN.md) |
+| `/models/`: interactive models (e.g. the geomorph sandbox's) hosted as frozen folders, published by the source's script; framed by decks with `?embed=1` | [docs/MODELS.md](docs/MODELS.md) |
 | Talks at `/decks/`: decks stored, presented and edited here (draft → published → revise by copy), presenter notes, `decks_rt/` | [docs/DECKS.md](docs/DECKS.md) |
 | Groups, permissions, the two sign-in doors, sessions | [docs/ACCOUNTS.md](docs/ACCOUNTS.md) |
 | Refresh dev from prod, robots/indexing, Umami analytics, Tethys relationship | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
@@ -133,6 +134,7 @@ pushing untested code to GH.
 | `pages` | Editable site content (homepage, `/tracyarm2025/`). `Page` model in SQLite, edited via `/admin/`. |
 | `inventory` | Public landslide inventory map. Reads `tethys_db.landslides` (PostGIS) over the shared Docker network via raw psycopg2 — no Django ORM models for landslide data. The only Django model in this app is `LandslideEditMeta` (audit log, in SQLite). |
 | `files` | Admin-managed public file hosting. `HostedFile` model in SQLite; bytes stored under `data/media/`; served (unlisted) at `/files/<name>`. See *Hosted files* below. |
+| `modelpages` | `/models/`: interactive models copied in from their source repositories (docs/MODELS.md). No database. |
 | `drops` | Photo drops: upload links for folders of photos. `Drop`/`DropFile` in SQLite; bytes in a **private R2 bucket**, never on the droplet. See *Photo drops* below. |
 
 ## URL map
@@ -172,6 +174,7 @@ pushing untested code to GH.
 | `/drops/` | inventory_editors + Hig | Photo drops: create upload links, see what arrived |
 | `/drops/<slug>/` | anyone with the link (+ optional passphrase) | Folder uploader — browser → private R2 directly, nothing through the droplet |
 | `/drops/<slug>/files/` | any signed-in account | Gallery of a drop; `links.txt` = presigned URLs for bulk download |
+| `/models/`, `/models/<name>/` | public | Interactive models, one frozen folder each in `modelpages/site/` (`modelpages/views.py`); `?embed=1` may be framed (a slide in a deck). See docs/MODELS.md |
 | `/decks/`, `/decks/<name>/` | published decks public; drafts, `notes.json` and all writes **owner only** (404 otherwise) | Talks: shown and edited in place from `data/decks/` (`landslidescience/decks_serve.py`); a published deck is constant, revised through a copy |
 | `/admin/` | site_admins (Page + HostedFile perms) + Hig | Django admin — Page + HostedFile models + User/Group management |
 

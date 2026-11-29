@@ -1,0 +1,22 @@
+{% extends "inventory/base.html" %}
+{% block title %}Models — landslidescience.org{% endblock %}
+{% block page_title %}Models{% endblock %}
+{% block body_class %}inv-article-body{% endblock %}
+
+{% block body %}
+<div class="methods-page">
+<h2>Models</h2>
+<p class="methods-intro">
+  Interactive models that illustrate a geomorphic hypothesis: the process physics written out,
+  validated against an independent implementation, with every input set by the reader and a
+  methods page with references. Each is frozen at a commit of the project it is built in,
+  linked from its page.
+</p>
+{% for m in models %}
+<h3><a href="/models/{{ m.id }}/">{{ m.title }}</a></h3>
+<p>{{ m.blurb }} <small>Added {{ m.added }}{% if m.commit %}; source {{ m.source }} @ <a href="{{ m.repo }}/tree/{{ m.commit }}">{{ m.commit|slice:":7" }}</a>{% endif %}.</small></p>
+{% empty %}
+<p>No model is published yet.</p>
+{% endfor %}
+</div>
+{% endblock %}

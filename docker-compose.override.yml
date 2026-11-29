@@ -9,6 +9,7 @@ services:
       - ./glaciers:/app/glaciers
       - ./drops:/app/drops
       - ./probability:/app/probability
+      - ./modelpages:/app/modelpages
       - ./landslidescience:/app/landslidescience
       - ./manage.py:/app/manage.py
       - ./tools:/app/tools

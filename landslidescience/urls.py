@@ -221,6 +221,7 @@ urlpatterns = [
     path('inventory/', include('inventory.urls')),
     path('glaciers/', include('glaciers.urls')),
     path('probability/', include('probability.urls')),
+    path('models/', include('modelpages.urls')),
     path('files/', include('files.urls')),
     path('drops/', include('drops.urls')),
     path('', include('pages.urls')),

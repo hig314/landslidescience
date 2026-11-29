@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     'glaciers',
     'drops',
     'probability',
+    'modelpages',
 ]
 
 MIDDLEWARE = [

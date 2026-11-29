@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Buttressed valley wall: three styles of failure under a thinning glacier — landslidescience.org</title>
+  <link rel="stylesheet" href="ui/styles.css" />
+  <style>
+    /* Small multiples, Tufte-style: ink on paper, no frames, direct labels, grey context. */
+    body { background: #fffff8; color: #111; font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+    header h1 { font-weight: 400; font-size: 24px; }
+    header h1 .tier { font-style: italic; }
+    #multiples { flex: 1 1 900px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
+    .col h2 { font-weight: 400; font-size: 19px; margin: 0; }
+    .col h2 .fs { float: right; font-variant-numeric: tabular-nums; }
+    .col h2 .fs.fail { color: #a50f15; }
+    .col .sub { font-size: 12px; color: #666; font-style: italic; min-height: 32px; margin: 2px 0 4px; }
+    .col svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .row-cap { font-size: 11px; color: #666; font-style: italic; margin: 6px 0 0; min-height: 15px; }
+    svg text { font-family: Georgia, serif; }
+    svg .tick { font-size: 9px; fill: #777; }
+    svg .lab { font-size: 10px; fill: #555; font-style: italic; }
+    svg .val { font-size: 10px; fill: #111; }
+    svg .axis { stroke: #999; stroke-width: 0.6; fill: none; }
+    svg .has-tip { cursor: help; }
+    .params { margin-top: 10px; border-top: 1px solid #ddd; padding-top: 8px; }
+    .params .control, #sidebar .control { margin-bottom: 8px; }
+    .params .control label, #sidebar .control label { font-size: 12px; color: #444; }
+    .lock { font-size: 9px; font-variant: small-caps; letter-spacing: 0.05em; margin-left: 6px; padding: 0 4px; border-radius: 2px;
+            cursor: pointer; color: #aaa; border: 1px solid #ddd; user-select: none; }
+    .lock.free { color: #111; border-color: #111; }
+    .badge.asserted { display: none; } /* every input here is asserted; said once in the header */
+    #sidebar { flex: 0 1 270px; }
+    #sidebar h3 { font-weight: 400; font-size: 15px; margin: 14px 0 6px; font-style: italic; }
+    #controls, #eqControls { background: none; border: 0; padding: 0; }
+    #controls fieldset, #eqControls fieldset { border: 0; padding: 0; margin: 0; }
+    #controls legend, #eqControls legend { display: none; }
+    #readout { background: none; border: 0; border-top: 1px solid #ddd; border-radius: 0; padding: 8px 0; font-size: 12px; color: #444; }
+    #readout table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    #readout th { font-weight: 400; font-style: italic; color: #777; text-align: right; font-size: 11px; }
+    #readout td { text-align: right; padding: 1px 0; }
+    #readout td:first-child, #readout th:first-child { text-align: left; }
+    #readout .fail { color: #a50f15; }
+    .buttons button { font-family: inherit; background: #fffff8; border-color: #bbb; }
+    #eqStatus { font-size: 11px; color: #555; margin-top: 4px; min-height: 14px; }
+    #eqStatus .fail, #viewStatus .fail { color: #a50f15; }
+    #viewStatus { font-size: 11px; color: #555; min-height: 14px; }
+    /* Rows of the figure (Show: section · + ice · + water) */
+    body.rows-ice .row-w, body.rows-sec .row-w, body.rows-sec .row-ice { display: none; }
+    /* Figure only (H, or "Hide controls"): the three columns and their titles, nothing to operate */
+    body.figure #sidebar, body.figure .params, body.figure header p, body.figure header nav, body.figure footer { display: none; }
+    body.figure #multiples { flex-basis: 100%; }
+    #uiToggle { position: fixed; top: 8px; right: 10px; z-index: 5; display: none; font: 11px Georgia, serif; color: #777;
+                background: #fffff8; border: 1px solid #ccc; border-radius: 2px; padding: 1px 6px; cursor: pointer; }
+    body.figure #uiToggle { display: block; }
+    /* Embed (?embed=1, or inside a frame: a slide in a deck). The page is laid out at a fixed
+       width and scaled to fit the frame (fit() in buttress_app.js), so its text grows with the slide. */
+    body.embed { background: #fff; overflow: hidden; margin: 0; }
+    body.embed header, body.embed footer { display: none; }
+    body.embed .layout { position: absolute; left: 0; top: 0; width: 1180px; max-width: none; flex-wrap: nowrap; margin: 0; padding: 12px 16px; transform-origin: 0 0; box-sizing: border-box; }
+    body.embed:not(.figure) .layout { width: 1480px; }
+    body.embed #uiToggle { opacity: 0; transition: opacity 0.2s; }
+    body.embed #uiToggle:hover { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Buttressed valley wall <span class="tier">d2_across · three landslides under a thinning glacier</span></h1>
+    <p>
+      One valley wall, three presumed landslides, each toeing out at the foot of the wall:
+      <b>flexural topple</b> of columns, <b>rotation</b> on a circular slip surface, and
+      <b>translation</b> of a block on a joint. All are rigid limit equilibrium with explicit
+      friction. The glacier buttresses the wall with its effective pressure (ice overburden less
+      the water pressure); the water permeates the rock, so the rock below the water table
+      carries its buoyant weight. In each column the dark line is that column's landslide and
+      the grey lines are the other two, for reference. Every input is asserted; forces and
+      factors of safety (FS) are computed. Mark parameters <span class="lock free">free</span>
+      and press <i>Equalize</i> to vary them until the three FS agree. Hover a title, curve or
+      <span class="tip-glyph">ⓘ</span> for the equations; the full <a href="methods.html">methods, with references</a>, are on their own page.
+    </p>
+    <nav class="tiers">
+      <a href="/models/">models</a>
+      <a class="current" href="./">Buttressed valley wall: three styles of failure under a thinning glacier</a>
+      <a href="https://github.com/hig314/geomorph_sandbox/tree/a45b7810585afd316c8eb7973eaea9dd2db8960e/d2_across">source: geomorph_sandbox @ a45b781</a>
+    </nav>
+  </header>
+
+  <button id="uiToggle" title="Show the controls again (key H)">controls</button>
+  <div class="layout">
+    <div id="multiples"></div>
+    <div id="sidebar">
+      <div class="buttons">
+        <button id="playPause">▶ Deglaciate</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+      <div class="buttons">
+        <button id="svgBtn" title="Download the three columns as one SVG figure, with the parameters at the foot">Save SVG</button>
+        <button id="methodsBtn" onclick="window.open('methods.html','_blank')" title="Equations, numerics, validation and references">Methods</button>
+      </div>
+      <div class="buttons">
+        <button id="hideBtn" title="Show only the three columns (key H toggles)">Hide controls</button>
+        <button id="copyBtn" title="Copy this view as a live figure for a deck: paste it on a slide in the deck editor">Copy for a deck</button>
+      </div>
+      <div id="viewControls"></div>
+      <div id="viewStatus"></div>
+      <div id="readout"></div>
+      <h3>The wall, the ice and the water</h3>
+      <div id="controls"></div>
+      <h3>Equalize the three</h3>
+      <div id="eqControls"></div>
+      <div class="buttons"><button id="eqBtn" title="Vary every parameter marked free until the three FS agree">Equalize</button></div>
+      <div id="eqStatus"></div>
+    </div>
+  </div>
+
+  <footer>
+    Loads: weight <code>ρ<sub>r</sub>gA</code>, buoyancy <code>ρ<sub>w</sub>gA<sub>sub</sub></code>, ice
+    <code>p<sub>e</sub> = max(0, ρ<sub>i</sub>g(z<sub>i</sub>−z) − ρ<sub>w</sub>g(z<sub>w</sub>−z)<sub>+</sub>)</code> normal to the exposed rock,
+    <code>z<sub>w</sub> = f<sub>w</sub>(ρ<sub>i</sub>/ρ<sub>w</sub>)z<sub>i</sub></code>. Translation <code>FS = (cL + N′tanφ)/T</code>; rotation Bishop simplified with
+    external loads; topple Goodman &amp; Bray (1976), flexural after Aydan &amp; Kawamoto (1992). Equalize: Levenberg–Marquardt over the
+    free parameters. Model in <code>d2_across/buttress_model.js</code> (no DOM); mirrored and validated in <code>py/buttress.py</code>,
+    <code>py/test_buttress.py</code>. Methods: <code>docs/buttress.md</code>.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="ui/tooltip.js?v=2"></script>
+  <script src="ui/urlstate.js?v=2"></script>
+  <script src="ui/controls.js?v=2"></script>
+  <script src="ui/deck-embed.js?v=2"></script>
+  <script src="buttress_model.js?v=2"></script>
+  <script src="buttress_app.js?v=4"></script>
+</body>
+</html>

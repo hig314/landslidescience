@@ -30,6 +30,9 @@ CODE checks (exit status 1 if any fails):
   6b. /lidar/compare/: every data-ctl id on a control is in the page's CTL
      list (the ids a ui= link can name), and every CTL id is on a control. A
      control with no id cannot be offered or withheld by an embedded link.
+  6d. /models/: every model in modelpages.registry has a published folder
+      (modelpages/site/<name>/ with index.html and SOURCE.json), and every
+      folder there is in the registry (an unregistered folder is never served).
 
 DATA checks (reported; exit status 1 only with --strict):
   7. Public records whose class the map does not list (they are hidden).
@@ -166,6 +169,21 @@ def check_ramp_files():
     return [f'_RAMP_SPECS[{k!r}] names tools/{s["file"]}, which does not exist'
             for k, s in views._RAMP_SPECS.items()
             if s.get('file') and not (tools / s['file']).exists()], []
+
+
+def check_models():
+    from modelpages.registry import MODELS
+    site = Path(settings.BASE_DIR) / 'modelpages' / 'site'
+    fails = []
+    for k in MODELS:
+        for f in ('index.html', 'SOURCE.json'):
+            if not (site / k / f).is_file():
+                fails.append(f'registry names {k!r} but modelpages/site/{k}/{f} is missing (run the publish script)')
+    if site.is_dir():
+        for d in sorted(x.name for x in site.iterdir() if x.is_dir()):
+            if d not in MODELS:
+                fails.append(f'modelpages/site/{d}/ is not in modelpages.registry.MODELS (not served)')
+    return fails, [f'{len(MODELS)} model(s)']
 
 
 def check_glacier_sources():
@@ -323,7 +341,8 @@ class Command(BaseCommand):
                           ('glacier extent sources', check_glacier_sources),
                           ('comparison control ids', check_compare_controls),
                           ('map control ids', check_map_controls),
-                          ('basemap probe coverage', check_basemap_probe)):
+                          ('basemap probe coverage', check_basemap_probe),
+                          ('models and their folders', check_models)):
             fails, notes = fn()
             w(f'{"FAIL" if fails else "ok  "}  {title}')
             for f in fails:

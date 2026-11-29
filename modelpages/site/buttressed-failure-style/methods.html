@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Buttressed valley wall: three styles of failure under a thinning glacier — methods — landslidescience.org</title>
+  <style>
+    body { background: #fffff8; color: #111; font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; margin: 0; line-height: 1.55; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 24px 60px; }
+    h1 { font-weight: 400; font-size: 30px; margin: 0 0 4px; }
+    .subtitle { font-style: italic; color: #555; margin: 0 0 18px; }
+    h2 { font-weight: 400; font-style: italic; font-size: 21px; margin: 34px 0 8px; }
+    h3 { font-weight: 400; font-size: 17px; margin: 22px 0 6px; }
+    p, li { font-size: 15px; }
+    a { color: #2b5f8a; }
+    .eq { display: block; font-family: "Times New Roman", Times, serif; font-size: 17px; margin: 10px 0 10px 28px; white-space: nowrap; overflow-x: auto; }
+    .eq .no { float: right; color: #888; font-size: 13px; }
+    i.v { font-style: italic; }
+    table { border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+    th { font-weight: 400; font-style: italic; color: #666; text-align: left; border-bottom: 1px solid #ccc; padding: 2px 14px 2px 0; }
+    td { padding: 2px 14px 2px 0; vertical-align: top; }
+    .tag { font-size: 10px; font-variant: small-caps; letter-spacing: 0.05em; padding: 0 4px; border: 1px solid #ccc; border-radius: 2px; color: #666; }
+    .refs li { font-size: 13.5px; margin-bottom: 5px; padding-left: 1.6em; text-indent: -1.6em; list-style: none; }
+    .refs { padding-left: 0; }
+    .note { font-size: 13px; color: #555; }
+    nav { font-size: 13px; margin-bottom: 18px; }
+    nav a { margin-right: 12px; }
+    code { font-size: 13px; background: #f1eee4; padding: 0 3px; }
+    .toc { font-size: 14px; columns: 2; }
+  </style>
+</head>
+<body>
+<main>
+  <nav><a href="./">← back to the figure</a><a href="/models/">all models</a><a href="https://github.com/hig314/geomorph_sandbox/tree/a45b7810585afd316c8eb7973eaea9dd2db8960e/d2_across">source @ a45b781</a></nav>
+  <h1>Buttressed valley wall: methods</h1>
+  <p class="subtitle">Three rigid landslides under a thinning glacier: equations, numerics, validation and references.</p>
+
+  <ol class="toc">
+    <li><a href="#purpose">Purpose and scope</a></li>
+    <li><a href="#geometry">Geometry</a></li>
+    <li><a href="#loads">Ice, water and the loads on a rigid body</a></li>
+    <li><a href="#fs">Factor of safety</a></li>
+    <li><a href="#translation">Translation</a></li>
+    <li><a href="#rotation">Rotation</a></li>
+    <li><a href="#topple">Topple: block and flexural</a></li>
+    <li><a href="#tuning">Fixed landslides, tuned angles, equalizing</a></li>
+    <li><a href="#numerics">Numerics</a></li>
+    <li><a href="#validation">Validation</a></li>
+    <li><a href="#limits">Assumptions and limitations</a></li>
+    <li><a href="#refs">References</a></li>
+  </ol>
+
+  <h2 id="purpose">1. Purpose and scope</h2>
+  <p>
+    Glacial thinning is widely held to destabilise valley walls by removing the support of the ice,
+    "debuttressing" (Ballantyne 2002; Cossart et al. 2008), although how much support ice actually
+    gives, and whether its removal or other paraglacial processes (stress release, thermal and
+    hydraulic cycling, progressive damage) drive failure, is debated (McColl et al. 2010; McColl 2012;
+    McColl &amp; Davies 2013; Grämiger et al. 2017). Field evidence spans both ends: slopes that
+    responded within about a decade of glacier thinning (Holm et al. 2004; Kos et al. 2016) and
+    failures dated to centuries or millennia after deglaciation (Ballantyne et al. 2014), which
+    points beyond the immediate loss of support. This page illustrates one part of that question
+    with the simplest defensible mechanics: <em>if</em> the ice acts as a load on the wall, how does
+    its removal change the stability of three classic rock-slope failure modes, and how much does
+    water in the glacier and the rock take away from that support?
+  </p>
+  <p>
+    The model is two-dimensional (a section across the valley, per unit length along it), static,
+    and rigid: every landslide is a rigid body (or a set of rigid columns) at limit equilibrium,
+    with explicit Coulomb friction and cohesion on its failure surfaces (Hoek &amp; Bray 1981;
+    Wyllie &amp; Mah 2004). One friction angle φ describes the rock in all three modes: the
+    sliding joint, the rock mass on the slip circle, and the faces and bases of the toppling
+    columns (φ<sub>j</sub> = φ<sub>m</sub> = φ<sub>d</sub> = φ<sub>p</sub> = φ, default 35°). Cohesion and
+    tensile strength stay separate for each, since they describe different surfaces. Nothing evolves in time; "deglaciation" is a sweep of the ice surface
+    through a sequence of equilibria. It illustrates a hypothesis; it does not test one.
+  </p>
+
+  <h2 id="geometry">2. Geometry</h2>
+  <p>
+    The section is in (<i class="v">x</i>, <i class="v">z</i>), metres. The valley floor is
+    <i class="v">z</i> = 0 for <i class="v">x</i> &lt; 0. The wall face rises from the toe (0, 0) at
+    angle α to the crest (<i class="v">x</i><sub>cr</sub>, <i class="v">H</i><sub>w</sub>),
+    <i class="v">x</i><sub>cr</sub> = <i class="v">H</i><sub>w</sub>/tan α, and a horizontal bench
+    runs back from the crest. The rock occupies
+  </p>
+  <span class="eq">R = { (x, z) : x ≥ 0, z ≤ min(H<sub>w</sub>, x tan α) } <span class="no">(1)</span></span>
+  <p>
+    which is convex, so any body cut from it by straight surfaces is obtained exactly by clipping a
+    polygon against the two half-planes <i class="v">z</i> ≤ <i class="v">x</i> tan α and
+    <i class="v">z</i> ≤ <i class="v">H</i><sub>w</sub> (Sutherland &amp; Hodgman 1974). All three
+    landslides toe out at the foot of the wall by default (each has a toe-height parameter).
+  </p>
+
+  <h2 id="loads">3. Ice, water and the loads on a rigid body</h2>
+  <h3>Ice</h3>
+  <p>
+    The glacier fills the valley to the surface <i class="v">z</i><sub>i</sub> <span class="tag">asserted</span>
+    and presses on the rock it touches with its overburden, the cryostatic stress
+  </p>
+  <span class="eq">σ<sub>i</sub>(z) = ρ<sub>i</sub> g (z<sub>i</sub> − z),   z &lt; z<sub>i</sub>,   ρ<sub>i</sub> = 917 kg m<sup>−3</sup> <span class="no">(2)</span></span>
+  <p>
+    acting normal to the rock surface. Deviatoric stresses in flowing ice (of order 0.1 MPa) are
+    neglected against an overburden of about 1 MPa per 110 m of ice, as is the shear drag of the ice
+    on the wall (Cuffey &amp; Paterson 2010). The ice is a <em>load</em>: it pushes on the rock it
+    touches and resists nothing else. This is the strongest form of buttressing the ice could
+    provide in a static picture; whether glaciers deliver it in practice is exactly what McColl
+    &amp; Davies (2013) question, and the figure should be read as an upper bound on the support.
+  </p>
+  <h3>Water</h3>
+  <p>
+    Water stands at a single hydrostatic level <i class="v">z</i><sub>w</sub> in the glacier's
+    drainage system and in the rock, which it permeates freely. It is set by the water pressure at
+    the foot of the wall as a fraction of the ice overburden there, the usual glaciological
+    measure <span class="tag">asserted</span>:
+  </p>
+  <span class="eq">f<sub>w</sub> = P<sub>w</sub>/P<sub>i</sub> at z = 0,   z<sub>w</sub> = f<sub>w</sub> (ρ<sub>i</sub>/ρ<sub>w</sub>) z<sub>i</sub>,   p<sub>w</sub>(z) = ρ<sub>w</sub> g (z<sub>w</sub> − z)<sub>+</sub> <span class="no">(3)</span></span>
+  <p>
+    with ρ<sub>w</sub> = 1000 kg m<sup>−3</sup>; <i class="v">f</i><sub>w</sub> = 1 is flotation at
+    the foot of the wall.
+  </p>
+  <h3>Effective pressure: the buttress</h3>
+  <p>
+    Where ice and water both touch the rock, the total normal stress on it is σ<sub>i</sub>; the
+    water carries <i class="v">p</i><sub>w</sub> of it and the ice the rest. The support the ice adds
+    beyond the water is the effective pressure, the same quantity glaciologists use at a glacier bed
+    (<i class="v">N</i> = <i class="v">P</i><sub>i</sub> − <i class="v">P</i><sub>w</sub>; Cuffey &amp; Paterson 2010),
+    here acting on the wall:
+  </p>
+  <span class="eq">p<sub>e</sub>(z) = max(0, ρ<sub>i</sub> g (z<sub>i</sub> − z) − ρ<sub>w</sub> g (z<sub>w</sub> − z)<sub>+</sub>) <span class="no">(4)</span></span>
+  <p>
+    At flotation <i class="v">p</i><sub>e</sub> vanishes at the foot of the wall but not above it:
+    below <i class="v">z</i><sub>w</sub>, <i class="v">p</i><sub>e</sub> = (ρ<sub>w</sub> − ρ<sub>i</sub>) <i class="v">g z</i>,
+    because water pressure falls off with height faster than ice pressure. Above <i class="v">z</i><sub>w</sub>
+    the full overburden acts.
+  </p>
+  <h3>Loads on a body and why buoyancy replaces the pore-pressure forces</h3>
+  <p>
+    Each rigid body (a polygon <i class="v">B</i> cut from the rock) carries three loads:
+  </p>
+  <span class="eq">W = ρ<sub>r</sub> g A(B) at the centroid of B;   U<sub>b</sub> = ρ<sub>w</sub> g A(B ∩ {z &lt; z<sub>w</sub>}) upward at its centroid;   F<sub>e</sub> = ∫<sub>∂B ∩ ground</sub> p<sub>e</sub> n<sub>in</sub> ds <span class="no">(5)</span></span>
+  <p>
+    The water is hydrostatic and reaches every surface of the body: the failure surface, any
+    crack, the faces between columns and the exposed face. By the divergence theorem the pore
+    pressure integrated over the closed boundary of <i class="v">B</i> is exactly the buoyancy
+    <i class="v">U</i><sub>b</sub>, acting at the centroid of the submerged part (Terzaghi 1943). So the
+    forces on the failure surfaces are effective forces, and the pore-pressure resultants on the
+    base, cracks and faces need not be computed separately; the exposed face carries the total
+    stress σ<sub>i</sub> = <i class="v">p</i><sub>w</sub> + <i class="v">p</i><sub>e</sub>, of which
+    <i class="v">p</i><sub>w</sub> is already in <i class="v">U</i><sub>b</sub>. This equivalence is
+    checked against explicit total-stress calculations (section 10).
+  </p>
+
+  <h2 id="fs">4. Factor of safety</h2>
+  <p>
+    All three modes use the same definition: the factor of safety <i class="v">F</i> is the number
+    by which the strength parameters must be divided for the landslide to be exactly at limit
+    equilibrium (strength reduction; Bishop 1955; Duncan &amp; Wright 2005; Griffiths &amp; Lane 1999):
+  </p>
+  <span class="eq">c → c/F,   tan φ → tan φ / F,   σ<sub>t</sub> → σ<sub>t</sub>/F <span class="no">(6)</span></span>
+  <p>
+    so that the three are directly comparable. For translation the definition reduces to the
+    familiar ratio of resisting to driving force; for rotation it is Bishop's; for topple, which has
+    no closed form, <i class="v">F</i> is found by bisection.
+  </p>
+
+  <h2 id="translation">5. Translation</h2>
+  <p>
+    A rigid block slides on a single joint dipping β out of the face, from the toe to the bench (no
+    tension crack in the default; the model keeps an optional vertical crack). With
+    <i class="v">R</i> = <i class="v">W</i> + <i class="v">U</i><sub>b</sub> + <i class="v">F</i><sub>e</sub>
+    the resultant of the loads, <b>d</b> = (−cos β, −sin β) the down-dip direction and
+    <b>n</b> = (sin β, −cos β) the inward normal of the joint (Hoek &amp; Bray 1981):
+  </p>
+  <span class="eq">T = R·d,   N′ = R·n,   F = (c<sub>j</sub> L + max(N′, 0) tan φ<sub>j</sub>) / T <span class="no">(7)</span></span>
+  <p>
+    The ice's push on the face is inclined into the slope, so it both reduces the driving force
+    and raises the normal force. With <i class="v">c</i><sub>j</sub> = 0 and no ice,
+    <i class="v">F</i> = tan φ<sub>j</sub>/tan β for every block, and buoyancy alone leaves this
+    unchanged.
+  </p>
+
+  <h2 id="rotation">6. Rotation</h2>
+  <p>
+    A rigid circular body in the rock mass leaves the face at the toe and enters the bench. Its
+    geometry is set by the exit height, the chord angle θ<sub>c</sub> (from the exit to the entry
+    point) and the depth of the arc below the chord, the sagitta <i class="v">s</i> as a fraction of
+    the chord length <i class="v">L</i>, so that <i class="v">R</i> = (<i class="v">L</i>²/4 + <i class="v">s</i>²)/(2<i class="v">s</i>).
+    Stability follows Bishop's simplified method of slices (Bishop 1955) with external loads.
+    For each slice of width <i class="v">b</i> and base inclination θ (positive where the base dips
+    toward the valley), <i class="v">W</i>′<sub>v</sub> is the downward vertical component of all the
+    slice's loads (weight, buoyancy and the vertical part of the ice's push); every load, including
+    the horizontal part of the ice's push, enters the moment <i class="v">M</i><sub>d</sub> about the
+    circle centre in the sense of sliding:
+  </p>
+  <span class="eq">F = R Σ [ (c<sub>m</sub> b + W′<sub>v</sub> tan φ<sub>m</sub>) / m<sub>θ</sub> ] / M<sub>d</sub>,   m<sub>θ</sub> = cos θ + sin θ tan φ<sub>m</sub> / F <span class="no">(8)</span></span>
+  <p>
+    solved by fixed-point iteration. Interslice forces are horizontal (Bishop's simplification).
+    A circle where <i class="v">m</i><sub>θ</sub> &lt; 0.2 on any slice is rejected as inadmissible,
+    the usual guard against unrealistically steep exits (Duncan &amp; Wright 2005); the figure says
+    so rather than giving a number. The rock-mass strength (<i class="v">c</i><sub>m</sub>,
+    φ<sub>m</sub>) is an equivalent Mohr–Coulomb strength of jointed rock, as from Hoek et al. (2002).
+  </p>
+
+  <h2 id="topple">7. Topple: block and flexural</h2>
+  <p>
+    Steep joints dipping δ into the slope cut the rock into columns of thickness <i class="v">t</i>
+    leaning toward the valley; the column axis is <b>e</b><sub>2</sub> = (−cos δ, sin δ) and the
+    base direction <b>e</b><sub>1</sub> = (sin δ, cos δ). The bases follow cross-joints normal to the
+    columns, stepping up so that the overall base rises at ψ<sub>b</sub> from the toe; each step is
+    <i class="v">t</i> tan(ψ<sub>b</sub> − (90° − δ)). The columns are clipped to the real ground
+    surface, so their tops follow the face and the bench. Toppling needs the column faces to slip
+    past each other, δ ≥ 90° − α + φ<sub>d</sub> (Goodman 1989); the figure warns when this fails.
+  </p>
+  <p>
+    The columns are swept from the top down (Goodman &amp; Bray 1976; Wyllie &amp; Mah 2004).
+    Column <i class="v">n</i> receives the normal force <i class="v">P</i><sub>n</sub> from the column above, at
+    height <i class="v">M</i><sub>n</sub> on its upslope face, with friction <i class="v">P</i><sub>n</sub> tan φ<sub>d</sub>;
+    it needs <i class="v">P</i><sub>n−1</sub>, at height <i class="v">L</i><sub>n</sub> on its downslope face,
+    from the column below. Contacts are at the top of the shorter of the two adjoining faces. With
+    <i class="v">F</i><sub>1</sub>, <i class="v">F</i><sub>2</sub> the components of the column's loads along
+    <b>e</b><sub>1</sub>, <b>e</b><sub>2</sub> and τ their moment about the downslope base corner
+    (positive toppling):
+  </p>
+  <h3>Block topple (Goodman &amp; Bray 1976)</h3>
+  <span class="eq">P<sub>n−1,t</sub> = [ P<sub>n</sub> (M<sub>n</sub> − t tan φ<sub>d</sub>) + τ<sub>n</sub> ] / L<sub>n</sub> <span class="no">(9)</span></span>
+  <span class="eq">P<sub>n−1,s</sub> = P<sub>n</sub> − (F<sub>1</sub> − tan φ<sub>p</sub> F<sub>2</sub>) / (1 − tan φ<sub>p</sub> tan φ<sub>d</sub>) <span class="no">(10)</span></span>
+  <p>
+    <i class="v">P</i><sub>n−1</sub> = max(<i class="v">P</i><sub>n−1,t</sub>, <i class="v">P</i><sub>n−1,s</sub>, 0), and the slope
+    fails if the toe column still needs support, <i class="v">P</i><sub>0</sub> &gt; 0. With weight alone,
+    τ = (<i class="v">W</i>/2)(<i class="v">y</i> sin ψ − <i class="v">t</i> cos ψ) and (<i class="v">F</i><sub>1</sub>, <i class="v">F</i><sub>2</sub>) = (−<i class="v">W</i> sin ψ, −<i class="v">W</i> cos ψ),
+    ψ = 90° − δ, which recovers the textbook terms; buoyancy and the ice enter through the same
+    resultants and moments.
+  </p>
+  <h3>Flexural topple (after Aydan &amp; Kawamoto 1992)</h3>
+  <p>
+    In flexural toppling the columns are continuous cantilevers and the base is intact rock that
+    breaks in tension (Aydan &amp; Kawamoto 1992; Adhikary et al. 1997). Moments are taken about the
+    centre of the base section, where a linear-elastic stress distribution resists a moment up to
+  </p>
+  <span class="eq">M<sub>cap</sub> = (σ<sub>t</sub> + N/t) t² / 6,   N = −F<sub>2</sub> + tan φ<sub>d</sub> (P<sub>n</sub> − P<sub>n−1</sub>) <span class="no">(11)</span></span>
+  <p>and solving the moment balance for the force needed from the column below gives</p>
+  <span class="eq">P<sub>n−1</sub> = [ τ<sub>O</sub> + (t/6) F<sub>2</sub> − σ<sub>t</sub> t²/6 + P<sub>n</sub> (M<sub>n</sub> − (2t/3) tan φ<sub>d</sub>) ] / (L<sub>n</sub> + (t/3) tan φ<sub>d</sub>),   τ<sub>O</sub> = τ − (t/2) F<sub>2</sub> <span class="no">(12)</span></span>
+  <p>
+    with no base sliding. Equation (12) is derived here from the stated assumptions in the
+    Aydan–Kawamoto framework; it should be checked against their published form before being
+    used for numbers. For tall columns the flexural limit is weaker than the block limit: an
+    elastic section resists with <i class="v">N t</i>/6 where a rigid corner pivot resists with
+    <i class="v">N t</i>/2, and σ<sub>t</sub> <i class="v">t</i>²/6 is small against the weight moment of
+    columns hundreds of metres long.
+  </p>
+  <p>
+    The factor of safety is the <i class="v">F</i> in (6) at which <i class="v">P</i><sub>0</sub> = 0, found by
+    bisection on log <i class="v">F</i> over [0.1, 10].
+  </p>
+
+  <h2 id="tuning">8. Fixed landslides, tuned angles, equalizing</h2>
+  <p>
+    Each mode is one <em>presumed</em> landslide, toeing out at the foot of the wall, and the ice is
+    varied around it, from burying it to leaving it exposed. (The model can also search each mode
+    for its critical surface at every ice level; that answers a different question, since the
+    critical surface then climbs to start just above the ice.)
+  </p>
+  <p>
+    By default the three landslides are made equally stable when fully buttressed, with the ice
+    up to the crest: FS = 2.5 in each, at the set water pressure. Each mode's failure angle is
+    tuned for this: the joint dip β (translation), the chord angle θ<sub>c</sub> (rotation) and the
+    base angle ψ<sub>b</sub> (topple). FS at full ice is not monotonic in β or θ<sub>c</sub>; each has a
+    minimum (≈ 2.12 near β ≈ 32°, ≈ 1.92 near θ<sub>c</sub> ≈ 36° at the defaults), so the target can be
+    met on a steep or a gentle branch; the steep branch is used (the gentle one is stable even
+    without ice).
+  </p>
+  <p>
+    <b>Equalize.</b> Any parameter can be marked free; Equalize varies the free parameters
+    <i class="v">x</i> within their slider ranges until the three FS agree at the matching ice level
+    (the crest, or the current ice), either at a set target <i class="v">T</i> or at any common value.
+    It minimises
+  </p>
+  <span class="eq">Σ<sub>modes</sub> (F<sub>m</sub>(x) − T)² + λ<sub>k</sub> Σ<sub>j</sub> (u<sub>j</sub> − u<sub>j,0</sub>)²,   u = (x − x<sub>min</sub>)/(x<sub>max</sub> − x<sub>min</sub>) ∈ [0, 1] <span class="no">(13)</span></span>
+  <p>
+    by Levenberg–Marquardt (Levenberg 1944; Marquardt 1963) with forward-difference derivatives,
+    the variables clamped to their ranges, and a pull back to the starting values whose weight
+    λ<sub>k</sub> = 10<sup>−3</sup> · 2<sup>−k</sup> decays to zero over the iterations: when more
+    parameters are free than there are conditions, the smallest change is taken. With <i class="v">T</i>
+    free, the residuals are the deviations from the mean of the three. The solver is local: it will
+    not cross a minimum of FS in an angle, and it reports when it cannot meet the target.
+  </p>
+
+  <h2 id="numerics">9. Numerics</h2>
+  <ul>
+    <li><b>Polygons.</b> Areas and centroids by the shoelace formula; clipping by Sutherland–Hodgman against half-planes (Sutherland &amp; Hodgman 1974), exact because the rock is convex.</li>
+    <li><b>Exposed edges.</b> An edge of a body is loaded by the ice only if both ends <em>and its midpoint</em> lie on the ground surface; a basal plane from the toe to the bench has both ends on the ground and is internal.</li>
+    <li><b>Ice load.</b> <i class="v">p</i><sub>e</sub> is linear in <i class="v">z</i> between its kinks at <i class="v">z</i><sub>i</sub> and <i class="v">z</i><sub>w</sub>; each exposed edge is split there and each piece's resultant placed at its centre of pressure, so the load and its moment are exact.</li>
+    <li><b>Bishop.</b> 30 slices with a boundary at the crest (so each slice top is one straight segment), base as the chord of the arc in each slice; fixed-point iteration from <i class="v">F</i> = 1 to a relative change of 10<sup>−7</sup>.</li>
+    <li><b>Topple.</b> Column contact heights from the intersections of each column side with the ground; bisection on log <i class="v">F</i> to 50 halvings.</li>
+    <li><b>Units and precision.</b> Metres, pascals, newtons per metre of wall; double precision throughout.</li>
+  </ul>
+
+  <h2 id="validation">10. Validation</h2>
+  <p>
+    The model is written twice, in JavaScript for the figure (<code>d2_across/buttress_model.js</code>)
+    and in Python (<code>py/buttress.py</code>), loop for loop. <code>py/test_buttress.py</code> runs 60 checks,
+    and the browser and Python print the same fingerprint to six decimals. The checks include:
+  </p>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Pore pressure on a closed boundary = buoyancy (numerical integration)</td><td>to 10<sup>−4</sup></td></tr>
+    <tr><td>Face load = ρ<sub>i</sub> g z<sub>i</sub>²/(2 sin α), normal to the face; exact at arbitrary z<sub>i</sub>, z<sub>w</sub></td><td>to 10<sup>−6</sup></td></tr>
+    <tr><td>Translation, dry, c = 0: F = tan φ / tan β for every block; unchanged by buoyancy</td><td>to 10<sup>−9</sup></td></tr>
+    <tr><td>Translation: buoyant formulation = total stress with explicit base, crack and face water pressures</td><td>to 2×10<sup>−4</sup></td></tr>
+    <tr><td>Bishop on a near-flat circle = the rigid planar block</td><td>to 2×10<sup>−3</sup></td></tr>
+    <tr><td>Bishop: buoyant = total stress with pore pressure on each slice base; 30 vs 240 slices</td><td>to 3×10<sup>−3</sup>, 5×10<sup>−3</sup></td></tr>
+    <tr><td>Topple: general loads reproduce the Goodman–Bray weight terms; single columns stand, topple or slide where the textbook says; single sliding column F = tan φ<sub>p</sub>/tan ψ; flexural column fails just below σ<sub>t</sub> = 6M/t² − N/t</td><td>exact</td></tr>
+    <tr><td>FS rises as the dry ice thickens and falls as the water rises, all modes, fixed and critical surfaces</td><td>monotonic</td></tr>
+    <tr><td>Tuning and equalizing hit their targets; Equalize over the three angles reproduces the angle scan; locks and bounds respected; unreachable targets reported</td><td>to 10<sup>−4</sup> in FS, 10<sup>−3</sup> degrees</td></tr>
+  </table>
+
+  <h2 id="limits">11. Assumptions and limitations</h2>
+  <ul>
+    <li><b>Ice as a static load.</b> Cryostatic normal stress only; no deviatoric stress, no drag of flowing ice, no time-dependent creep closure of the ice against the wall. This is the most generous buttress a static picture allows; McColl &amp; Davies (2013) argue that ice, being weak and deforming, supports far less, and that debuttressing alone rarely explains failure.</li>
+    <li><b>No damage or history.</b> Strengths do not change with glacial cycles. Stress-release fracturing, thermo-hydro-mechanical fatigue and progressive failure (Leith et al. 2014; Grämiger et al. 2017) are outside this model; the relief-limit slide in this sandbox asserts some of them.</li>
+    <li><b>Hydrostatic water.</b> One water level in glacier and rock, no seepage forces, no perched or confined water, no ice-dammed pressure differences between the glacier and the slope.</li>
+    <li><b>Two dimensions, rigid bodies.</b> No lateral release, no 3D wedges, no internal deformation of the landslide; one joint set per mode.</li>
+    <li><b>Fixed failure surfaces.</b> The landslides are presumed; in the fixed mode they are not searched. Rotational circles exit only on the face.</li>
+    <li><b>Flexural topple.</b> Equation (12) is our derivation in the Aydan–Kawamoto framework, not a copy of their equation.</li>
+  </ul>
+
+  <h2 id="refs">12. References</h2>
+  <ul class="refs" id="reflist">
+    <li>Adhikary, D.P., Dyskin, A.V., Jewell, R.J., Stewart, D.P. (1997). A study of the mechanism of flexural toppling failure of rock slopes. <i>Rock Mechanics and Rock Engineering</i> 30(2), 75–93. <a href="https://doi.org/10.1007/BF01020126">doi:10.1007/BF01020126</a></li>
+    <li>Aydan, Ö., Kawamoto, T. (1992). The stability of slopes and underground openings against flexural toppling and their stabilisation. <i>Rock Mechanics and Rock Engineering</i> 25(3), 143–165. <a href="https://doi.org/10.1007/BF01019709">doi:10.1007/BF01019709</a></li>
+    <li>Ballantyne, C.K., Wilson, P., Gheorghiu, D., Rodés, À. (2014). Enhanced rock-slope failure following ice-sheet deglaciation: timing and causes. <i>Earth Surface Processes and Landforms</i> 39(7), 900–913. <a href="https://doi.org/10.1002/esp.3495">doi:10.1002/esp.3495</a></li>
+    <li>Ballantyne, C.K. (2002). Paraglacial geomorphology. <i>Quaternary Science Reviews</i> 21(18–19), 1935–2017. <a href="https://doi.org/10.1016/S0277-3791(02)00005-7">doi:10.1016/S0277-3791(02)00005-7</a></li>
+    <li>Bishop, A.W. (1955). The use of the slip circle in the stability analysis of slopes. <i>Géotechnique</i> 5(1), 7–17. <a href="https://doi.org/10.1680/geot.1955.5.1.7">doi:10.1680/geot.1955.5.1.7</a></li>
+    <li>Cossart, E., Braucher, R., Fort, M., Bourlès, D.L., Carcaillet, J. (2008). Slope instability in relation to glacial debuttressing in alpine areas (Upper Durance catchment, southeastern France): evidence from field data and <sup>10</sup>Be cosmic ray exposure ages. <i>Geomorphology</i> 95(1–2), 3–26. <a href="https://doi.org/10.1016/j.geomorph.2006.12.022">doi:10.1016/j.geomorph.2006.12.022</a></li>
+    <li>Cuffey, K.M., Paterson, W.S.B. (2010). <i>The Physics of Glaciers</i>, 4th edition. Butterworth-Heinemann, Oxford.</li>
+    <li>Duncan, J.M., Wright, S.G. (2005). <i>Soil Strength and Slope Stability</i>. Wiley, Hoboken, New Jersey.</li>
+    <li>Goodman, R.E. (1989). <i>Introduction to Rock Mechanics</i>, 2nd edition. Wiley, New York.</li>
+    <li>Goodman, R.E., Bray, J.W. (1976). The mechanics of toppling. In: <i>Proceedings, Specialty Conference on Rock Engineering for Foundations and Slopes</i>, ASCE, Boulder, Colorado, vol. 1, 201–234 (proceedings published 1977).</li>
+    <li>Grämiger, L.M., Moore, J.R., Gischig, V.S., Ivy-Ochs, S., Loew, S. (2017). Beyond debuttressing: mechanics of paraglacial rock slope damage during repeat glacial cycles. <i>Journal of Geophysical Research: Earth Surface</i> 122(4), 1004–1035. <a href="https://doi.org/10.1002/2016JF003967">doi:10.1002/2016JF003967</a></li>
+    <li>Griffiths, D.V., Lane, P.A. (1999). Slope stability analysis by finite elements. <i>Géotechnique</i> 49(3), 387–403. <a href="https://doi.org/10.1680/geot.1999.49.3.387">doi:10.1680/geot.1999.49.3.387</a></li>
+    <li>Hoek, E., Bray, J.W. (1981). <i>Rock Slope Engineering</i>, 3rd edition. Institution of Mining and Metallurgy, London.</li>
+    <li>Hoek, E., Carranza-Torres, C., Corkum, B. (2002). Hoek–Brown failure criterion – 2002 edition. In: <i>Proceedings, NARMS-TAC Conference</i>, Toronto, vol. 1, 267–273.</li>
+    <li>Holm, K., Bovis, M., Jakob, M. (2004). The landslide response of alpine basins to post-Little Ice Age glacial thinning and retreat in southwestern British Columbia. <i>Geomorphology</i> 57(3–4), 201–216. <a href="https://doi.org/10.1016/S0169-555X(03)00103-X">doi:10.1016/S0169-555X(03)00103-X</a></li>
+    <li>Kos, A., Amann, F., Strozzi, T., et al. (2016). Contemporary glacier retreat triggers a rapid landslide response, Great Aletsch Glacier, Switzerland. <i>Geophysical Research Letters</i> 43(24), 12466–12474. <a href="https://doi.org/10.1002/2016GL071708">doi:10.1002/2016GL071708</a></li>
+    <li>Leith, K., Moore, J.R., Amann, F., Loew, S. (2014). Subglacial extensional fracture development and implications for Alpine Valley evolution. <i>Journal of Geophysical Research: Earth Surface</i> 119(1), 62–81. <a href="https://doi.org/10.1002/2012JF002691">doi:10.1002/2012JF002691</a></li>
+    <li>Levenberg, K. (1944). A method for the solution of certain non-linear problems in least squares. <i>Quarterly of Applied Mathematics</i> 2(2), 164–168. <a href="https://doi.org/10.1090/qam/10666">doi:10.1090/qam/10666</a></li>
+    <li>Marquardt, D.W. (1963). An algorithm for least-squares estimation of nonlinear parameters. <i>Journal of the Society for Industrial and Applied Mathematics</i> 11(2), 431–441. <a href="https://doi.org/10.1137/0111030">doi:10.1137/0111030</a></li>
+    <li>McColl, S.T. (2012). Paraglacial rock-slope stability. <i>Geomorphology</i> 153–154, 1–16. <a href="https://doi.org/10.1016/j.geomorph.2012.02.015">doi:10.1016/j.geomorph.2012.02.015</a></li>
+    <li>McColl, S.T., Davies, T.R.H. (2013). Large ice-contact slope movements: glacial buttressing, deformation and erosion. <i>Earth Surface Processes and Landforms</i> 38(10), 1102–1115. <a href="https://doi.org/10.1002/esp.3346">doi:10.1002/esp.3346</a></li>
+    <li>McColl, S.T., Davies, T.R.H., McSaveney, M.J. (2010). Glacier retreat and rock-slope stability: debunking debuttressing. In: Williams, A.L., Pinches, G.M., Chin, C.Y., McMorran, T.J., Massey, C.I. (eds), <i>Geologically Active: Proceedings of the 11th IAEG Congress</i>, Auckland. CRC Press, London, 467–474 (pages not confirmed).</li>
+    <li>Sutherland, I.E., Hodgman, G.W. (1974). Reentrant polygon clipping. <i>Communications of the ACM</i> 17(1), 32–42. <a href="https://doi.org/10.1145/360767.360802">doi:10.1145/360767.360802</a></li>
+    <li>Terzaghi, K. (1943). <i>Theoretical Soil Mechanics</i>. Wiley, New York.</li>
+    <li>Tufte, E.R. (1990). <i>Envisioning Information</i>. Graphics Press, Cheshire, Connecticut.</li>
+    <li>Wyllie, D.C., Mah, C.W. (2004). <i>Rock Slope Engineering: Civil and Mining</i>, 4th edition. Spon Press, London.</li>
+  </ul>
+  <p class="note">
+    The figure's layout follows Tufte's small multiples (Tufte 1990): the same frame repeated
+    for each landslide, the landslide of interest in ink and the others in grey for comparison.
+    Model and figure: <code>d2_across/buttress_model.js</code>, <code>buttress_app.js</code>; validation:
+    <code>py/buttress.py</code>, <code>py/test_buttress.py</code>; development notes: <code>docs/buttress.md</code>.
+  </p>
+</main>
+</body>
+</html>
