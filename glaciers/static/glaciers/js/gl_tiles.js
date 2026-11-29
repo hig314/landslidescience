@@ -15,11 +15,13 @@
 //
 // Two layers, one per look direction (2026-11-28): a tile's key is
 // 'a/12/x/y' (ascending) or 'd/12/x/y'. Every tile in view is on the map,
-// both directions. Where a place is seen both ways the manifest marks one
-// tile `alt`: it lies UNDER the other, and on top of it while setAlt(true).
-// (Showing one or the other per tile tore a scene wherever only part of it
-// was seen both ways.) hasAlt() says whether the view has such a place (the
-// page shows its toggle only then).
+// one direction per place. Where a place is seen both ways the manifest marks
+// one tile `alt`: it is not loaded at all, and setAlt(true) swaps which of the
+// two is (Hig, 2026-11-29: switch, not overlay; no video playing unseen under
+// the visible one. Until that day the alt tile lay underneath, which hid the
+// seam where a scene is only partly seen both ways; now the seam shows).
+// hasAlt() says whether the view has such a place (the page shows its toggle
+// only then).
 //
 // Used by /glaciers/timelapse/ (gl_timelapse.js) and by the placed videos of
 // /glaciers/ (gl_videos.js). One engine per map:
@@ -72,8 +74,9 @@ window.GLTiles = (function () {
                 var q = bbox(t.m); return q[0] < e && q[2] > w && q[1] < n && q[3] > s;
             });
         }
-        function inView(z) { return reach(z); }
-        // where a place is seen both ways: is this the tile that lies underneath
+        // the tiles to load: not the direction switched off where a place is seen both ways
+        function inView(z) { return reach(z).filter(function (t) { return !under(t); }); }
+        // where a place is seen both ways: is this the tile switched off
         function under(t) { return !!both[t.loc] && (!!t.m.alt !== S.alt); }
         function mates(z) { return Object.keys(T).map(function (k) { return T[k]; }).filter(function (x) { return x.z === z; }); }
         function above(z, t) {
@@ -235,7 +238,7 @@ window.GLTiles = (function () {
         api.alt = function () { return S.alt; };
         api.setAlt = function (on) {
             S.alt = !!on;
-            // the order of the layers changes: put the tiles of both-way places back in the new order
+            // swap the tiles of both-way places for the other direction's
             Object.keys(T).forEach(function (k) { if (both[k.split('-')[0].split('/').slice(1).join('/')]) drop(k); });
             sync();
         };

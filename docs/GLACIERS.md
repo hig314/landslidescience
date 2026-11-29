@@ -1220,6 +1220,47 @@ east-west, by an amount that depends on height and on which relative orbits
 went into the month. A single shift per export cannot remove that; a face
 traced on one direction can still sit off on the other by tens of metres.
 
+### The stale DEM moves the lagoons: Sitkagi (2026-11-29, plan, not built)
+
+Hig at Sitkagi (59.7247, -140.6268): the ascending timelapse still sat off
+the faces after anchoring. Not a placement error: our own ascending archive
+month (Planetary Computer, independent of Earth Engine) shows the same
+offset, and the anchored exports sit on it.
+
+**Cause.** The Copernicus DEM (2011-15 data) still has ice 45-87 m high
+where the lagoon now is. Terrain correction then places the water too far
+from the satellite, by height / tan(incidence): ascending (looks east)
+pushes it east, descending pushes it west. Measured between the two
+directions (edges, NCC, asc archive vs our descending build `sitkagi`, Aug
+2020 and May 2026): lagoon ~176 m, thinned ice to the east ~140 m, sea coast
+(DEM right) under 30 m. Predicted for ~60 m excess at 32-39 deg incidence
+(asc relative orbits 50 at ~32, 123 at ~39; desc 116 at ~36): 160-180 m.
+Figure and its script (faces over each image, same ROI):
+`/Volumes/Nunatak/glacier_s1_anchor/sitk_fig.py`, `sitk_2020-08.jpg`.
+
+**Consequence.** Faces from the descending build sit roughly 80 m west of
+the true waterline, the ascending image roughly 90 m east. The error changes
+as a front retreats across ground the DEM has higher, so it biases retreat
+along the flow line, not only the display. Expect it wherever a glacier has
+retreated or thinned much since about 2013.
+
+**Plan (Hig, 2026-11-29: recorded, not yet started):**
+1. Correct faces to true ground: move each vertex toward the satellite by
+   (DEM height - water level) / tan(incidence), water level = sea/lagoon
+   (about 0 for tidewater), incidence from the scene's orbit (a relative
+   orbit's place across its swath; PC `sentinel-1-rtc` footprints give it).
+   Store the true position; along-line positions from it.
+2. Display, recommended (a): draw each face offset into the visible
+   direction's distortion (forward model), so it lines up with whichever
+   direction shows. Alternative (b): warp the images over water and the
+   front; needs a current surface for thinned ice (ArcticDEM strips).
+   Hig has not chosen yet.
+
+**The look-direction toggle now switches** (Hig, 2026-11-29): `gl_tiles.js`
+loads only one direction per both-way place; `setAlt` swaps them. The seam
+where a scene is only partly seen both ways now shows (the overlay hid it).
+Dev only, uncommitted to prod.
+
 ## Texture: ice against water (`faces.py --texture`, 2026-11-27)
 
 Hig, 2026-11-27: the glacier's texture differs from the water's; explore

@@ -133,6 +133,10 @@ In no particular order.
   `data/glaciers/s1_tiles/` (dev :8004 serves it ahead of R2). Not on R2;
   prod placements (footprints, products, faces) untouched. Gates and
   numbers: docs/GLACIERS.md "Anchoring the Earth Engine exports on the archive".
+  Then (2026-11-29): Sitkagi's remaining asc/desc offset is the stale
+  Copernicus DEM under the lagoon, not placement; correction plan in
+  GLACIERS.md "The stale DEM moves the lagoons", awaiting Hig's go and
+  display choice (a recommended). Alt look direction now switches (dev).
 - **Glaciers work stream, 2026-11-24: S1 timelapses and auto faces LIVE,
   nothing in flight.** Worktree `landslidescience-glaciers` (branch
   `glaciers`, dev :8004) = main = prod at ead84b5 plus docs. Start at
