@@ -44,6 +44,23 @@ FFPROBE = '/opt/homebrew/bin/ffprobe'
 BATCH = 24                   # tiles encoded at once (one ffmpeg each)
 AUDIT = json.load(open(os.path.join(CACHE, 'audit.json'))) if os.path.exists(os.path.join(CACHE, 'audit.json')) else {}
 VERSION = 2                  # of the tile scheme; part of every tile's signature
+ANCHOR = os.environ.get('S1_ANCHOR', '/Volumes/Nunatak/glacier_s1_anchor')    # anchor.py results; '' = ignore
+
+
+def _anchor(vid):
+    """anchor.py's agreed shift for export `vid` (export px), or None."""
+    p = os.path.join(ANCHOR, str(vid), 'result.json')
+    if not os.path.exists(p):
+        return None
+    r = json.load(open(p))
+    if 'decision' not in r:                 # written before anchor.py decided; decide from its months now
+        import anchor
+        anchor.decide(r, r['ground_px_m'])
+    if r.get('decision') not in ('confirmed', 'tiebreak'):
+        return None
+    if r.get('weak') and len(r.get('votes') or []) < 3:      # two weak months: wait for Hig's look
+        return None
+    return r.get('shift')
 
 
 def mi(m):
@@ -101,9 +118,18 @@ class Source:
                 self.geo = (w_, n_, (e_ - w_) / self.w, (n_ - s_) / self.h)
                 # tile_audit.py: where a build of ours shows the same ground the same way, the export is
                 # moved onto it (a clear match only; the placements were within 100 m on 21 of 24)
+                # anchor.py: the export matched on the archive itself, two or more months agreeing
+                # (decision confirmed | tiebreak); its shift is in the export's own pixels. Else tile_audit.py
+                # where a clear match to a build exists. Else the placement as it stands.
+                an = ANCHOR and _anchor(self.id)
                 au = AUDIT.get(str(self.id))
-                if au and au['ncc'] >= 0.4:
+                self.fix = 'placed'
+                if an:
+                    self.geo = (w_ + an['dx'] * self.geo[2], n_ - an['dy'] * self.geo[3]) + self.geo[2:]
+                    self.fix = 'anchor'
+                elif au and au['ncc'] >= 0.4:
                     self.geo = (w_ + au['dx'] * res(Z0), n_ - au['dy'] * res(Z0)) + self.geo[2:]
+                    self.fix = 'audit'
                 self.months = [mi(m) if m else None for m in row['months']]      # None: a frame whose label was not read
         if self.ok:
             self.real = sorted(set(m for m in self.months if m is not None))
@@ -401,7 +427,8 @@ def main():
     man.update({'epoch': EPOCH, 'fps': FPS, 'tile': TS, 'z0': Z0, 'version': VERSION, 'built': time.strftime('%Y-%m-%dT%H:%M:%S')})
     man['n'] = max(n, man.get('n', 0))
     for s in sources:
-        man['scenes'][s.name] = {'dir': s.dir, 'id': s.id, 'kind': 'build' if s.build else 'export', 'grade': s.grade, 'months': s.real}
+        man['scenes'][s.name] = {'dir': s.dir, 'id': s.id, 'kind': 'build' if s.build else 'export', 'grade': s.grade, 'months': s.real,
+                                 'fix': getattr(s, 'fix', 'exact' if s.build else 'placed')}
     for k, t in tiles.items():
         man['tiles'][k] = entry(t, sources, n)
     nb = prefer(man)

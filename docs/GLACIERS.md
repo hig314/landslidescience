@@ -1166,6 +1166,60 @@ different month from the clock when that export is holding its last frame); expo
 different stretches, which shows at a seam between them; nothing builds the
 second direction for a glacier that has only one.
 
+### Anchoring the Earth Engine exports on the archive (2026-11-28)
+
+Hig, 2026-11-28: correct the exports' placements by downloading S1 scenes;
+keep the generous-area downloads (they need not be fetched again and could be
+a frame of the animation); take two months, one to locate and one in another
+season and year to confirm; where they disagree, fetch tiebreaker months.
+
+**The tool** (`tools/glaciers/s1_build/anchor.py --sources FILE [--only ID]
+[--tiebreak] [--plan] [--force]`, details in its docstring). Per export,
+under `/Volumes/Nunatak/glacier_s1_anchor/<id>/`: every scene's window
+(`scenes/`, VV/VH float16, kept for good), each month's mean (`m_YYYY-MM.npz`
++ `.png`), `result.json`, and `look.jpg` (placed frame red, matched green;
+checkerboard of the export over ours). Source: Planetary Computer
+`sentinel-1-rtc`, every scene of the export's pass direction that month (the
+EE scripts do not filter relative orbit). Match: difference-of-Gaussians
+edges, normalised cross-correlation, label box masked; four quadrant matches
+(+-30 px, `edge` when a peak sits at the limit) show warp within the frame.
+Around 80 MB and 2 minutes an export at 4.8 MB/s.
+
+**The decision** (`decide()`): months agree when their shifts are within
+20 m on the ground (`AGREE_M`) and each has NCC >= 0.1; three or more
+agreeing months are taken whatever their scores; `weak` when the best
+NCC is below 0.2. `confirmed` (locate + confirm agree), `tiebreak` (a
+tiebreaker month sided with one), `disagree`, `one month`, `no match`.
+`tiles.py` takes the anchor shift for `confirmed` and `tiebreak` (not a
+`weak` one with fewer than three months), else the old build audit (NCC
+>= 0.4), else the placement as it was; the manifest's scene entry says
+which (`fix`: anchor | audit | placed | exact). Results agree with the
+independent build audit where both exist (Chenega anchor -12.4/-1.3 px,
+audit -14/-2).
+
+**The run** (2026-11-28/29, all 104 exports; Nunatak unplugged once and
+the token fetch timed out once, both resumed, `build.Signer` now retries):
+92 confirmed, 7 decided by a tiebreak, 3 disagree after tiebreaks (Guyot
+13, then 68 and 77 settled by a second pass), 5 exports left `placed` in
+the tiles (13; weak with two votes: 8, 15, 48, 92). Shifts applied:
+median 32 m, 90th percentile 83 m; 8 over 100 m, largest 22 (425 m) and
+94 (266 m), both with locate and confirm within 1.5 px of each other and
+their `look.jpg` checkerboards continuous (moraines, shoreline). 8 GB on Nunatak.
+
+**Applied in dev**: recut into `/Volumes/Nunatak/glacier_s1_tiles/out_anchor`
+(hard links to `out/` plus recut tiles; writes go via `.part` + rename, so
+the R2 mirror `out/` is untouched), and the changed tiles + manifest copied
+to the main checkout's `data/glaciers/s1_tiles/`, which dev serves ahead of
+R2. Not on R2, not in production.
+
+**The quarter-frame scatter.** Among good matches the east-west spread
+is about 4 times the north-south one (2.5 vs 0.6 px sd). Untested
+explanation: Earth Engine's terrain correction (a coarser DEM north of
+60 N) misplaces pixels along the look direction, which in Alaska is near
+east-west, by an amount that depends on height and on which relative orbits
+went into the month. A single shift per export cannot remove that; a face
+traced on one direction can still sit off on the other by tens of metres.
+
 ## Texture: ice against water (`faces.py --texture`, 2026-11-27)
 
 Hig, 2026-11-27: the glacier's texture differs from the water's; explore

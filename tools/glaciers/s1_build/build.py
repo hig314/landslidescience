@@ -95,7 +95,14 @@ class Signer:
         self.tok, self.exp, self.lock = None, 0, threading.Lock()
 
     def _get(self):
-        d = json.load(urllib.request.urlopen(TOKEN, timeout=60))
+        for k in range(6):   # a slow or dropped connection (2026-11-28): retry, 15 s, 30 s, ... apart
+            try:
+                d = json.load(urllib.request.urlopen(TOKEN, timeout=60))
+                break
+            except OSError:
+                if k == 5:
+                    raise
+                time.sleep(15 * (k + 1))
         self.tok = d['token']
         try:
             self.exp = dt.datetime.fromisoformat(d['msft:expiry'].replace('Z', '+00:00')).timestamp()

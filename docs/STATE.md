@@ -126,6 +126,13 @@ One line each, newest first; detail is in the `docs/` file named.
 
 In no particular order.
 
+- **Glaciers, 2026-11-29: Earth Engine exports anchored on the S1 archive,
+  DEV ONLY, awaiting Hig's review.** anchor.py placed all 104 exports
+  (99 shifts applied in the tiles, median 32 m, largest 425 m); recut tiles
+  in `/Volumes/Nunatak/glacier_s1_tiles/out_anchor` and the main checkout's
+  `data/glaciers/s1_tiles/` (dev :8004 serves it ahead of R2). Not on R2;
+  prod placements (footprints, products, faces) untouched. Gates and
+  numbers: docs/GLACIERS.md "Anchoring the Earth Engine exports on the archive".
 - **Glaciers work stream, 2026-11-24: S1 timelapses and auto faces LIVE,
   nothing in flight.** Worktree `landslidescience-glaciers` (branch
   `glaciers`, dev :8004) = main = prod at ead84b5 plus docs. Start at
