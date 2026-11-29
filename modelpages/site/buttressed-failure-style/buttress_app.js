@@ -186,13 +186,13 @@
     GS.ui.tip.attach(tt, TIP_TITLE[c.mode]);
     var fs = h.append("span").attr("class", "fs");
     var sub = d.append("div").attr("class", "sub");
-    var sec = d.append("svg");
+    var sec = d.append("svg").attr("class", "sec");
     GS.ui.tip.attach(d.append("div").attr("class", "row-cap row-ice has-tip").text(c.mode === "topple" ? "FS as the ice surface rises from the floor past the crest ⓘ" : "\u00a0"), TIP_ICE_CAP());
     var pIce = d.append("svg").attr("class", "row-ice");
     GS.ui.tip.attach(d.append("div").attr("class", "row-cap row-w has-tip").text(c.mode === "topple" ? "FS as the water pressure rises, at the current ice ⓘ" : "\u00a0"), TIP_W_CAP());
     var pW = d.append("svg").attr("class", "row-w");
     var params = d.append("div").attr("class", "params");
-    cols[c.mode] = { def: c, title: tt, fs: fs, sub: sub, sec: sec, pIce: pIce, pW: pW, params: params };
+    cols[c.mode] = { def: c, col: d, title: tt, fs: fs, sub: sub, sec: sec, pIce: pIce, pW: pW, params: params };
   });
 
   // ---- controls -------------------------------------------------------------------
@@ -313,12 +313,15 @@
   // ---- FS panels ------------------------------------------------------------------------
   function TIP_ICE_CAP() { return function () { return TIP_ICE; }; }
   function TIP_W_CAP() { return function () { return TIP_W; }; }
-  var PW = 340, PH = 112, PM = { l: 24, r: 34, t: 6, b: 20 };
+  var PG = { W: 340, H: 112, M: { l: 24, r: 34, t: 6, b: 20 } };
   var TIP_ICE = M("FS against the ice surface", ["FS<sub>m</sub>(z<sub>i</sub>) for the fixed landslide, z<sub>i</sub> from 0 to 1.3 H<sub>w</sub>"],
     "The same landslide under every ice surface, from fully exposed (left) to buried past the crest (right), all else as set; the water table rises with the ice at the set water fraction. Read leftward as a deglaciation: where the dark curve crosses FS = 1 (dotted) this landslide fails as the ice thins. Grey: the other two landslides. The thin vertical line is the current ice. Capped at FS = " + YMAX + ".", null, "computed");
   var TIP_W = M("FS against the water pressure", ["FS<sub>m</sub>(f<sub>w</sub>) at the current z<sub>i</sub>,  z<sub>w</sub> = f<sub>w</sub>(ρ<sub>i</sub>/ρ<sub>w</sub>)z<sub>i</sub>"],
     "The same landslide at the current ice surface, from a dry bed (left) to flotation at the foot (right). Water costs stability twice: buoyancy takes weight, and so friction, from the rock below the water table, and the water pressure carries part of the ice load, so the buttress shrinks. Flat when there is no ice.", null, "computed");
+  // a phone draws the plots in a narrower frame, so the same text is about twice as large
+  var PG_M = { W: 160, H: 116, M: { l: 17, r: 30, t: 6, b: 22 } };
   function drawFS(svg, rows, key, xmax, cur, ticks, tip, fmtX) {
+    var PW = MOBILE ? PG_M.W : PG.W, PH = MOBILE ? PG_M.H : PG.H, PM = MOBILE ? PG_M.M : PG.M;
     svg.attr("viewBox", "0 0 " + PW + " " + PH);
     svg.selectAll("*").remove();
     var x = d3.scaleLinear().domain([0, xmax]).range([PM.l, PW - PM.r]), y = d3.scaleLinear().domain([0, YMAX]).range([PH - PM.b, PM.t]);
@@ -326,7 +329,7 @@
     svg.append("path").attr("class", "axis").attr("d", "M" + x(0) + "," + (PH - PM.b + 4) + "H" + x(xmax));
     svg.append("path").attr("class", "axis").attr("d", "M" + (PM.l - 4) + "," + y(0) + "V" + y(YMAX));
     ticks.forEach(function (t) {
-      svg.append("text").attr("class", "tick").attr("x", x(t[0])).attr("y", PH - 4).attr("text-anchor", "middle").text(t[1]);
+      svg.append("text").attr("class", "tick").attr("x", x(t[0])).attr("y", MOBILE ? PH - 1 : PH - 4).attr("text-anchor", "middle").text(t[1]);
       svg.append("path").attr("class", "axis").attr("d", "M" + x(t[0]) + "," + (PH - PM.b + 4) + "v3");
     });
     [0, 1, 2, 3, 4].forEach(function (v) { svg.append("text").attr("class", "tick").attr("x", PM.l - 7).attr("y", y(v) + 3).attr("text-anchor", "end").text(v); });
@@ -414,8 +417,8 @@
     ensureSweeps(skipFw);
     var g = sectionGeom(p, r), paths = surfacePaths(p, r, g);
     var ziMax = 1.3 * state.Hw;
-    var zTicks = [[0, "0"], [state.Hw / 2, (state.Hw / 2).toFixed(0)], [state.Hw, "crest"], [ziMax, ziMax.toFixed(0) + " m"]];
-    var wTicks = [[0, "dry"], [0.5, "0.5"], [1, "flotation"]];
+    var zTicks = MOBILE ? [[0, "0"], [state.Hw, "crest"]] : [[0, "0"], [state.Hw / 2, (state.Hw / 2).toFixed(0)], [state.Hw, "crest"], [ziMax, ziMax.toFixed(0) + " m"]];
+    var wTicks = MOBILE ? [[0, "dry"], [1, "float"]] : [[0, "dry"], [0.5, "0.5"], [1, "flotation"]];
     var fwStale = cache.fw.key !== sweepKey("fw");
     COLS.forEach(function (c) {
       var col = cols[c.mode], f = curFS[c.mode];
@@ -428,7 +431,7 @@
       col.pW.style("opacity", fwStale ? 0.35 : null);
     });
     drawReadout(p, r);
-    if (MOBILE) { drawMobile(ziMax, zTicks); mSync(); }
+    if (MOBILE) mSync();
     fit();
   }
   function onChange(id) {
@@ -441,7 +444,6 @@
   // ---- equalize ------------------------------------------------------------------------------
   function eqMsg(h) { d3.select("#eqStatus").html(h); }
   d3.select("#eqBtn").on("click", function () {
-    setPlaying(false);
     var p = modelParams(state), vars = [], ids = [];
     var active = shared.concat(colSpecs.topple.filter(function (c) { return !c.only || c.only === state.topMode; }), colSpecs.rot, colSpecs.planar);
     active.forEach(function (c) {
@@ -529,32 +531,10 @@
   d3.select("#svgBtn").on("click", exportSVG);
   window.GS_buttress_svg = buildSVG; // the figure as a string, without downloading it
 
-  // ---- transport -----------------------------------------------------------------------------
-  var playing = false, raf = null;
-  function frame() {
-    if (!playing) return;
-    state.zi = Math.max(0, state.zi - 1.3 * state.Hw / 200);
-    ctlShared.refresh();
-    update(true);
-    if (state.zi <= 0) { setPlaying(false); return; }
-    raf = requestAnimationFrame(frame);
-  }
-  function setPlaying(v) {
-    if (v === playing) return;
-    playing = v;
-    d3.selectAll("#playPause, #mPlay").text(playing ? "❚❚ Pause" : "▶ Deglaciate");
-    if (playing) {
-      if (state.zi <= 0) state.zi = Math.round(1.3 * state.Hw / 5) * 5;
-      raf = requestAnimationFrame(frame);
-    } else {
-      if (raf) cancelAnimationFrame(raf);
-      save(); update(false);
-    }
-  }
-  d3.select("#playPause").on("click", function () { setPlaying(!playing); });
+  // ---- reset (the Deglaciate animation was removed 2026-11-28 at the user's request: not
+  // informative; the FS-ice row already shows every ice level) -------------------------------
   d3.select("#resetBtn").on("click", reset);
   function reset() {
-    setPlaying(false);
     allSpecs.forEach(function (c) { state[c.id] = c.val; });
     resetLocks();
     ctlShared = build(d3.select("#controls"), shared); ctlEq = build(d3.select("#eqControls"), eqSpecs);
@@ -596,7 +576,6 @@
   function viewString() { return url.query(state); }
   function setView(str, animate) {
     var ns = url.read(str), from = {}, to = {}, other = false;
-    setPlaying(false);
     allSpecs.forEach(function (c) {
       if (ns[c.id] === state[c.id]) return;
       if (c.id === "zi") { from.zi = state.zi; to.zi = ns.zi; } else other = true;
@@ -609,7 +588,7 @@
     if (other) update(false); // the sweeps for the new parameters, before the ice moves
     tween(from.zi, to.zi);
   }
-  // The ice surface travels to a new view (a deck's next step) at the Deglaciate pace or faster.
+  // The ice surface travels to a new view (a deck's next step), at most 2.5 s for the full range.
   var tw = null;
   function tween(a, b) {
     if (tw) cancelAnimationFrame(tw);
@@ -664,8 +643,10 @@
   window.GS_buttress_link = shareLink;
 
   // ---- phone: pared down (body.mobile; CSS in buttress.html) ---------------------------------
-  // A narrow screen, or a short one held sideways, gets the three landslides with their FS,
-  // one FS-ice plot for all three, and the ice and water at the foot of the screen.
+  // A narrow screen, or a short one held sideways, keeps the small multiples, smaller: short
+  // titles with the FS under them, no subtitles (so the rows line up), the plots drawn in a
+  // narrower frame so their labels stay legible, every control below them (each landslide's
+  // parameters moved under the shared ones), and the ice and water at the foot of the screen.
   // ?mobile=1 / ?mobile=0 force it either way (not kept in the URL).
   var SHORT = { topple: "Topple", rot: "Rotation", planar: "Translation" };
   var MQ = window.matchMedia ? window.matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)") : null;
@@ -675,52 +656,28 @@
   function setMobile() {
     MOBILE = isMobile();
     d3.select("body").classed("mobile", MOBILE);
+    placeParams();
     update(false);
   }
-  if (MQ && !FORCE) { if (MQ.addEventListener) MQ.addEventListener("change", setMobile); else if (MQ.addListener) MQ.addListener(setMobile); }
-  // the three landslides on one plot: line style tells them apart, names at the right end
-  var MW = 360, MH = 190, MM = { l: 26, r: 78, t: 8, b: 22 };
-  var DASH = { topple: null, rot: "6 3", planar: "1.5 2.5" };
-  function drawMobile(xmax, ticks) {
-    var svg = d3.select("#mPlot").attr("viewBox", "0 0 " + MW + " " + MH), rows = cache.zi.rows;
-    svg.selectAll("*").remove();
-    var x = d3.scaleLinear().domain([0, xmax]).range([MM.l, MW - MM.r]), y = d3.scaleLinear().domain([0, YMAX]).range([MH - MM.b, MM.t]);
-    svg.append("path").attr("class", "axis").attr("d", "M" + x(0) + "," + (MH - MM.b + 4) + "H" + x(xmax));
-    svg.append("path").attr("class", "axis").attr("d", "M" + (MM.l - 4) + "," + y(0) + "V" + y(YMAX));
-    ticks.forEach(function (t) {
-      svg.append("text").attr("class", "tick").attr("x", x(t[0])).attr("y", MH - 6).attr("text-anchor", "middle").text(t[1]);
-      svg.append("path").attr("class", "axis").attr("d", "M" + x(t[0]) + "," + (MH - MM.b + 4) + "v3");
-    });
-    [0, 1, 2, 3, 4].forEach(function (v) { svg.append("text").attr("class", "tick").attr("x", MM.l - 7).attr("y", y(v) + 3).attr("text-anchor", "end").text(v); });
-    svg.append("path").attr("d", "M" + x(0) + "," + y(1) + "H" + x(xmax)).attr("stroke", "#999").attr("stroke-width", 0.6).attr("stroke-dasharray", "1 2.5");
-    svg.append("path").attr("d", "M" + x(state.zi) + "," + y(0) + "V" + y(YMAX)).attr("stroke", ICEL).attr("stroke-width", 0.8);
-    if (rows.length < 2) return;
-    var labs = [];
+  // each landslide's parameters: under its column, or on a phone under the shared controls
+  function placeParams() {
     COLS.forEach(function (c) {
-      var k = c.mode;
-      var ln = d3.line().x(function (d) { return x(d.v); }).y(function (d) { return y(Math.min(d[k], YMAX)); }).defined(function (d) { return d[k] !== null; });
-      svg.append("path").attr("d", ln(rows)).attr("stroke", INK).attr("stroke-width", 1.4).attr("stroke-dasharray", DASH[k]).attr("fill", "none");
-      var last = rows[rows.length - 1];
-      if (last[k] !== null) labs.push({ k: k, y: y(Math.min(last[k], YMAX)), t: SHORT[k].toLowerCase() + " " + (last[k] >= BM.FSMAX ? "> 10" : last[k].toFixed(2)) });
-      if (curFS[k] !== null && curFS[k] !== undefined) svg.append("circle").attr("cx", x(state.zi)).attr("cy", y(Math.min(curFS[k], YMAX))).attr("r", 2.6).attr("fill", curFS[k] < 1 ? FAILC : INK);
+      var node = cols[c.mode].params.node();
+      if (MOBILE) document.getElementById("mParams_" + c.mode).appendChild(node);
+      else cols[c.mode].col.node().appendChild(node);
     });
-    // names at the right end, pushed apart where the curves meet
-    labs.sort(function (a, b) { return a.y - b.y; });
-    for (var i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 11);
-    labs.forEach(function (l) { svg.append("text").attr("class", "val").attr("x", x(xmax) + 4).attr("y", l.y + 3).text(l.t); });
-    svg.append("text").attr("class", "lab").attr("x", x(state.zi) + 3).attr("y", y(0) - 4).text("ice " + state.zi.toFixed(0) + " m");
   }
+  if (MQ && !FORCE) { if (MQ.addEventListener) MQ.addEventListener("change", setMobile); else if (MQ.addListener) MQ.addListener(setMobile); }
   function mSync() {
     d3.select("#mZi").property("value", state.zi); d3.select("#mZiV").text(state.zi.toFixed(0) + " m");
     d3.select("#mFw").property("value", state.fw); d3.select("#mFwV").text((+state.fw).toFixed(2));
   }
   d3.select("#mZi").attr("max", 1950).on("input", function () {
-    setPlaying(false); state.zi = +this.value; ctlShared.refresh(); update(true);
+    state.zi = +this.value; ctlShared.refresh(); update(true);
   }).on("change", function () { save(); update(false); });
   d3.select("#mFw").on("input", function () {
-    setPlaying(false); state.fw = +this.value; ctlShared.refresh(); update(true);
+    state.fw = +this.value; ctlShared.refresh(); update(true);
   }).on("change", function () { save(); update(false); });
-  d3.select("#mPlay").on("click", function () { setPlaying(!playing); });
   d3.select("#mReset").on("click", reset);
   window.GS_buttress_view = { get: viewString, set: setView }; // the deck's two calls, for testing
 
@@ -731,6 +688,7 @@
   window.GS_buttress_state = function () { return { state: state, locks: locks, params: modelParams(state), result: BM.evaluate(modelParams(state)) }; };
   applyView();
   d3.select("body").classed("mobile", MOBILE);
+  placeParams();
   update(false);
   if (window.DeckEmbed) {
     DeckEmbed.init({ getState: viewString, setState: function (str, o) { setView(str, o && o.animate); } });

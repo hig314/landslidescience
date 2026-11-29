@@ -61,34 +61,38 @@
     body.embed:not(.figure) .layout { width: 1480px; }
     body.embed #uiToggle { opacity: 0; transition: opacity 0.2s; }
     body.embed #uiToggle:hover { opacity: 1; }
-    /* Phone (body.mobile: a narrow screen, or ?mobile=1; set in buttress_app.js). Pared down:
-       a title and one sentence, the three landslides with their FS and no subtitles (so they
-       line up), one FS-ice plot for all three, and the ice and water at the foot of the screen. */
-    .lede-m, #mobile, #mCtl { display: none; }
-    body.mobile header { padding: 10px 12px 2px; }
+    /* Phone (body.mobile: a narrow screen, or ?mobile=1; set in buttress_app.js). The same small
+       multiples, smaller: short titles with the FS under them and no subtitles, so the rows line
+       up; the plots are drawn in a narrower frame (larger text); one caption per row, across;
+       every control below the figure (each landslide's parameters moved under the shared ones);
+       the ice and water fixed at the foot of the screen. */
+    .lede-m, #mCtl, .mParams { display: none; }
+    body.mobile header { padding: 10px 10px 2px; }
     body.mobile header h1 { font-size: 20px; }
     body.mobile header h1 .tier, body.mobile header p:not(.lede-m), body.mobile header nav,
-    body.mobile footer, body.mobile #sidebar, body.mobile #uiToggle,
-    body.mobile .col .sub, body.mobile .col .params, body.mobile .row-cap, body.mobile .col svg.row-ice, body.mobile .col svg.row-w { display: none; }
+    body.mobile footer, body.mobile #uiToggle, body.mobile .col .sub, body.mobile svg.sec text,
+    body.mobile #hideBtn, body.mobile #copyBtn, body.mobile #svgBtn, body.mobile #resetBtn, body.mobile #qrBtn, body.mobile #methodsBtn { display: none; }
     body.mobile .lede-m { display: block; font-size: 13px; color: #444; margin: 0; }
     body.mobile .lede-m a { color: #555; }
-    body.mobile .layout { display: block; padding: 0 12px; }
-    body.mobile #multiples { display: block; }
-    body.mobile .col { margin: 0 0 6px; }
-    body.mobile .col h2 { font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
-    body.mobile .col h2 .fs { float: none; }
-    body.mobile #mobile { display: block; padding: 6px 12px 0; }
-    body.mobile #mobile .cap { font-size: 11px; color: #666; font-style: italic; margin: 0; }
-    body.mobile #mPlot { display: block; width: 100%; height: auto; }
-    body.mobile { padding-bottom: 104px; }
+    body.mobile .layout { display: block; padding: 4px 10px 0; }
+    body.mobile #multiples { gap: 0 8px; }
+    body.mobile .col h2 { font-size: 13px; line-height: 1.25; }
+    body.mobile .col h2 .fs { float: none; display: block; font-size: 15px; }
+    body.mobile .row-cap { white-space: nowrap; overflow: visible; font-size: 10.5px; min-height: 0; margin-top: 4px; }
+    body.mobile .col svg.row-ice .tick, body.mobile .col svg.row-w .tick { font-size: 12px; }
+    body.mobile .col svg.row-ice .val, body.mobile .col svg.row-w .val { font-size: 11px; }
+    body.mobile #sidebar { margin-top: 14px; border-top: 1px solid #ddd; padding-top: 6px; }
+    body.mobile .mParams { display: block; }
+    .mParams h4 { font-weight: 400; font-style: italic; font-size: 14px; margin: 12px 0 4px; }
+    .mParams .params { margin-top: 0; border-top: 0; padding-top: 0; }
+    body.mobile { padding-bottom: 92px; }
     body.mobile #mCtl { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: #fffff8;
                         border-top: 1px solid #ddd; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; }
     #mCtl .mrow { display: flex; gap: 8px; align-items: center; margin: 2px 0; }
     #mCtl .mrow label { flex: 0 0 76px; color: #444; }
     #mCtl .mrow input { flex: 1 1 auto; min-width: 0; }
     #mCtl .mrow .v { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
-    #mCtl button { font: 14px Georgia, serif; background: #fffff8; border: 1px solid #bbb; border-radius: 3px; padding: 5px 10px; }
-    #mCtl #mPlay { flex: 1 1 auto; }
+    #mCtl button { font: 13px Georgia, serif; background: #fffff8; border: 1px solid #bbb; border-radius: 3px; padding: 3px 10px; }
   </style>
 </head>
 <body>
@@ -110,21 +114,17 @@
     <nav class="tiers">
       <a href="/models/">models</a>
       <a class="current" href="./">Buttressed valley wall: three styles of failure under a thinning glacier</a>
-      <a href="https://github.com/hig314/geomorph_sandbox/tree/48e5100db1cf81733124d24e578c3f67fb9e5ecf/d2_across">source: geomorph_sandbox @ 48e5100</a>
+      <a href="https://github.com/hig314/geomorph_sandbox/tree/44f8c9129561ec07dc78ba168a3c6ccb5a275e48/d2_across">source: geomorph_sandbox @ 44f8c91</a>
     </nav>
   </header>
 
-  <div id="mobile">
-    <p class="cap">Factor of safety against the ice surface; below 1 (dotted) the slope fails</p>
-    <svg id="mPlot"></svg>
-  </div>
   <button id="uiToggle" title="Show the controls again (key H)">controls</button>
   <div class="layout">
     <div id="multiples"></div>
     <div id="sidebar">
       <div class="buttons">
-        <button id="playPause">▶ Deglaciate</button>
         <button id="resetBtn">Reset</button>
+        <button id="qrBtn" title="A QR code of a link to this view, to open it on a phone">QR code</button>
       </div>
       <div class="buttons">
         <button id="svgBtn" title="Download the three columns as one SVG figure, with the parameters at the foot">Save SVG</button>
@@ -134,14 +134,12 @@
         <button id="hideBtn" title="Show only the three columns (key H toggles)">Hide controls</button>
         <button id="copyBtn" title="Copy this view as a live figure for a deck: paste it on a slide in the deck editor">Copy for a deck</button>
       </div>
-      <div class="buttons">
-        <button id="qrBtn" title="A QR code of a link to this view, to open it on a phone">QR code</button>
-      </div>
       <div id="viewControls"></div>
       <div id="viewStatus"></div>
       <div id="readout"></div>
       <h3>The wall, the ice and the water</h3>
       <div id="controls"></div>
+      <div class="mParams"><h4>Topple</h4><div id="mParams_topple"></div><h4>Rotation</h4><div id="mParams_rot"></div><h4>Translation</h4><div id="mParams_planar"></div></div>
       <h3>Equalize the three</h3>
       <div id="eqControls"></div>
       <div class="buttons"><button id="eqBtn" title="Vary every parameter marked free until the three FS agree">Equalize</button></div>
@@ -150,9 +148,8 @@
   </div>
 
   <div id="mCtl">
-    <div class="mrow"><button id="mPlay">▶ Deglaciate</button><button id="mReset">Reset</button><button id="mQR">QR</button></div>
-    <div class="mrow"><label for="mZi">Ice surface</label><input type="range" id="mZi" min="0" max="1950" step="5" /><span class="v" id="mZiV"></span></div>
-    <div class="mrow"><label for="mFw">Water</label><input type="range" id="mFw" min="0" max="1" step="0.01" /><span class="v" id="mFwV"></span></div>
+    <div class="mrow"><label for="mZi">Ice surface</label><input type="range" id="mZi" min="0" max="1950" step="5" /><span class="v" id="mZiV"></span><button id="mReset">Reset</button></div>
+    <div class="mrow"><label for="mFw">Water</label><input type="range" id="mFw" min="0" max="1" step="0.01" /><span class="v" id="mFwV"></span><button id="mQR">QR</button></div>
   </div>
 
   <footer>
@@ -172,6 +169,6 @@
   <script src="ui/deck-embed.js?v=2"></script>
   <script src="ui/qr.js?v=1"></script>
   <script src="buttress_model.js?v=3"></script>
-  <script src="buttress_app.js?v=7"></script>
+  <script src="buttress_app.js?v=9"></script>
 </body>
 </html>
