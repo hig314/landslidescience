@@ -1,7 +1,7 @@
 {
  "repo": "https://github.com/hig314/geomorph_sandbox",
- "commit": "4fc3bce472de2cf08075bee0f19026eff02ebbaf",
- "committed": "2026-11-28T22:36:30-09:00",
+ "commit": "48e5100db1cf81733124d24e578c3f67fb9e5ecf",
+ "committed": "2026-11-28T23:22:47-09:00",
  "files": {
   "index.html": "d2_across/buttress.html",
   "methods.html": "d2_across/buttress_methods.html",
@@ -11,6 +11,7 @@
   "ui/tooltip.js": "ui/tooltip.js",
   "ui/urlstate.js": "ui/urlstate.js",
   "ui/controls.js": "ui/controls.js",
-  "ui/deck-embed.js": "ui/deck-embed.js"
+  "ui/deck-embed.js": "ui/deck-embed.js",
+  "ui/qr.js": "ui/qr.js"
  }
 }

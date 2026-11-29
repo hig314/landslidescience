@@ -419,7 +419,7 @@
     var fwStale = cache.fw.key !== sweepKey("fw");
     COLS.forEach(function (c) {
       var col = cols[c.mode], f = curFS[c.mode];
-      col.title.text(c.title());
+      col.title.text(MOBILE ? SHORT[c.mode] : c.title());
       col.fs.classed("fail", f !== null && f < 1).html(f === null ? "—" : "FS " + fsTxt(f));
       col.sub.html(subText(c.mode, p, r));
       drawSection(col, p, r, g, paths);
@@ -428,6 +428,7 @@
       col.pW.style("opacity", fwStale ? 0.35 : null);
     });
     drawReadout(p, r);
+    if (MOBILE) { drawMobile(ziMax, zTicks); mSync(); }
     fit();
   }
   function onChange(id) {
@@ -541,7 +542,7 @@
   function setPlaying(v) {
     if (v === playing) return;
     playing = v;
-    d3.select("#playPause").text(playing ? "❚❚ Pause" : "▶ Deglaciate");
+    d3.selectAll("#playPause, #mPlay").text(playing ? "❚❚ Pause" : "▶ Deglaciate");
     if (playing) {
       if (state.zi <= 0) state.zi = Math.round(1.3 * state.Hw / 5) * 5;
       raf = requestAnimationFrame(frame);
@@ -551,14 +552,15 @@
     }
   }
   d3.select("#playPause").on("click", function () { setPlaying(!playing); });
-  d3.select("#resetBtn").on("click", function () {
+  d3.select("#resetBtn").on("click", reset);
+  function reset() {
     setPlaying(false);
     allSpecs.forEach(function (c) { state[c.id] = c.val; });
     resetLocks();
     ctlShared = build(d3.select("#controls"), shared); ctlEq = build(d3.select("#eqControls"), eqSpecs);
     COLS.forEach(function (c) { buildCol(c.mode); });
     eqMsg(""); save(); update(false);
-  });
+  }
 
   // ---- view: rows, controls, embedding in a deck ---------------------------------------------
   function save() { url.write(state); if (window.DeckEmbed) DeckEmbed.changed(); }
@@ -647,6 +649,79 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
   });
   window.GS_buttress_live = liveElement;
+
+  // ---- QR code of this view (ui/qr.js) -------------------------------------------------------
+  // The link carries only what differs from the defaults (read() fills in the rest), so the
+  // code stays coarse enough to scan; not the controls' visibility, which is the viewer's.
+  function shareLink() {
+    var v = {}; Object.keys(state).forEach(function (k) { v[k] = state[k]; });
+    v.ui = "full";
+    var q = url.query(v, true), base = window.location.href.split(/[?#]/)[0];
+    return base + (q ? "?" + q : "");
+  }
+  function showQR() { GS.ui.qr.show(shareLink(), { file: "buttressed_wall_qr.svg" }); }
+  d3.selectAll("#qrBtn, #mQR").on("click", showQR);
+  window.GS_buttress_link = shareLink;
+
+  // ---- phone: pared down (body.mobile; CSS in buttress.html) ---------------------------------
+  // A narrow screen, or a short one held sideways, gets the three landslides with their FS,
+  // one FS-ice plot for all three, and the ice and water at the foot of the screen.
+  // ?mobile=1 / ?mobile=0 force it either way (not kept in the URL).
+  var SHORT = { topple: "Topple", rot: "Rotation", planar: "Translation" };
+  var MQ = window.matchMedia ? window.matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)") : null;
+  var FORCE = (window.location.search.match(/[?&]mobile=([01])\b/) || [])[1];
+  function isMobile() { return !EMBED && (FORCE ? FORCE === "1" : !!(MQ && MQ.matches)); }
+  var MOBILE = isMobile();
+  function setMobile() {
+    MOBILE = isMobile();
+    d3.select("body").classed("mobile", MOBILE);
+    update(false);
+  }
+  if (MQ && !FORCE) { if (MQ.addEventListener) MQ.addEventListener("change", setMobile); else if (MQ.addListener) MQ.addListener(setMobile); }
+  // the three landslides on one plot: line style tells them apart, names at the right end
+  var MW = 360, MH = 190, MM = { l: 26, r: 78, t: 8, b: 22 };
+  var DASH = { topple: null, rot: "6 3", planar: "1.5 2.5" };
+  function drawMobile(xmax, ticks) {
+    var svg = d3.select("#mPlot").attr("viewBox", "0 0 " + MW + " " + MH), rows = cache.zi.rows;
+    svg.selectAll("*").remove();
+    var x = d3.scaleLinear().domain([0, xmax]).range([MM.l, MW - MM.r]), y = d3.scaleLinear().domain([0, YMAX]).range([MH - MM.b, MM.t]);
+    svg.append("path").attr("class", "axis").attr("d", "M" + x(0) + "," + (MH - MM.b + 4) + "H" + x(xmax));
+    svg.append("path").attr("class", "axis").attr("d", "M" + (MM.l - 4) + "," + y(0) + "V" + y(YMAX));
+    ticks.forEach(function (t) {
+      svg.append("text").attr("class", "tick").attr("x", x(t[0])).attr("y", MH - 6).attr("text-anchor", "middle").text(t[1]);
+      svg.append("path").attr("class", "axis").attr("d", "M" + x(t[0]) + "," + (MH - MM.b + 4) + "v3");
+    });
+    [0, 1, 2, 3, 4].forEach(function (v) { svg.append("text").attr("class", "tick").attr("x", MM.l - 7).attr("y", y(v) + 3).attr("text-anchor", "end").text(v); });
+    svg.append("path").attr("d", "M" + x(0) + "," + y(1) + "H" + x(xmax)).attr("stroke", "#999").attr("stroke-width", 0.6).attr("stroke-dasharray", "1 2.5");
+    svg.append("path").attr("d", "M" + x(state.zi) + "," + y(0) + "V" + y(YMAX)).attr("stroke", ICEL).attr("stroke-width", 0.8);
+    if (rows.length < 2) return;
+    var labs = [];
+    COLS.forEach(function (c) {
+      var k = c.mode;
+      var ln = d3.line().x(function (d) { return x(d.v); }).y(function (d) { return y(Math.min(d[k], YMAX)); }).defined(function (d) { return d[k] !== null; });
+      svg.append("path").attr("d", ln(rows)).attr("stroke", INK).attr("stroke-width", 1.4).attr("stroke-dasharray", DASH[k]).attr("fill", "none");
+      var last = rows[rows.length - 1];
+      if (last[k] !== null) labs.push({ k: k, y: y(Math.min(last[k], YMAX)), t: SHORT[k].toLowerCase() + " " + (last[k] >= BM.FSMAX ? "> 10" : last[k].toFixed(2)) });
+      if (curFS[k] !== null && curFS[k] !== undefined) svg.append("circle").attr("cx", x(state.zi)).attr("cy", y(Math.min(curFS[k], YMAX))).attr("r", 2.6).attr("fill", curFS[k] < 1 ? FAILC : INK);
+    });
+    // names at the right end, pushed apart where the curves meet
+    labs.sort(function (a, b) { return a.y - b.y; });
+    for (var i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 11);
+    labs.forEach(function (l) { svg.append("text").attr("class", "val").attr("x", x(xmax) + 4).attr("y", l.y + 3).text(l.t); });
+    svg.append("text").attr("class", "lab").attr("x", x(state.zi) + 3).attr("y", y(0) - 4).text("ice " + state.zi.toFixed(0) + " m");
+  }
+  function mSync() {
+    d3.select("#mZi").property("value", state.zi); d3.select("#mZiV").text(state.zi.toFixed(0) + " m");
+    d3.select("#mFw").property("value", state.fw); d3.select("#mFwV").text((+state.fw).toFixed(2));
+  }
+  d3.select("#mZi").attr("max", 1950).on("input", function () {
+    setPlaying(false); state.zi = +this.value; ctlShared.refresh(); update(true);
+  }).on("change", function () { save(); update(false); });
+  d3.select("#mFw").on("input", function () {
+    setPlaying(false); state.fw = +this.value; ctlShared.refresh(); update(true);
+  }).on("change", function () { save(); update(false); });
+  d3.select("#mPlay").on("click", function () { setPlaying(!playing); });
+  d3.select("#mReset").on("click", reset);
   window.GS_buttress_view = { get: viewString, set: setView }; // the deck's two calls, for testing
 
   ctlShared = build(d3.select("#controls"), shared);
@@ -655,6 +730,7 @@
   ctlView = GS.ui.buildControls(d3.select("#viewControls"), viewSpecs.slice(0, 1), state, function () { applyView(); save(); });
   window.GS_buttress_state = function () { return { state: state, locks: locks, params: modelParams(state), result: BM.evaluate(modelParams(state)) }; };
   applyView();
+  d3.select("body").classed("mobile", MOBILE);
   update(false);
   if (window.DeckEmbed) {
     DeckEmbed.init({ getState: viewString, setState: function (str, o) { setView(str, o && o.animate); } });

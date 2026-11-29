@@ -5,7 +5,9 @@
  * specs: [{id, type: "num" | "select" | "bool", val, min, max, options}]
  *   read([search]) → state object (URL values clamped to [min, max] / valid options,
  *                  defaults otherwise); search defaults to location.search
- *   query(state) → the same state as a query string, without the '?'
+ *   query(state[, changed]) → the same state as a query string, without the '?';
+ *                  changed: only the values that differ from the defaults (a shorter
+ *                  link, e.g. for a QR code: read() fills in the rest)
  *   write(state) → history.replaceState (no history entries; silently ignored on
  *                  file:// where some browsers block it)
  */
@@ -36,10 +38,11 @@
       });
       return state;
     }
-    function query(state) {
+    function query(state, changed) {
       var q = new URLSearchParams();
       specs.forEach(function (c) {
         var v = state[c.id];
+        if (changed && (c.type === "bool" ? !!v === !!c.val : c.type === "select" ? v === c.val : +v === +c.val)) return;
         q.set(c.id, c.type === "bool" ? (v ? 1 : 0) : v);
       });
       return q.toString();

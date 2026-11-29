@@ -61,6 +61,34 @@
     body.embed:not(.figure) .layout { width: 1480px; }
     body.embed #uiToggle { opacity: 0; transition: opacity 0.2s; }
     body.embed #uiToggle:hover { opacity: 1; }
+    /* Phone (body.mobile: a narrow screen, or ?mobile=1; set in buttress_app.js). Pared down:
+       a title and one sentence, the three landslides with their FS and no subtitles (so they
+       line up), one FS-ice plot for all three, and the ice and water at the foot of the screen. */
+    .lede-m, #mobile, #mCtl { display: none; }
+    body.mobile header { padding: 10px 12px 2px; }
+    body.mobile header h1 { font-size: 20px; }
+    body.mobile header h1 .tier, body.mobile header p:not(.lede-m), body.mobile header nav,
+    body.mobile footer, body.mobile #sidebar, body.mobile #uiToggle,
+    body.mobile .col .sub, body.mobile .col .params, body.mobile .row-cap, body.mobile .col svg.row-ice, body.mobile .col svg.row-w { display: none; }
+    body.mobile .lede-m { display: block; font-size: 13px; color: #444; margin: 0; }
+    body.mobile .lede-m a { color: #555; }
+    body.mobile .layout { display: block; padding: 0 12px; }
+    body.mobile #multiples { display: block; }
+    body.mobile .col { margin: 0 0 6px; }
+    body.mobile .col h2 { font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
+    body.mobile .col h2 .fs { float: none; }
+    body.mobile #mobile { display: block; padding: 6px 12px 0; }
+    body.mobile #mobile .cap { font-size: 11px; color: #666; font-style: italic; margin: 0; }
+    body.mobile #mPlot { display: block; width: 100%; height: auto; }
+    body.mobile { padding-bottom: 104px; }
+    body.mobile #mCtl { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: #fffff8;
+                        border-top: 1px solid #ddd; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); font-size: 13px; }
+    #mCtl .mrow { display: flex; gap: 8px; align-items: center; margin: 2px 0; }
+    #mCtl .mrow label { flex: 0 0 76px; color: #444; }
+    #mCtl .mrow input { flex: 1 1 auto; min-width: 0; }
+    #mCtl .mrow .v { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
+    #mCtl button { font: 14px Georgia, serif; background: #fffff8; border: 1px solid #bbb; border-radius: 3px; padding: 5px 10px; }
+    #mCtl #mPlay { flex: 1 1 auto; }
   </style>
 </head>
 <body>
@@ -78,13 +106,18 @@
       and press <i>Equalize</i> to vary them until the three FS agree. Hover a title, curve or
       <span class="tip-glyph">ⓘ</span> for the equations; the full <a href="methods.html">methods, with references</a>, are on their own page.
     </p>
+    <p class="lede-m">Three landslides in one valley wall, propped up by a glacier. Lower the ice and see which fails first. <a href="methods.html">Methods</a></p>
     <nav class="tiers">
       <a href="/models/">models</a>
       <a class="current" href="./">Buttressed valley wall: three styles of failure under a thinning glacier</a>
-      <a href="https://github.com/hig314/geomorph_sandbox/tree/4fc3bce472de2cf08075bee0f19026eff02ebbaf/d2_across">source: geomorph_sandbox @ 4fc3bce</a>
+      <a href="https://github.com/hig314/geomorph_sandbox/tree/48e5100db1cf81733124d24e578c3f67fb9e5ecf/d2_across">source: geomorph_sandbox @ 48e5100</a>
     </nav>
   </header>
 
+  <div id="mobile">
+    <p class="cap">Factor of safety against the ice surface; below 1 (dotted) the slope fails</p>
+    <svg id="mPlot"></svg>
+  </div>
   <button id="uiToggle" title="Show the controls again (key H)">controls</button>
   <div class="layout">
     <div id="multiples"></div>
@@ -101,6 +134,9 @@
         <button id="hideBtn" title="Show only the three columns (key H toggles)">Hide controls</button>
         <button id="copyBtn" title="Copy this view as a live figure for a deck: paste it on a slide in the deck editor">Copy for a deck</button>
       </div>
+      <div class="buttons">
+        <button id="qrBtn" title="A QR code of a link to this view, to open it on a phone">QR code</button>
+      </div>
       <div id="viewControls"></div>
       <div id="viewStatus"></div>
       <div id="readout"></div>
@@ -113,6 +149,12 @@
     </div>
   </div>
 
+  <div id="mCtl">
+    <div class="mrow"><button id="mPlay">▶ Deglaciate</button><button id="mReset">Reset</button><button id="mQR">QR</button></div>
+    <div class="mrow"><label for="mZi">Ice surface</label><input type="range" id="mZi" min="0" max="1950" step="5" /><span class="v" id="mZiV"></span></div>
+    <div class="mrow"><label for="mFw">Water</label><input type="range" id="mFw" min="0" max="1" step="0.01" /><span class="v" id="mFwV"></span></div>
+  </div>
+
   <footer>
     Loads: weight <code>ρ<sub>r</sub>gA</code>, buoyancy <code>ρ<sub>w</sub>gA<sub>sub</sub></code>, ice
     <code>p<sub>e</sub> = max(0, ρ<sub>i</sub>g(z<sub>i</sub>−z) − ρ<sub>w</sub>g(z<sub>w</sub>−z)<sub>+</sub>)</code> normal to the exposed rock,
@@ -123,11 +165,13 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="ui/tooltip.js?v=2"></script>
-  <script src="ui/urlstate.js?v=2"></script>
+  <script src="ui/urlstate.js?v=3"></script>
   <script src="ui/controls.js?v=2"></script>
   <script src="ui/deck-embed.js?v=2"></script>
+  <script src="ui/qr.js?v=1"></script>
   <script src="buttress_model.js?v=3"></script>
-  <script src="buttress_app.js?v=5"></script>
+  <script src="buttress_app.js?v=7"></script>
 </body>
 </html>
