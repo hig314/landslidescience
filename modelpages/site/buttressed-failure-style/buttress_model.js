@@ -35,7 +35,7 @@
 
   var DEFAULTS = {
     Hw: 600, alpha: 45, rho_r: 2700, rho_i: 917, rho_w: 1000,
-    zi: 300, fw: 0.8,
+    zi: 600, fw: 0.8, // ice to the crest: the state the angles were equalized at
     beta: 38.14, cj: 100e3, phij: 35, crack: false,
     cm: 400e3, phim: 35,
     delta: 80, psib: 23.09, tcol: 15, zt: 0, phid: 35, phip: 35, topMode: "flexural", sigt: 1e6,

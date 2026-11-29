@@ -97,7 +97,7 @@
     { id: "Hw", label: "Wall height", type: "range", val: 600, min: 200, max: 1500, step: 10, fmt: fx(0, "m"), lockable: true, method: m.Hw },
     { id: "alpha", label: "Face angle", type: "range", val: 45, min: 30, max: 85, step: 0.5, fmt: fx(1, "°"), lockable: true, method: m.alpha },
     { id: "rho_r", label: "Rock density", type: "range", val: 2700, min: 2200, max: 3000, step: 10, fmt: fx(0, "kg/m³"), lockable: true, method: m.rho_r },
-    { id: "zi", label: "Ice surface", type: "range", val: 300, min: 0, max: 1950, step: 5, fmt: fx(0, "m"), method: m.zi },
+    { id: "zi", label: "Ice surface", type: "range", val: 600, min: 0, max: 1950, step: 5, fmt: fx(0, "m"), method: m.zi },
     { id: "fw", label: "Water pressure P_w / P_i", type: "range", val: 0.8, min: 0, max: 1, step: 0.01, fmt: fx(2), lockable: true, method: m.fw },
     { id: "phi", label: "Friction angle φ", type: "range", val: 35, min: 10, max: 60, step: 0.1, fmt: fx(1, "°"), lockable: true, method: m.phi }
   ];
