@@ -1,6 +1,6 @@
 # State of play
 
-*Last revised 2026-11-24 (glaciers entries; the rest 2026-11-21).* The one dated snapshot in the project notes: what
+*Last revised 2026-11-30 (glaciers entries; the rest 2026-11-21).* The one dated snapshot in the project notes: what
 is waiting to be confirmed on production, what is open, and a short log of
 what shipped. **It rots**; correct or delete an entry rather than working
 around it. For lidar publishing state do not trust any number written down
@@ -126,6 +126,19 @@ One line each, newest first; detail is in the `docs/` file named.
 
 In no particular order.
 
+- **Glaciers, 2026-11-30 (shutdown): NISAR layer + one playback tool,
+  DEV ONLY, committed on branch `glaciers` locally (origin/glaciers at
+  a182960).** NISAR L-band monthly timelapse as its own map layer
+  (Malaspina lower lobe + Icy Bay track A164, Kachemak Bay A78; nine months
+  each, Nov 2025-Nov 2026, Feb-May not yet on ASF; tiles on Nunatak
+  `glacier_nisar/tiles/nisar/` and the main checkout's
+  `data/glaciers/nisar_tiles/`, not on R2). Sensor select, skip missing
+  scenes, exact pass dates, centrelines + outline switches in the URL
+  (`cl`, `go`), and the single S1 videos replaced by the map timelapse
+  (products kept via the footprint). Convergence not yet tried by Hig;
+  open: S1 at 4 fps? Prod path (four approvals) and resume list:
+  docs/GLACIERS.md "NISAR monthly timelapse" › Resume here. Sitkagi offset
+  accepted for now.
 - **Glaciers, 2026-11-29: Earth Engine exports anchored on the S1 archive,
   DEV ONLY, awaiting Hig's review.** anchor.py placed all 104 exports
   (99 shifts applied in the tiles, median 32 m, largest 425 m); recut tiles

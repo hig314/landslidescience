@@ -647,8 +647,15 @@ reads `georef` as "placed").
 
 ### Start here (as shipped 2026-11-24)
 
-**Where work stopped, 2026-11-28 (nothing below is pushed or deployed;
-production is at ab4f702).** Two threads, both waiting on Hig's review in dev:
+**Where work stopped, 2026-11-30 (dev only; branch `glaciers` committed
+locally, origin/glaciers at a182960; production unchanged).** Newest first:
+0. *NISAR layer + one playback tool*: section "NISAR monthly timelapse, and
+   one playback tool for every video" (its *Resume here* block). Built and
+   in dev; Hig tested the NISAR layer and the switches; the convergence (the
+   single S1 videos giving way to the map timelapse) was not yet tried.
+   Sitkagi offset accepted for now ("Where the radar puts the lagoon").
+
+**Earlier stop, 2026-11-28 (production at ab4f702).** Two threads, both waiting on Hig's review in dev:
 1. *Tiled timelapse, two look directions, on R2*: section "Two look
    directions, every placed video, R2". Built, uploaded, playing in dev.
    Next: Hig's review; then the "Still to do before production" list there;
@@ -1282,6 +1289,150 @@ months that mix relative orbits.
 loads only one direction per both-way place; `setAlt` swaps them. The seam
 where a scene is only partly seen both ways now shows (the overlay hid it).
 Dev only, uncommitted to prod.
+
+**Decision (Hig, 2026-11-29):** accept the Sitkagi offset for now; no
+correction built. Future faces and animations may come from single-view
+(one relative orbit) builds instead.
+
+## NISAR monthly timelapse, and one playback tool for every video (2026-11-29/30)
+
+### Resume here (2026-11-30)
+
+State: everything below is in dev (:8004), committed on branch `glaciers`
+locally, not pushed, not on R2, not deployed.
+- **Tried by Hig in dev:** NISAR layer at Malaspina/Icy Bay; hh_hv colours;
+  4 fps; skip-missing; the centrelines and outline switches; pass dates.
+- **Not yet tried by Hig:** Kachemak Bay layer; the convergence (single S1
+  videos dropped in favour of the map timelapse).
+- **Not browser-tested by me** (no unasked browser tests): the convergence,
+  and the pale wide `gv-seg` lines hiding with the centrelines switch.
+- **Open question to Hig:** should S1 playback also default to 4 fps? It is
+  still 10.
+- **Before production**, each step on its own approval:
+  1. Fast-forward `main`.
+  2. Upload `/Volumes/Nunatak/glacier_nisar/tiles/nisar/` (448 MB, 772 tiles)
+     to R2 at `glaciers/nisar_tiles/`.
+  3. Deploy.
+  4. Set `GLACIER_TILES_ON=true` on the droplet.
+
+  The S1 tiles also wait on their own R2 refresh after anchoring (section
+  "Anchoring the Earth Engine exports on the archive"). Until tiles are on,
+  prod keeps the single-video fallback, so the code deploys safely.
+- **Possible next:**
+  - A descending layer.
+  - More areas.
+  - Feb-May 2026 once ASF has them: rerun scenes.py, fetch.py and
+    tiles_nisar.py. A new month inside the clock is fine; one beyond it
+    extends the clock for every area, so rebuild them all.
+
+### What NISAR gives
+
+**Product.** NISAR L2 GCOV:
+- Gamma0, HHHH and HVHV, Copernicus DEM 2023_1.
+- Left-looking, so ascending passes look west.
+- Releases: BETA_V1 (Nov 2025-Jan 2026), PROVISIONAL_V1 (Jun-Oct 2026),
+  V1 (Nov 2026). Feb-May 2026 were not on ASF on 2026-11-29.
+
+**Reading it.** Each file is several GB, but chunked 512x512 gzip, so
+fetch.py reads only the area's window over HTTP:
+- h5py + fsspec on ASF's signed address, fetched per pass with `curl -n -L`
+  and the Earthdata login in `~/.netrc`.
+- Each window is warped in linear power to the zoom-12 Web Mercator grid
+  (19.109 m px, whole 512 px tiles) and stored as dB float16.
+
+**Monthly picks.**
+- One pass per month: the one nearest the 15th that covers the whole area,
+  latest release kept.
+- A pass reaching the area in two frames (Kachemak, track 78, frames 31+32)
+  is read frame by frame, and the second fills the first's gaps.
+- Hig, 2026-11-29: one image a month even though there are more; beta
+  months included; ascending first.
+
+**Two areas, both ascending, both nine months** (2025-11, -12, 2026-01,
+-06 to -11), on one 13-frame clock from 2025-11. Feb-May are held frames
+(the month before is shown), skipped by default:
+
+| Area | bbox W S E N | Track | Pass dates |
+|---|---|---|---|
+| Malaspina lower lobe + Icy Bay (`malaspina_icy`) | -141.85 59.62 -139.75 60.22 | A164 | 21 Nov, 15 Dec, 20 Jan, 25 Jun, 19 Jul, 12 Aug, 17 Sep, 11 Oct, 16 Nov |
+| Kachemak Bay (`kachemak`) | -151.65 59.33 -150.35 59.81 (east edge trimmed from -150.2: the union of frames covered only 94%) | A78 | 15 Nov, 9 Dec, 14 Jan, 19 Jun, 13 Jul, 18 Aug, 11 Sep, 17 Oct, 10 Nov |
+
+check.py: the months agree in geometry to within a few metres. Kachemak's
+winter HV runs up to 3.4 dB darker, which is real (snow and frozen ground),
+not a calibration step between releases.
+
+**Colours** (render.py `hh_hv`, chosen by Hig): R = HH [-22, 2],
+G = HV [-28, -5], B = HH-HV [1, 14]. The ranges are fixed across months and
+were taken from the data; the S1 ranges saturated L-band land to yellow.
+The 3x3 Lee filter is applied first.
+
+**The bright band at 60.15071, -141.39204** (Hig asked): an RTC artifact.
+The Copernicus DEM still holds the old ice cliff there. Area normalisation
+over that false slope brightens a strip. It is the DEM, not the scene.
+
+### The pipeline (`tools/glaciers/nisar_build/`, OUT = `/Volumes/Nunatak/glacier_nisar`)
+
+    python scenes.py NAME --bbox W S E N --track 164 --dir A     # OUT/NAME/scenes_A164.json (editable)
+    python fetch.py NAME --scenes scenes_A164.json              # OUT/NAME/A164/<month>.npz + grid.json
+    python check.py NAME A164 [--ref 2026-08]                   # geometry + brightness vs one month
+    python render.py NAME A164 sheet | video --palette hh_hv    # stills / preview mp4
+    python tiles_nisar.py NAME A164                             # OUT/tiles/nisar/ (merged manifest)
+
+Run these with `/opt/anaconda3/bin/python` and `/opt/homebrew` GDAL.
+
+**Tiles.** tiles_nisar.py uses the same scheme as the S1 tiles (version 2:
+512 px, zoom 8-12, one frame per calendar month, held frames, keys
+`a/z/x/y`) but keeps its own manifest and epoch:
+- It merges into the existing manifest and refuses a layer that would
+  change the clock under the others.
+- Per scene, `dates` maps frame index to the pass date. The manifest carries
+  `sensor: 'NISAR L-band'`.
+
+**Serving.** Dev copy: main checkout `data/glaciers/nisar_tiles/`.
+`glaciers/videos.py` `TILE_SETS` serves the manifest and tiles:
+- At `/glaciers/timelapse/nisar/manifest.json` and `.../nisar/t/...`.
+- Local directory first, else R2 (`GLACIER_NISAR_TILES_URL`, default
+  `https://lidar.landslidescience.org/glaciers/nisar_tiles/`).
+
+### Page changes (Hig's requests, 2026-11-29/30)
+
+**Engines and playback.**
+- `gl_tiles.js` takes `opts.id`, the layer-id prefix: S1 keeps `tl-` and
+  NISAR uses `tn-`. Two engines live side by side (TLS, TLN in
+  `gl_videos.js`).
+- The timelapse panel has a *Sensor* select. NISAR opens at 4 fps; S1 is
+  still at 10.
+- *Skip missing scenes* (on by default) steps and plays past held months.
+- The date line shows the frame's month and the exact pass date(s) of the
+  scenes on screen. A held month shows "(no image) · showing <date>".
+
+**Switches, kept in the URL.**
+- *Centrelines* turns off everything drawn as a line: RGI reference, the
+  network (`gn-path`, `gn-nodes`; the `flowline` LSScarps kind), and the
+  video-linked segments `gv-seg`, the pale wide lines. Hash `cl=0` when off.
+- New *Glacier outline* switch on the Retreat tab (`rt-outline`; hash
+  `go=0` when off) hides the reference outline, selected or not.
+- Both hash keys are additive.
+
+**One playback tool** (Hig, 2026-11-30: "converge the interface to just the
+generalized timelapse interface"). Every placed video now plays through the
+map timelapse:
+- `GLVideos.playHere(id, month)` frames the video's footprint and opens the
+  S1 timelapse with that video's look direction on top.
+- A face popup also seeks to the face's month, paused.
+- The footprint menu offers *▶ Timelapse* plus the products (Median, Range,
+  Variability, Sign, Edges). Hig chose to keep the products, via the
+  footprint.
+- *Video* and *In a box* are gone.
+
+What still plays in a popup:
+- The three unplaced videos.
+- Every video when no tile manifest is served (prod while
+  `GLACIER_TILES_ON` is off).
+
+**Accepted loss** (Hig: "accept for now"): where an export lies under one
+of our builds in the same direction, its own frames cannot be seen in the
+overlap (about 24 exports).
 
 ## Texture: ice against water (`faces.py --texture`, 2026-11-27)
 

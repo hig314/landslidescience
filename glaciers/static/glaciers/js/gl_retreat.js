@@ -47,7 +47,7 @@ window.GLRetreat = (function () {
         stamp: '0',
         sources: [], srcOn: {}, identity: null,
         year: NOW_YEAR, minYear: DEF_MIN_YEAR,
-        coverOn: true, baseOn: true, debrisOn: true, barOpen: false,
+        coverOn: true, baseOn: true, debrisOn: true, barOpen: false, outlineOn: true,
         sel: null,                       // api/glacier response
         selId: null,
         playing: false, playTimer: null,
@@ -328,10 +328,16 @@ window.GLRetreat = (function () {
         map.setFilter('gx-sel-casing', ['all', selF, isCur]);
         map.setPaintProperty('gx-sel-line', 'line-width', ['case', isCur, 3, 1.1]);
         map.setPaintProperty('gx-sel-line', 'line-opacity', ['case', isCur, 1, 0.75]);
-        OBS_LAYERS.concat(HIT_LAYERS, ['gx-ref-fill', 'gx-ref-line', 'gx-selref-line',
-                                       'gx-sel-line', 'gx-sel-casing', 'gx-pick']).forEach(function (id) {
+        OBS_LAYERS.concat(HIT_LAYERS, ['gx-ref-fill', 'gx-sel-line', 'gx-sel-casing', 'gx-pick']).forEach(function (id) {
             if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
         });
+        // The glaciers' own (RGI) outlines have their own switch (Hig, 2026-11-29).
+        // Off, the fill stays on the map at zero opacity: it is what a click
+        // selects a glacier by.
+        ['gx-ref-line', 'gx-selref-line'].forEach(function (id) {
+            if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', S.outlineOn ? vis : 'none');
+        });
+        if (map.getLayer('gx-ref-fill')) map.setPaintProperty('gx-ref-fill', 'fill-opacity', S.outlineOn ? 0.06 : 0);
         markRows(cur);
     }
     function applyAll() {
@@ -686,6 +692,9 @@ window.GLRetreat = (function () {
             'debris-covered ice and is weakest in the Brooks Range.</p><p>Roberts-Pierel, B. M., ' +
             'Kirchner, P. B., Kilbride, J. B. and Kennedy, R. E. (2022). Glacier Covered Area for ' +
             'the State of Alaska, 1985–2020. NSIDC. ' + doiLink('10.7265/8esq-w553') + '</p></details></div>';
+        h += '<div class="rt-src"><label><input type="checkbox" id="rt-outline"' + (S.outlineOn ? ' checked' : '') +
+            '><span>Glacier outlines' + (S.identity ? ' (' + esc(S.identity.title) + ')' : '') + '</span>' +
+            '<small>each glacier as the index defines it; the selected one bold</small></label></div>';
         if (S.identity) {
             h += '<p class="rt-cite">Glaciers are those of the ' + esc(S.identity.title) + ' (' +
                 S.identity.n.toLocaleString() + '). ' + doiLink(S.identity.doi) + '</p>';
@@ -705,6 +714,7 @@ window.GLRetreat = (function () {
             if (window.GLNetwork && window.GLNetwork.setTraced) window.GLNetwork.setTraced(this.checked);
         });
         $('rt-cover').addEventListener('change', function () { S.coverOn = this.checked; applyCover(); GL.writeHash(); });
+        $('rt-outline').addEventListener('change', function () { S.outlineOn = this.checked; applyObs(); GL.writeHash(); });
         $('rt-base').addEventListener('change', function () { S.baseOn = this.checked; applyCover(); });
         $('rt-debris').addEventListener('change', function () { S.debrisOn = this.checked; applyCover(); });
         applyCover();
@@ -776,7 +786,7 @@ window.GLRetreat = (function () {
                 var pv = document.getElementById('rt-pop-vid');
                 if (pv) pv.addEventListener('click', function (ev) {
                     ev.preventDefault();
-                    if (window.GLVideos) window.GLVideos.show(+o.props.video_id, e.lngLat);
+                    if (window.GLVideos) window.GLVideos.show(+o.props.video_id, e.lngLat, o.props.month || null);
                 });
                 var a = document.getElementById('rt-pop-sel');
                 if (a) a.addEventListener('click', function (ev) {
@@ -877,7 +887,8 @@ window.GLRetreat = (function () {
             // before the registry has arrived, keep what the link said
             src: !S.sources.length ? (GL.hash.extras.src || null)
                 : (on.length !== S.sources.length ? (on.join(',') || 'none') : null),
-            gc: S.coverOn ? null : '0'
+            gc: S.coverOn ? null : '0',
+            go: S.outlineOn ? null : '0'
         };
     }
 
@@ -888,8 +899,9 @@ window.GLRetreat = (function () {
         var X = GL.hash.extras || {};
         if (X.yr != null && isFinite(+X.yr)) { S.year = +X.yr; S.barOpen = true; }   // a link to a past year opens the bar
         if (X.gc === '0') S.coverOn = false;
+        if (X.go === '0') S.outlineOn = false;          // glacier outlines off (2026-11-29)
         var srcWanted = X.src != null ? X.src.split(',') : null;
-        GL.addHashExtras(hashExtras, ['g', 'yr', 'src', 'gc']);
+        GL.addHashExtras(hashExtras, ['g', 'yr', 'src', 'gc', 'go']);
 
         el.search.addEventListener('input', function () {
             clearTimeout(_searchT); _searchT = setTimeout(search, 220);

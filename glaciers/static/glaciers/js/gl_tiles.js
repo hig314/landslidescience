@@ -25,10 +25,13 @@
 //
 // Used by /glaciers/timelapse/ (gl_timelapse.js) and by the placed videos of
 // /glaciers/ (gl_videos.js). One engine per map:
-//   var tl = GLTiles.create(map, { base: '/glaciers/timelapse/', before: fn -> layer id });
+//   var tl = GLTiles.create(map, { base: '/glaciers/timelapse/', before: fn -> layer id, id: 'tl-' });
+//   (base '/glaciers/timelapse/nisar/', id 'tn-': the NISAR tile set, its own clock)
 //   tl.ready.then(...)   manifest loaded (resolves false where there is none)
 //   tl.attach() / tl.detach()      on the map or off it
 //   tl.play(bool), tl.go(frame), tl.step(±1), tl.frameOf('2024-03')
+//   tl.setSkip(bool): play and step pass over months no scene on screen has
+//   tl.dates(frame): the acquisition dates on screen, where the manifest has them
 //   tl.on.frame = function (frame, label, held) {}; tl.on.state = function () {}
 //   (held: no scene on screen has that month; the month before is showing)
 window.GLTiles = (function () {
@@ -36,11 +39,14 @@ window.GLTiles = (function () {
     var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     function create(map, opts) {
+        // map layer and source ids are P + tile key: a second engine on the same
+        // map (NISAR beside Sentinel-1, whose keys look alike) passes its own id
+        var P = opts.id || 'tl-';
         var M = null, byLevel = {}, levels = [], scenes = {}, both = {}, tbase = '';
         var T = {};             // key -> {key, z, m, video, landed, asked, painted}
         var S = { frame: -1, first: 0, last: 0, playing: false, level: null, opacity: 1, visible: true, rate: 10, due: 0,
-                  attached: false, edges: false, alt: false };
-        var api = { on: { frame: null, state: null }, S: S, T: T };
+                  attached: false, edges: false, alt: false, skip: false };
+        var api = { on: { frame: null, state: null }, S: S, T: T, P: P };
 
         function label(i) {
             var y0 = +M.epoch.slice(0, 4), m0 = +M.epoch.slice(5, 7) - 1 + i;
@@ -58,6 +64,23 @@ window.GLTiles = (function () {
             return ms.every(function (x) {
                 return x.m.scenes.every(function (n) { var a = M.scenes[n]; return a && a.months.indexOf(f) < 0; });
             });
+        }
+        // The acquisition dates behind frame f, from the scenes on screen that
+        // carry them (manifest scenes[n].dates, frame -> 'YYYY-MM-DD': NISAR,
+        // one pass a month). A month a scene lacks gives the date of the image
+        // it is holding. [] where no scene in view says.
+        function dates(f) {
+            var ms = mates(S.level), seen = {}, out = [];
+            if (!ms.length || !M.scenes) return out;
+            ms.forEach(function (x) {
+                x.m.scenes.forEach(function (n) {
+                    var sc = M.scenes[n];
+                    if (!sc || !sc.dates || seen[n]) return;
+                    seen[n] = 1;
+                    for (var g = f; g >= 0; g--) if (sc.dates[g]) { if (out.indexOf(sc.dates[g]) < 0) out.push(sc.dates[g]); break; }
+                });
+            });
+            return out.sort();
         }
         function ym(f) { return (+M.epoch.slice(0, 4)) * 12 + (+M.epoch.slice(5, 7)) + f; }
         function bbox(m) { var c = m.coords; return [c[0][0], c[2][1], c[2][0], c[0][1]]; }
@@ -82,25 +105,25 @@ window.GLTiles = (function () {
         function above(z, t) {
             // finer levels sit above coarser ones; within a level, the direction not chosen lies beneath the other
             if (t && under(t)) {
-                var tops = Object.keys(T).filter(function (k) { return T[k].z === z && !T[k].under && map.getLayer('tl-' + k); });
-                if (tops.length) return 'tl-' + tops[0];
+                var tops = Object.keys(T).filter(function (k) { return T[k].z === z && !T[k].under && map.getLayer(P + k); });
+                if (tops.length) return P + tops[0];
             }
-            var ids = Object.keys(T).filter(function (k) { return T[k].z > z && map.getLayer('tl-' + k); });
-            if (ids.length) return 'tl-' + ids[0];
-            if (map.getLayer('tl-edges')) return 'tl-edges';
+            var ids = Object.keys(T).filter(function (k) { return T[k].z > z && map.getLayer(P + k); });
+            if (ids.length) return P + ids[0];
+            if (map.getLayer(P + 'edges')) return P + 'edges';
             return opts.before ? opts.before() : undefined;
         }
         function add(t) {
             var k = t.key;
             if (T[k]) return;
             var e = T[k] = { key: k, z: t.z, m: t.m, dir: t.dir, under: under(t), video: null, landed: -1, asked: -1, painted: -1 };
-            map.addSource('tl-' + k, { type: 'video', urls: [tbase + t.m.src + (t.m.v ? '?v=' + t.m.v : '')], coordinates: t.m.coords });
-            map.addLayer({ id: 'tl-' + k, type: 'raster', source: 'tl-' + k,
+            map.addSource(P + k, { type: 'video', urls: [tbase + t.m.src + (t.m.v ? '?v=' + t.m.v : '')], coordinates: t.m.coords });
+            map.addLayer({ id: P + k, type: 'raster', source: P + k,
                            layout: { visibility: S.visible ? 'visible' : 'none' },
                            paint: { 'raster-opacity': S.opacity, 'raster-fade-duration': 0 } }, above(t.z, t));
             (function hook(tries) {
                 if (T[k] !== e) return;
-                var src = map.getSource('tl-' + k), v = src && src.getVideo && src.getVideo();
+                var src = map.getSource(P + k), v = src && src.getVideo && src.getVideo();
                 if (!v) { if (tries < 300) setTimeout(function () { hook(tries + 1); }, 50); return; }
                 e.video = v; v.loop = false; v.muted = true; v.pause();
                 v.addEventListener('play', function () { v.pause(); });      // the source starts it on load
@@ -109,8 +132,8 @@ window.GLTiles = (function () {
             })(0);
         }
         function drop(k) {
-            if (map.getLayer('tl-' + k)) map.removeLayer('tl-' + k);
-            if (map.getSource('tl-' + k)) map.removeSource('tl-' + k);
+            if (map.getLayer(P + k)) map.removeLayer(P + k);
+            if (map.getSource(P + k)) map.removeSource(P + k);
             delete T[k];
         }
         function seek(e) {
@@ -122,7 +145,7 @@ window.GLTiles = (function () {
         function paint(e) {
             // VideoSource.prepare copies a frame to the texture only while
             // the video plays (gl_videos.js found this): copy it ourselves
-            var src = map.getSource('tl-' + e.key);
+            var src = map.getSource(P + e.key);
             try {
                 if (src && src.texture) {
                     var gl = map.painter.context.gl;
@@ -178,16 +201,26 @@ window.GLTiles = (function () {
             if (api.on.frame) api.on.frame(S.frame, label(S.frame), held(S.frame));
         }
         function edges() {
-            if (!S.edges && !map.getSource('tl-edges')) return;
+            if (!S.edges && !map.getSource(P + 'edges')) return;
             var fc = { type: 'FeatureCollection', features: !S.edges ? [] : Object.keys(T).map(function (k) {
                 var c = T[k].m.coords;
                 return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c.concat([c[0]]) } };
             }) };
-            if (map.getSource('tl-edges')) map.getSource('tl-edges').setData(fc);
+            if (map.getSource(P + 'edges')) map.getSource(P + 'edges').setData(fc);
             else {
-                map.addSource('tl-edges', { type: 'geojson', data: fc });
-                map.addLayer({ id: 'tl-edges', type: 'line', source: 'tl-edges', paint: { 'line-color': '#00e5ff', 'line-width': 1 } });
+                map.addSource(P + 'edges', { type: 'geojson', data: fc });
+                map.addLayer({ id: P + 'edges', type: 'line', source: P + 'edges', paint: { 'line-color': '#00e5ff', 'line-width': 1 } });
             }
+        }
+        // the frame d (+1 or -1) on from f, wrapping; with skip on, past the
+        // months no scene on screen has (Hig, 2026-11-29: "skip missing scenes")
+        function next(f, d) {
+            var n = S.last - S.first + 1, g = f;
+            for (var i = 0; i < n; i++) {
+                g = S.first + (((g - S.first + d) % n) + n) % n;
+                if (!S.skip || !held(g)) return g;
+            }
+            return S.first + (((f - S.first + d) % n) + n) % n;      // every month held: plain step
         }
         function tick(now) {
             if (!S.attached) return;
@@ -196,7 +229,7 @@ window.GLTiles = (function () {
             // every tile of the level on screen must hold the current frame first
             if (!mates(S.level).every(function (x) { return x.landed === S.frame; })) return;
             S.due = now + 1000 / S.rate;
-            go(S.frame >= S.last ? S.first : S.frame + 1);
+            go(next(S.frame, 1));
         }
 
         api.ready = fetch(opts.base + 'manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
@@ -227,8 +260,8 @@ window.GLTiles = (function () {
             S.attached = false; S.playing = false;
             map.off('moveend', sync);
             Object.keys(T).forEach(drop);
-            if (map.getLayer('tl-edges')) map.removeLayer('tl-edges');
-            if (map.getSource('tl-edges')) map.removeSource('tl-edges');
+            if (map.getLayer(P + 'edges')) map.removeLayer(P + 'edges');
+            if (map.getSource(P + 'edges')) map.removeSource(P + 'edges');
         };
         api.attached = function () { return S.attached; };
         // is any tile in the map's view (whether attached or not)
@@ -253,8 +286,7 @@ window.GLTiles = (function () {
         api.step = function (d) {                    // wraps both ways
             if (!M) return;
             S.playing = false;
-            var n = S.last - S.first + 1;
-            go(S.first + (((S.frame - S.first + d) % n) + n) % n);
+            go(next(S.frame, d));
             if (api.on.state) api.on.state();
         };
         api.frame = function () { return S.frame; };
@@ -262,16 +294,19 @@ window.GLTiles = (function () {
         api.last = function () { return S.last; };
         api.label = function (i) { return M ? label(i == null ? S.frame : i) : ''; };
         api.held = function (f) { return M ? held(f == null ? S.frame : f) : false; };
+        api.dates = function (f) { return M ? dates(f == null ? S.frame : f) : []; };
         api.ym = function (f) { return M ? ym(f == null ? S.frame : f) : null; };      // year * 12 + month, as the obs tiles' ym0 / ym1
         api.frameOf = function (month) { return M ? frameOf(month) : -1; };
         api.setRate = function (r) { S.rate = r; };
+        api.setSkip = function (on) { S.skip = !!on; };
+        api.skip = function () { return S.skip; };
         api.setOpacity = function (o) {
             S.opacity = o;
-            Object.keys(T).forEach(function (k) { if (map.getLayer('tl-' + k)) map.setPaintProperty('tl-' + k, 'raster-opacity', o); });
+            Object.keys(T).forEach(function (k) { if (map.getLayer(P + k)) map.setPaintProperty(P + k, 'raster-opacity', o); });
         };
         api.setVisible = function (v) {
             S.visible = v;
-            Object.keys(T).forEach(function (k) { if (map.getLayer('tl-' + k)) map.setLayoutProperty('tl-' + k, 'visibility', v ? 'visible' : 'none'); });
+            Object.keys(T).forEach(function (k) { if (map.getLayer(P + k)) map.setLayoutProperty(P + k, 'visibility', v ? 'visible' : 'none'); });
         };
         api.setEdges = function (on) { S.edges = on; edges(); };
         api.status = function () {

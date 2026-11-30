@@ -668,51 +668,62 @@ TILE_DIR = Path(settings.BASE_DIR) / 'data' / 'glaciers' / 's1_tiles'
 # belongs to the main work stream (WORKSTREAMS.md).
 TILES_URL = os.environ.get('GLACIER_TILES_URL', 'https://lidar.landslidescience.org/glaciers/s1_tiles/')
 TILES_ON = os.environ.get('GLACIER_TILES_ON', 'true' if settings.DEBUG else 'false').lower() == 'true'
-_MAN = {'t': 0.0, 'body': None}
+# Each tile set has its own manifest and clock (Hig, 2026-11-29: NISAR as its own
+# layer, tools/glaciers/nisar_build/tiles_nisar.py): the local copy, the R2 address,
+# and the path the page reads it under (/glaciers/timelapse/ + prefix).
+TILE_SETS = {
+    's1': {'dir': TILE_DIR, 'url': TILES_URL, 'prefix': ''},
+    'nisar': {'dir': Path(settings.BASE_DIR) / 'data' / 'glaciers' / 'nisar_tiles',
+              'url': os.environ.get('GLACIER_NISAR_TILES_URL', 'https://lidar.landslidescience.org/glaciers/nisar_tiles/'),
+              'prefix': 'nisar/'},
+}
+_MAN = {}
 
 
-def _r2_manifest():
+def _r2_manifest(layer='s1'):
     import time
-    if _MAN['body'] is None or time.time() - _MAN['t'] > 300:
+    c = _MAN.setdefault(layer, {'t': 0.0, 'body': None})
+    if c['body'] is None or time.time() - c['t'] > 300:
         try:
-            with urllib.request.urlopen(urllib.request.Request(TILES_URL + 'manifest.json', headers=_UA),
+            with urllib.request.urlopen(urllib.request.Request(TILE_SETS[layer]['url'] + 'manifest.json', headers=_UA),
                                         timeout=20) as r:
-                _MAN['body'] = r.read()
+                c['body'] = r.read()
         except Exception as e:
-            log.warning('tile manifest: %s', e)
-            if _MAN['body'] is None:
+            log.warning('tile manifest %s: %s', layer, e)
+            if c['body'] is None:
                 return None
-        _MAN['t'] = time.time()
-    return _MAN['body']
+        c['t'] = time.time()
+    return c['body']
 
 
 @require_safe
-def tile_manifest(request):
+def tile_manifest(request, layer='s1'):
     if not TILES_ON:
         return HttpResponseNotFound()
-    p = TILE_DIR / 'manifest.json'
+    ts = TILE_SETS[layer]
+    p = ts['dir'] / 'manifest.json'
     local = p.is_file()
-    body = p.read_bytes() if local else _r2_manifest()
+    body = p.read_bytes() if local else _r2_manifest(layer)
     if body is None:
         return HttpResponseNotFound()
     man = json.loads(body)
     if man.get('version') != 2:
         return HttpResponseNotFound()
-    man['tile_base'] = '/glaciers/timelapse/t/' if (local or settings.DEBUG) else TILES_URL
+    man['tile_base'] = '/glaciers/timelapse/%st/' % ts['prefix'] if (local or settings.DEBUG) else ts['url']
     resp = HttpResponse(json.dumps(man), content_type='application/json')
     resp['Cache-Control'] = 'no-cache'
     return resp
 
 
 @require_safe
-def serve_tile(request, d, z, x, y):
+def serve_tile(request, d, z, x, y, layer='s1'):
     rel = '%s/%d/%d/%s.mp4' % (d, int(z), int(x), y)                # y may carry a piece number, '1186-1'
-    path = TILE_DIR / rel
+    path = TILE_SETS[layer]['dir'] / rel
     if path.is_file():
         return _ranged(request, path, 'video/mp4', cache='no-cache')
     if not TILES_ON:
         return HttpResponseNotFound()
-    url = TILES_URL + rel + ('?v=' + request.GET['v'] if re.fullmatch(r'[0-9a-f]{1,16}', request.GET.get('v', '')) else '')
+    url = TILE_SETS[layer]['url'] + rel + ('?v=' + request.GET['v'] if re.fullmatch(r'[0-9a-f]{1,16}', request.GET.get('v', '')) else '')
     if not settings.DEBUG:
         from django.http import HttpResponseRedirect
         return HttpResponseRedirect(url)

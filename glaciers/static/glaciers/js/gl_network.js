@@ -102,10 +102,12 @@ window.GLNetwork = (function () {
     }
     function applyVis() {
         var v = visible();
-        [['gx-cl', v && S.refOn], ['gn-path', v], ['gn-nodes', v], ['gn-hi', v]].forEach(function (p) {
+        var lines = S.refOn || S.editing;
+        [['gx-cl', v && S.refOn], ['gn-path', v && lines], ['gn-nodes', v && lines], ['gn-hi', v]].forEach(function (p) {
             if (map.getLayer(p[0])) map.setLayoutProperty(p[0], 'visibility', p[1] ? 'visible' : 'none');
         });
         if (window.LSScarps && S.ready) window.LSScarps.setVisible(v);
+        if (window.GLVideos && window.GLVideos.applyVis) window.GLVideos.applyVis();   // its segments on the network follow linesOn
         if (el.chart) el.chart.style.display = (v && S.path) ? '' : 'none';
     }
     var _nodesT = null;
@@ -153,9 +155,20 @@ window.GLNetwork = (function () {
         if (f.source === 'ours') return S.traced;
         return !window.GLRetreat || !window.GLRetreat.srcOn || window.GLRetreat.srcOn(f.source);
     }
+    // Kinds of trace kept off the map: faces traced here when that switch is
+    // off; the network's flow lines when the centrelines switch is off (Hig,
+    // 2026-11-29: the one checkbox turns every centreline off), except while
+    // the network is being edited.
+    function hiddenKinds() {
+        var k = [];
+        if (!S.traced) k.push('face');
+        if (!S.refOn && !S.editing) k.push('flowline');
+        return k;
+    }
+    function applyKinds() { if (window.LSScarps && S.ready) window.LSScarps.setHiddenKinds(hiddenKinds()); }
     function setTraced(on) {
         S.traced = !!on;
-        if (window.LSScarps && S.ready) window.LSScarps.setHiddenKinds(S.traced ? [] : ['face']);
+        applyKinds();
         if (window.GLRetreat && window.GLRetreat.renderSources) window.GLRetreat.renderSources();
         renderChart(); GL.writeHash();
     }
@@ -449,6 +462,7 @@ window.GLNetwork = (function () {
         if (!window.LSTools.claim('glnet')) return;
         if (!S.traced) setTraced(true);           // editing faces you cannot see helps nobody
         S.editing = true;
+        applyKinds(); applyVis();                 // the lines being edited show even with centrelines off
         if (GL.tab() === 'flow') GL.showTab('retreat', true);
         try {
             window.LSScarps.startDraw({ terraDraw: window.terraDraw, adapter: window.terraDrawMaplibreGlAdapter,
@@ -471,6 +485,7 @@ window.GLNetwork = (function () {
         if (!S.editing) return;
         S.editing = false;
         window.LSScarps.stopDraw(); window.LSScarps.select(null);
+        applyKinds(); applyVis();
         window.LSTools.cursor.clear('tool');
         window.LSTools.release('glnet');
         syncPanel();
@@ -692,10 +707,11 @@ window.GLNetwork = (function () {
         // Until the network has loaded, a link's np= is carried, not dropped.
         var np0 = (X.np != null && isFinite(+X.np)) ? String(+X.np) : null;
         if (X.tf === '0') S.traced = false;
+        if (X.cl === '0') S.refOn = false;              // centrelines off (2026-11-29)
         GL.addHashExtras(function () {
             return { np: S.pathId != null ? String(S.pathId) : (S.ready ? null : np0),
-                     tf: S.traced ? null : '0' };
-        }, ['np', 'tf']);
+                     tf: S.traced ? null : '0', cl: S.refOn ? null : '0' };
+        }, ['np', 'tf', 'cl']);
         GL.onTab(function () {
             if (S.editing && GL.tab() === 'flow') stopEdit();
             if (S.editing && S.autoSrc) S.autoSrc();     // back from Reference maps: the basemap may have changed
@@ -705,7 +721,12 @@ window.GLNetwork = (function () {
         (GL.cardHooks = GL.cardHooks || []).push(cardHook);
         cardHook.rerender = function () { if (window.GLRetreat && window.GLRetreat.rerenderCard) window.GLRetreat.rerenderCard(); };
         var refCb = $('nw-ref');
-        if (refCb) refCb.addEventListener('change', function () { S.refOn = refCb.checked; applyVis(); });
+        if (refCb) {
+            refCb.checked = S.refOn;
+            refCb.addEventListener('change', function () {
+                S.refOn = refCb.checked; applyKinds(); applyVis(); GL.writeHash();
+            });
+        }
         // Not before the style has loaded: the editor adds its layers as soon
         // as its list arrives, and on a fast answer that beat the style and
         // threw, leaving this module half started.
@@ -760,7 +781,7 @@ window.GLNetwork = (function () {
             }
         }).then(function () {
             S.ready = true;
-            if (!S.traced) window.LSScarps.setHiddenKinds(['face']);
+            applyKinds();
             if (window.GLRetreat && window.GLRetreat.renderSources) window.GLRetreat.renderSources();
             if (map.getSource('gx')) addLayers();
             applyVis();
@@ -777,6 +798,7 @@ window.GLNetwork = (function () {
     }
 
     return { init: init, showPath: showPath,
+             linesOn: function () { return S.refOn || S.editing; },
              traced: function () { return S.traced; }, setTraced: setTraced,
              redraw: function () { renderChart(); },
              // redraw the open plot (a video was linked or changed)

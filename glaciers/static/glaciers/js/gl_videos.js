@@ -132,6 +132,9 @@ window.GLVideos = (function () {
         ['gv-seg', 'gv-pt', 'gv-pick', 'gv-foot', 'gv-foot-hi', 'gv-foot-hit', 'gv-corner', 'gv-ov'].forEach(function (id) {
             if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
         });
+        // the network segments a video is linked to go with the centrelines switch
+        var lines = !window.GLNetwork || !window.GLNetwork.linesOn || window.GLNetwork.linesOn();
+        if (map.getLayer('gv-seg') && v && !lines) map.setLayoutProperty('gv-seg', 'visibility', 'none');
         if (ovDate) ovDate.getElement().style.display = v ? '' : 'none';
         if (TL) TL.setVisible(v);
         mapBtn();
@@ -163,19 +166,26 @@ window.GLVideos = (function () {
     // ------------------------------------------------------------------
     // Placed videos: the footprint boxes, and one overlay drawn in place
     // ------------------------------------------------------------------
-    var OV = { id: null, product: null, opacity: 0.9, tiles: false, hl: false, ym: null, map: false }, ovEl = null, hoverId = null, hoverWired = false;
+    var OV = { id: null, product: null, opacity: 0.9, tiles: false, hl: false, ym: null, map: false, sensor: 's1', skip: true }, ovEl = null, hoverId = null, hoverWired = false;
     // The tiled timelapse (gl_tiles.js): a built video whose scene has been
     // cut into tiles plays from them, in step with every other scene in view,
     // at any zoom. Where there are no tiles (production, today) TL.M stays
     // unset and the single video plays as before.
-    var TL = null;
+    // Two tile sets, each its own engine and clock (Hig, 2026-11-29): TLS
+    // Sentinel-1, TLN NISAR (L-band, tools/glaciers/nisar_build/, 4 frames a
+    // second). TL is whichever is in use; a placed video is always Sentinel-1.
+    var TL = null, TLS = null, TLN = null;
+    function useEngine(e) {
+        if (TL && TL !== e) TL.detach();
+        TL = e;
+    }
     // A scene is named for its build, or 'v' + the file's stem for an Earth
     // Engine export (tools/glaciers/s1_build/tiles.py).
     function tiled(v) {
-        if (!(TL && TL.M && v && v.georef)) return false;
-        if (v.georef.build && TL.has(v.georef.build)) return true;
+        if (!(TLS && TLS.M && v && v.georef)) return false;
+        if (v.georef.build && TLS.has(v.georef.build)) return true;
         var f = (v.src || '').split('/').pop().replace(/\.[^.]+$/, '');
-        return !!f && TL.has('v' + f);
+        return !!f && TLS.has('v' + f);
     }
     // "Highlight faces" (Hig, 2026-11-27): while a dated video plays, the
     // terminus lines of every source whose dates include the month on screen
@@ -207,7 +217,7 @@ window.GLVideos = (function () {
         return i < 0 ? null : (+s.slice(4)) * 12 + i + 1;
     }
     function tilesOnMap() {
-        return OV.tiles && TL.attached() && Object.keys(TL.T).some(function (k) { return map.getLayer('tl-' + k); });
+        return OV.tiles && TL.attached() && Object.keys(TL.T).some(function (k) { return map.getLayer(TL.P + k); });
     }
     var ovDate = null, frameTok = 0;        // the month label on the map; the frame loop's ticket
     function placed() { return D.videos.filter(function (v) { return v.georef && v.media === 'video' && !v.hidden_by; }); }
@@ -261,7 +271,8 @@ window.GLVideos = (function () {
         dropDate();
         if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
         if (map.getSource('gv-ov')) map.removeSource('gv-ov');
-        if (TL) TL.detach();
+        if (TLS) TLS.detach();
+        if (TLN) TLN.detach();
         OV.id = null; OV.product = null; OV.tiles = false; OV.ym = null; OV.map = false;
         hlApply();
         ovPanel();
@@ -274,8 +285,9 @@ window.GLVideos = (function () {
         if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
         if (map.getSource('gv-ov')) map.removeSource('gv-ov');
         // the same tiled video put back after a basemap change keeps its month
-        var keep = (OV.tiles && OV.id === id && product === 'video') ? { f: TL.frame(), playing: TL.playing() } : null;
+        var keep = (OV.tiles && OV.id === id && product === 'video' && TL === TLS) ? { f: TL.frame(), playing: TL.playing() } : null;
         if (TL) TL.detach();
+        if (TLS) useEngine(TLS);
         OV.id = id; OV.product = product; OV.tiles = product === 'video' && tiled(v); OV.map = false;
         var coords = corners(v.georef.bounds);
         if (OV.tiles) {
@@ -324,9 +336,12 @@ window.GLVideos = (function () {
         dropDate();
         if (map.getLayer('gv-ov')) map.removeLayer('gv-ov');
         if (map.getSource('gv-ov')) map.removeSource('gv-ov');
-        // put back after a basemap change, or taken over from a tiled video: the month is kept
-        var keep = OV.tiles ? { f: TL.frame(), playing: TL.playing() } : null;
+        // put back after a basemap change, or taken over from a tiled video: the
+        // month is kept (not across sensors: each has its own clock)
+        var want = OV.sensor === 'nisar' && TLN && TLN.M ? TLN : TLS;
+        var keep = OV.tiles && TL === want ? { f: TL.frame(), playing: TL.playing() } : null;
         TL.detach();
+        useEngine(want);
         OV.id = null; OV.product = 'video'; OV.tiles = true; OV.map = true;
         TL.setOpacity(OV.opacity); TL.setVisible(visible());
         TL.attach();
@@ -341,18 +356,19 @@ window.GLVideos = (function () {
             tlBtn.type = 'button'; tlBtn.className = 'gv-tlbtn'; tlBtn.textContent = '▶ Timelapse';
             map.getContainer().appendChild(tlBtn);
             tlBtn.addEventListener('click', function () {
-                if (TL && TL.M && TL.covers()) return showTimelapse();
+                if (TLS && TLS.M && TLS.covers()) { OV.sensor = 's1'; return showTimelapse(); }
+                if (TLN && TLN.M && TLN.covers()) { OV.sensor = 'nisar'; return showTimelapse(); }
                 var v = videoInView();
                 if (v) showOverlay(v.id, 'video', false);
             });
             map.on('moveend', mapBtn);
         }
         var open = OV.id != null || OV.map;
-        var can = (TL && TL.M && TL.covers()) || !!videoInView();
+        var can = (TLS && TLS.M && TLS.covers()) || (TLN && TLN.M && TLN.covers()) || !!videoInView();
         tlBtn.style.display = (open || !visible()) ? 'none' : '';
         tlBtn.disabled = !can;
-        tlBtn.title = can ? 'Play the Sentinel-1 timelapse of this view on the map'
-                          : 'No Sentinel-1 timelapse covers this view';
+        tlBtn.title = can ? 'Play the satellite radar timelapse of this view on the map'
+                          : 'No radar timelapse covers this view';
     }
     // One frame on or back, paused, landing mid-frame. Earth Engine exports
     // (and build.py) run at 10 fps; a built video says so in georef.fps.
@@ -397,9 +413,14 @@ window.GLVideos = (function () {
         var v = OV.id != null ? byId[OV.id] : null;
         mapBtn();
         if (!v && OV.map) v = MAPV;          // the map's own timelapse: no one video, so no products and no frame to zoom to
+        MAPV.caption = OV.sensor === 'nisar' ? 'NISAR timelapse (L-band)' : 'Sentinel-1 timelapse';
+        // the sensor choice: on the map's timelapse, where NISAR covers the view
+        var sensorRow = v === MAPV && TLN && TLN.M && (OV.sensor === 'nisar' || TLN.covers());
         if (!v || !visible()) { ovEl.style.display = 'none'; ovEl.innerHTML = ''; return; }
         ovEl.style.display = '';
-        var opts = v === MAPV ? [] : [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }].concat(v.georef.products);
+        // a placed video's own panel offers its products; the playing is the map timelapse's
+        var opts = v === MAPV ? [] : (OV.tiles || !(TLS && TLS.M) ? [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }] : [])
+            .concat(v.georef.products);
         ovEl.innerHTML =
             '<div class="gv-ovh"><b title="' + esc(v.caption || '') + '">' + esc((v.caption || v.kind_label).slice(0, 40)) + '</b>' +
             '<button type="button" data-a="close" title="Remove from the map">×</button></div>' +
@@ -411,6 +432,10 @@ window.GLVideos = (function () {
                 ? '<div class="gv-ovv"><button type="button" data-a="play" title="Play or pause">❚❚</button>' +
                   '<input type="range" data-a="seek" min="0" max="1" step="0.001" value="0" title="Position in the series (with this panel focused, ← → step one frame)">' +
                   (v.georef.months ? '<span class="gv-date" data-a="date" title="The month this frame shows"></span>' : '') + '</div>' +
+                  (OV.tiles ? '<div class="gv-ovv"><label title="Play and the arrow keys pass over months with no image on screen (the slider still reaches them)"><input type="checkbox" data-a="skip"' + (OV.skip ? ' checked' : '') + '> Skip missing scenes</label></div>' : '') +
+                  (sensorRow ? '<div class="gv-ovv"><span>Sensor</span><select data-a="sensor" title="Sentinel-1: C-band, 2014 on. NISAR: L-band (sees further into snow and vegetation), from late 2025, one pass a month">' +
+                   '<option value="s1"' + (OV.sensor !== 'nisar' ? ' selected' : '') + '>Sentinel-1 (C-band)</option>' +
+                   '<option value="nisar"' + (OV.sensor === 'nisar' ? ' selected' : '') + '>NISAR (L-band)</option></select></div>' : '') +
                   (OV.tiles ? '<div class="gv-ovv" data-a="altrow" style="display:none"><label title="This view is covered from both sides (ascending and descending passes): show the other one"><input type="checkbox" data-a="alt"' + (TL.alt() ? ' checked' : '') + '> Alt look direction</label> <span class="rt-sub" data-a="dir"></span></div>' : '') +
                   (v.georef.months ? '<div class="gv-ovv"><label title="Draw heavy the ice faces, from every source, whose dates include the month on screen"><input type="checkbox" data-a="hl"' + (OV.hl ? ' checked' : '') + '> Highlight this month\'s faces</label></div>' : '')
                 : '') +
@@ -439,8 +464,11 @@ window.GLVideos = (function () {
             TL.on.frame = function (f, label, held) {
                 if (!ovEl.contains(seek)) return;
                 seek.min = TL.first(); seek.max = TL.last(); seek.value = f;
-                // held: the satellite has no image this month; the month before is on screen
-                var t = label + (held ? ' (no image)' : '');
+                // held: the satellite has no image this month; the month before is on screen.
+                // The pass's own date where the tiles know it (NISAR): one, or the range on screen.
+                var ds = TL.dates(f).map(function (d) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); });
+                var t = label + (held ? ' (no image)' : '') +
+                    (ds.length ? ' · ' + (held ? 'showing ' : '') + (ds.length > 1 ? ds[0] + ' – ' + ds[ds.length - 1] : ds[0]) : '');
                 if (dEl) { dEl.textContent = t; dEl.style.color = held ? '#b26a00' : ''; }
                 if (ovDate) ovDate.getElement().textContent = t;
                 hlMonth(TL.ym(f));
@@ -457,6 +485,11 @@ window.GLVideos = (function () {
                         TL.dirs().map(function (d) { return d === 'a' ? 'ascending' : 'descending'; }).join(' + ');
                 }
             };
+            var skipEl = ovEl.querySelector('[data-a=skip]');
+            if (skipEl) skipEl.addEventListener('change', function () { OV.skip = skipEl.checked; TL.setSkip(OV.skip); });
+            TL.setSkip(OV.skip);
+            var senEl = ovEl.querySelector('[data-a=sensor]');
+            if (senEl) senEl.addEventListener('change', function () { OV.sensor = senEl.value; showTimelapse(); });
             var altEl = ovEl.querySelector('[data-a=alt]');
             if (altEl) altEl.addEventListener('change', function () { TL.setAlt(altEl.checked); });
             play.addEventListener('click', function () { TL.play(!TL.playing()); });
@@ -512,7 +545,9 @@ window.GLVideos = (function () {
             })(0);
         }
     }
-    // The menu a footprint's edge or corner opens: the video, or a product.
+    // The menu a footprint's edge or corner opens: the map timelapse there, or
+    // one of the video's still products. (Hig, 2026-11-29: the single videos
+    // gave way to the map timelapse; the products stay, reached from here.)
     function menu(ids, lngLat) {
         ids = ids.filter(function (i) { return byId[i] && byId[i].georef; });
         if (!ids.length) return;
@@ -529,16 +564,16 @@ window.GLVideos = (function () {
             return (r.first ? '<div class="gv-sim rt-sub" title="Videos of nearly the same frame that end earlier or have fewer months; left off the map">Similar framing, not drawn on the map:</div>' : '') +
                 '<div class="gv-menu' + (r.sim ? ' gv-menu-sim' : '') + '"><b>' + esc(v.caption || v.kind_label) + '</b>' +
                 '<div class="rt-sub">' + esc(v.kind_label) + (v.date ? ' · ' + esc(v.date) : '') + (span ? ' · ' + span : '') + '</div>' +
-                '<div class="gv-ovb">' + [{ id: 'video', label: '▶ Video', title: 'Play it in place on the map' }].concat(v.georef.products).map(function (o) {
+                '<div class="gv-ovb">' + [{ id: 'video', label: '▶ Timelapse', title: 'Play the map timelapse here, this video\'s look direction on top' }].concat(v.georef.products).map(function (o) {
                     return '<button type="button" data-v="' + id + '" data-p="' + o.id + '" title="' + esc(o.title || '') + '">' + esc(o.label) + '</button>';
-                }).join('') + '<button type="button" data-v="' + id + '" data-p="box" title="Play it in this box instead">In a box</button></div></div>';
+                }).join('') + '</div></div>';
         }).join('');
         var pop = new maplibregl.Popup({ maxWidth: '360px' }).setLngLat(lngLat).setDOMContent(box).addTo(map);
         Array.prototype.forEach.call(box.querySelectorAll('[data-p]'), function (b) {
             b.addEventListener('click', function () {
                 var id = +b.getAttribute('data-v'), p = b.getAttribute('data-p');
                 pop.remove();
-                if (p === 'box') open([id], lngLat);
+                if (p === 'video') playHere(id);
                 else showOverlay(id, p, true);
             });
         });
@@ -599,7 +634,7 @@ window.GLVideos = (function () {
         }
         if (v.georef && v.media === 'video') {
             h += '<div class="gv-ovb"><span class="rt-sub">On the map:</span>' +
-                [{ id: 'video', label: 'Video' }].concat(v.georef.products).map(function (o) {
+                [{ id: 'video', label: '▶ Timelapse' }].concat(v.georef.products).map(function (o) {
                     return '<button type="button" class="gv-onmap" data-v="' + v.id + '" data-p="' + o.id + '" title="' + esc(o.title || 'Play it in place on the map') + '">' + esc(o.label) + '</button>';
                 }).join('') + '</div>';
         }
@@ -633,7 +668,9 @@ window.GLVideos = (function () {
             Array.prototype.forEach.call(box.querySelectorAll('.gv-onmap'), function (b) {
                 b.addEventListener('click', function () {
                     window.LSTools.popup.close();
-                    showOverlay(+b.getAttribute('data-v'), b.getAttribute('data-p'), true);
+                    var p = b.getAttribute('data-p');
+                    if (p === 'video') playHere(+b.getAttribute('data-v'));
+                    else showOverlay(+b.getAttribute('data-v'), p, true);
                 });
             });
             var ed = box.querySelector('.gv-edit');
@@ -775,7 +812,12 @@ window.GLVideos = (function () {
 
     function init(gl) {
         GL = gl; map = gl.map; CFG = gl.CFG;
-        if (window.GLTiles) TL = window.GLTiles.create(map, { base: '/glaciers/timelapse/', before: beforeVector });
+        if (window.GLTiles) {
+            TL = TLS = window.GLTiles.create(map, { base: '/glaciers/timelapse/', before: beforeVector });
+            TLN = window.GLTiles.create(map, { base: '/glaciers/timelapse/nisar/', before: beforeVector, id: 'tn-' });
+            TLN.setRate(4);                 // Hig, 2026-11-29: 4 frames a second for the NISAR timelapse
+            TLN.ready.then(function () { mapBtn(); });
+        }
         (GL.layerHooks = GL.layerHooks || []).push(addLayers);
         GL.onTab(function () { if (S.open && GL.tab() === 'flow') stop(); applyVis(); ovPanel(); });
         window.LSTools.clicks.register({
@@ -808,14 +850,49 @@ window.GLVideos = (function () {
     }
 
     // Play one video from elsewhere on the page (the distance plot's video
-    // boxes and list, a face's popup): a placed video plays in place on the
-    // map, as from its footprint's menu; an unplaced one in a popup box.
-    function show(id, lngLat) {
+    // boxes and list, a face's popup): a placed video's ground plays in the
+    // map timelapse, from `month` ('YYYY-MM', a face's) where given; an
+    // unplaced one in a popup box.
+    function show(id, lngLat, month) {
         var v = byId[id];
         if (!v) return;
-        if (v.georef && v.media === 'video') { window.LSTools.popup.close(); showOverlay(id, 'video', true); }
+        if (v.georef && v.media === 'video') { window.LSTools.popup.close(); playHere(id, month); }
         else open(id, lngLat);
     }
+    // The map timelapse over a placed video's ground (Hig, 2026-11-29: one
+    // playback tool, not a player per video): the view fitted to it,
+    // Sentinel-1, its look direction on top where the place is seen both
+    // ways. Where the server has no tiles (production until the tiles are
+    // switched on there) the single video plays as before.
+    function sceneOf(v) {
+        if (v.georef.build) return v.georef.build;
+        return 'v' + (v.src || '').split('/').pop().replace(/\.[^.]+$/, '');
+    }
+    function playHere(id, month) {
+        var v = byId[id];
+        if (!v || !v.georef) return;
+        if (!(TLS && TLS.M && tiled(v))) return showOverlay(id, 'video', true);
+        var n = sceneOf(v), alt = false;
+        Object.keys(TLS.M.tiles).some(function (k) {
+            var t = TLS.M.tiles[k];
+            if (t.scenes.indexOf(n) >= 0 && t.alt) { alt = true; return true; }
+            return false;
+        });
+        var done = false;
+        function go() {
+            if (done) return;
+            done = true;
+            OV.sensor = 's1';
+            if (TLS.alt() !== alt) TLS.setAlt(alt);
+            showTimelapse();
+            if (month) { TL.play(false); TL.go(TL.frameOf(month)); }
+        }
+        // after the view has moved; a view already in place may not fire moveend
+        map.once('moveend', go);
+        setTimeout(go, 900);
+        fitTo(v);
+    }
 
-    return { init: init, open: open, show: show, reload: load, overlay: showOverlay, clearOverlay: clearOverlay };
+    return { init: init, open: open, show: show, reload: load, overlay: showOverlay, clearOverlay: clearOverlay,
+             applyVis: function () { if (map && GL) applyVis(); } };
 })();
