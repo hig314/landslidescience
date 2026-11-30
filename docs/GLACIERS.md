@@ -1220,41 +1220,63 @@ east-west, by an amount that depends on height and on which relative orbits
 went into the month. A single shift per export cannot remove that; a face
 traced on one direction can still sit off on the other by tens of metres.
 
-### The stale DEM moves the lagoons: Sitkagi (2026-11-29, plan, not built)
+### Where the radar puts the lagoon: Sitkagi (2026-11-29, measured; correction not built)
 
-Hig at Sitkagi (59.7247, -140.6268): the ascending timelapse still sat off
-the faces after anchoring. Not a placement error: our own ascending archive
-month (Planetary Computer, independent of Earth Engine) shows the same
-offset, and the anchored exports sit on it.
+Hig at Sitkagi: the ascending timelapse sat off the faces after anchoring,
+and the lagoon outlet (59.71006, -140.63317, at sea level in every DEM)
+also moves between look directions, so a stale DEM could not be the whole
+story. Measured against clear summer Sentinel-2 NIR waterlines (one a
+year, 2017-2026) and two NISAR GCOV passes (Aug 2026). Scripts, figures,
+cut-outs: `/Volumes/Nunatak/glacier_s1_anchor/geoloc_2026-11-29/`; the
+NISAR files in `../nisar/`; the build's references in
+`/Volumes/Nunatak/glacier_s1_build/sitkagi/ref/`.
 
-**Cause.** The Copernicus DEM (2011-15 data) still has ice 45-87 m high
-where the lagoon now is. Terrain correction then places the water too far
-from the satellite, by height / tan(incidence): ascending (looks east)
-pushes it east, descending pushes it west. Measured between the two
-directions (edges, NCC, asc archive vs our descending build `sitkagi`, Aug
-2020 and May 2026): lagoon ~176 m, thinned ice to the east ~140 m, sea coast
-(DEM right) under 30 m. Predicted for ~60 m excess at 32-39 deg incidence
-(asc relative orbits 50 at ~32, 123 at ~39; desc 116 at ~36): 160-180 m.
-Figure and its script (faces over each image, same ROI):
-`/Volumes/Nunatak/glacier_s1_anchor/sitk_fig.py`, `sitk_2020-08.jpg`.
+**What the Planetary Computer RTC is.** Terrain-corrected with
+*PlanetDEM* (SRTM-based, i.e. the February 2000 surface), not Copernicus
+(collection description). Orbits RESORB. At Sitkagi SRTM runs a median
+12.6 m above Copernicus; at the lagoon ice cliff 57-76 m where the water is
+now.
 
-**Consequence.** Faces from the descending build sit roughly 80 m west of
-the true waterline, the ascending image roughly 90 m east. The error changes
-as a front retreats across ground the DEM has higher, so it biases retreat
-along the flow line, not only the display. Expect it wherever a glacier has
-retreated or thinned much since about 2013.
+**Findings.**
+1. *Within one relative orbit the scenes agree with each other to 1-8 m*
+   (`register.py`: phase correlation of each scene against the median of
+   its neighbours, 142 windows, NCC 0.85; a planted shift comes back within
+   0.2 px). Orbit 116 (our descending build), S1A 2017-26 and S1D 2026: sd
+   about 1 m. Ascending orbits 50 and 123 each hold across 2018-2026 and
+   S1A/B/C/D. So a single-orbit monthly mean is not blurred, and per-scene
+   registration buys nothing (experiment (a), concluded; restack not
+   needed). I had said earlier the error varied scene to scene: wrong, that
+   was edge-method noise and real waterline change between dates.
+2. *Between ascending orbits 50 and 123 there is ~55 m east-west.* A month
+   that mixes them (our ascending archive months in `anchor.py`, likely the
+   Earth Engine ascending exports) is blurred by that much, and anchoring
+   to such a month inherits it. This, not terrain, is most of what Hig saw
+   at the outlet.
+3. *The stale DEM is the main error for the faces.* Descending minus
+   Sentinel-2, east-west, binned by SRTM height: -31 m (3-8 m), -47 (15-25),
+   -92 (40-60), -134 (60-90): about 1.4 m per m of height (1/tan 36 deg)
+   plus a constant of roughly -20 m. North-south scatters ~22 m between
+   dates (the coast runs east-west; the tide moves it).
+4. *NISAR is well placed*: both passes within ~5 m east-west of Sentinel-2
+   on low ground. Its DEM is Copernicus 2023_1 (still the 2011-15 surface),
+   so it is not fresher; it is an independent geolocation, readable by
+   window over HTTP (512x512 gzip chunks; 3 s for this window; needs the
+   Earthdata login in ~/.netrc).
 
-**Plan (Hig, 2026-11-29: recorded, not yet started):**
-1. Correct faces to true ground: move each vertex toward the satellite by
-   (DEM height - water level) / tan(incidence), water level = sea/lagoon
-   (about 0 for tidewater), incidence from the scene's orbit (a relative
-   orbit's place across its swath; PC `sentinel-1-rtc` footprints give it).
-   Store the true position; along-line positions from it.
-2. Display, recommended (a): draw each face offset into the visible
-   direction's distortion (forward model), so it lines up with whichever
-   direction shows. Alternative (b): warp the images over water and the
-   front; needs a current surface for thinned ice (ArcticDEM strips).
-   Hig has not chosen yet.
+**The faces now on prod are ~110 m west of the shore.** Current faces
+(`sitkagi/faces/faces.geojson`) against the Sentinel-2 lagoon shore on the
+same month, ten summers: median -110 m (MAD 70). Moving each vertex east
+by SRTM height / tan 36 deg: -19 m. Plus 20 m: +1 m; single dates mostly
+within +-20 m, 2017-18 about -40, 2024 +59 (the cloudiest image).
+(`faces_vs_s2.py` in the folder above.)
+
+**What a correction would be (not built; Hig to decide, and Hig may move
+to single-view builds instead):** per face vertex, move toward the
+satellite by (PlanetDEM height - water level) / tan(incidence) plus the
+orbit's constant (here ~20 m); SRTM stands in for PlanetDEM. The display
+choice from the earlier plan (draw faces into the shown direction's
+distortion, or warp images) still stands. `anchor.py` should not anchor on
+months that mix relative orbits.
 
 **The look-direction toggle now switches** (Hig, 2026-11-29): `gl_tiles.js`
 loads only one direction per both-way place; `setAlt` swaps them. The seam

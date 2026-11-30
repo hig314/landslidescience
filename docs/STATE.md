@@ -133,10 +133,14 @@ In no particular order.
   `data/glaciers/s1_tiles/` (dev :8004 serves it ahead of R2). Not on R2;
   prod placements (footprints, products, faces) untouched. Gates and
   numbers: docs/GLACIERS.md "Anchoring the Earth Engine exports on the archive".
-  Then (2026-11-29): Sitkagi's remaining asc/desc offset is the stale
-  Copernicus DEM under the lagoon, not placement; correction plan in
-  GLACIERS.md "The stale DEM moves the lagoons", awaiting Hig's go and
-  display choice (a recommended). Alt look direction now switches (dev).
+  Then (2026-11-29): Sitkagi measured against Sentinel-2 and NISAR
+  (GLACIERS.md "Where the radar puts the lagoon"): the PC RTC uses PlanetDEM
+  (SRTM, 2000); scenes within a relative orbit agree to 1-8 m (per-scene
+  registration not needed); ascending orbits 50 and 123 differ ~55 m, so
+  mixed-orbit months (anchor.py's) blur; prod's Sitkagi faces sit ~110 m
+  west of the shore, and a per-vertex height correction (SRTM h / tan 36
+  deg + ~20 m) brings them to ~0. Correction not built: Hig may move to
+  single-view builds. Alt look direction now switches (dev).
 - **Glaciers work stream, 2026-11-24: S1 timelapses and auto faces LIVE,
   nothing in flight.** Worktree `landslidescience-glaciers` (branch
   `glaciers`, dev :8004) = main = prod at ead84b5 plus docs. Start at
