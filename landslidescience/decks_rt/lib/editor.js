@@ -75,6 +75,11 @@
  * remove) and Use: operate the page in place. The view it is left in becomes the step that
  * was showing; Capture step keeps the current view as a new step instead. (Reading the
  * view needs the page to include lib/deck-embed.js.)
+ * A figure that plays its own stages (`steps`, or one stage, as the relief figures) shows
+ * Settings… instead: every control of its page (read from its #controls, same origin only),
+ * at the value it has now; a change writes name=value into its address (embed=1 is kept),
+ * ✕ takes it out; Open page; and Play time… (the build order, where stage 1's play time is
+ * the element's `dur`).
  *
  * All builds of a slide are shown while editing. Geometry is in slide pixels (1920 × 1080).
  */
@@ -887,6 +892,8 @@
 
   // ---------------------------------------------------------------- live figures
   function liveSel() { return !sorter && sel.length === 1 && sel[0].type === "live" && sel[0].states ? sel[0] : null; }
+  // A figure that plays its own numbered stages (steps, or one stage): its settings live in its address
+  function figSel() { return !sorter && sel.length === 1 && sel[0].type === "live" && !sel[0].states ? sel[0] : null; }
   function showStep(e, i, animate) {
     liveAt = Math.max(0, Math.min(e.states.length - 1, i));
     var n = nodeOf(e);
@@ -903,6 +910,16 @@
         showStep(e, Math.min(e.states.length - 1, shown), false);
         return;
       }
+    }
+    var f = figSel();
+    if (f) {                               // the stages are the page's own: only its settings, and the play time
+      if (using) use(null);
+      lvFill();
+      var bs = mk("button", "", b, "Settings…"); bs.title = "The settings in the figure's address (its sliders' starting values), to edit by hand";
+      bs.onclick = function () { lvOpen(!lv); bs.blur(); };
+      var bt = mk("button", "", b, "Play time…"); bt.title = "How long the figure takes to play (Animate ▸ Build order)";
+      bt.onclick = function () { bpOpen(!bp); bt.blur(); };
+      return;
     }
     if (!e) { lvOpen(false); if (using) use(null); return; }
     liveAt = Math.min(liveAt, e.states.length - 1);
@@ -926,14 +943,93 @@
   // The "View…" panel: a step's view string, one setting per line, and the page's address.
   var lv = null;
   function lvPage(e) { var h = e.src.indexOf("#"); return h >= 0 ? e.src.slice(0, h) : e.src.split("?")[0]; }
+  function lvQuery(e) {                    // the settings in a figure's address, without embed=1 (always kept)
+    var q = e.src.indexOf("?") < 0 ? "" : e.src.slice(e.src.indexOf("?") + 1).split("#")[0];
+    return q.split("&").filter(function (x) { return x && x !== "embed=1"; });
+  }
   function lvFill() {
+    var f = figSel();
+    if (lv && f) {
+      lv.head.textContent = "The figure's settings";
+      lv.text.value = lvQuery(f).join("\n");
+      lv.page.value = lvPage(f);
+      lvForm(f);
+      return;
+    }
     var e = liveSel();
     if (!lv || !e) return;
     lv.head.textContent = "Step " + (liveAt + 1) + " of " + e.states.length + ": its view, one setting per line";
     lv.text.value = String(e.states[liveAt] || "").split("&").join("\n");
     lv.page.value = lvPage(e);
   }
+  // The figure's own controls, read from its page (same origin only: the pages in the deck's live/):
+  // [{id, label, group, type: range | select | check, min, max, step, value, options: [[v, text]]}], or null
+  function figControls(f) {
+    var n = nodeOf(f), d = null;
+    try { d = n && n.contentDocument; } catch (x) { return null; }
+    var box = d && d.getElementById("controls");
+    if (!box || !box.querySelector("input[id], select[id]")) return null;
+    return Array.prototype.map.call(box.querySelectorAll("input[id], select[id]"), function (x) {
+      var lab = box.querySelector('label[for="' + x.id + '"]'), sp = lab && lab.querySelector("span"), fs = x.closest("fieldset");
+      return { id: x.id, label: ((x.type === "checkbox" ? lab && lab.textContent : sp && sp.textContent) || x.id).trim(),
+        group: fs && fs.querySelector("legend") ? fs.querySelector("legend").textContent : "",
+        type: x.tagName === "SELECT" ? "select" : x.type === "checkbox" ? "check" : "range",
+        min: x.min, max: x.max, step: x.step, value: x.type === "checkbox" ? (x.checked ? "1" : "0") : x.value,
+        options: x.tagName === "SELECT" ? Array.prototype.map.call(x.options, function (o) { return [o.value, o.textContent]; }) : null };
+    }).filter(function (c) { return c.id !== "stage"; });   // the deck chooses the stage
+  }
+  // The settings as a form: every control of the figure, showing the value it has now. A change
+  // writes name=value into the address text below it; ✕ takes the name out (the page's default).
+  function lvForm(f) {
+    var form = lv.form, n = nodeOf(f);
+    form.innerHTML = "";
+    var cs = figControls(f);
+    if (!cs) {
+      mk("div", "kn-ed-lv-wait", form, n ? "Reading the figure's controls…" : "The figure's controls cannot be read: edit its address below.");
+      if (n && !n.knLvWait) { n.knLvWait = true; n.addEventListener("load", function () { setTimeout(function () { if (lv && figSel() === f) lvForm(f); }, 300); }); }
+      return;
+    }
+    var lines = function () { return lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); };
+    var has = function (id) { return lines().some(function (x) { return x.split("=")[0] === id; }); };
+    var put = function (id, v) {           // into the address text: replace the line, or add one
+      var ls = lines().filter(function (x) { return x.split("=")[0] !== id; });
+      if (v != null) ls.push(id + "=" + v);
+      lv.text.value = ls.join("\n");
+    };
+    var grp = null;
+    cs.forEach(function (c) {
+      if (c.group !== grp) { grp = c.group; if (grp) mk("div", "kn-ed-lv-grp", form, grp); }
+      var row = mk("div", "kn-ed-lv-set" + (has(c.id) ? " set" : ""), form);
+      var nm = mk("span", "nm", row, c.label); nm.title = c.id;
+      var inp;
+      if (c.type === "select") {
+        inp = mk("select", "", row);
+        c.options.forEach(function (o) { mk("option", "", inp, o[1]).value = o[0]; });
+        inp.value = c.value;
+      } else if (c.type === "check") {
+        inp = mk("input", "", row); inp.type = "checkbox"; inp.checked = c.value === "1";
+      } else {
+        inp = mk("input", "", row); inp.type = "number"; inp.min = c.min; inp.max = c.max; inp.step = c.step || "any"; inp.value = c.value;
+        inp.title = c.min + " to " + c.max;
+      }
+      inp.onchange = function () { put(c.id, c.type === "check" ? (inp.checked ? 1 : 0) : inp.value); row.classList.add("set"); };
+      var x = mk("button", "x", row, "✕"); x.title = "Leave it out of the address: the page's default (after Apply)";
+      x.onclick = function () { put(c.id, null); row.classList.remove("set"); };
+    });
+  }
   function lvApply() {
+    var f = figSel();
+    if (lv && f) {
+      var q = lv.text.value.split(/\n/).map(function (x) { return x.trim().replace(/^[?&]+|&+$/g, ""); })
+        .filter(function (x) { return x && x !== "embed=1"; });
+      var emb = /[?&]embed=1(&|$)/.test(f.src), pg0 = lv.page.value.trim() || lvPage(f);
+      if (emb) q.push("embed=1");
+      var h = f.src.indexOf("#"), src = pg0 + (q.length ? "?" + q.join("&") : "") + (h >= 0 ? f.src.slice(h) : "");
+      var ok = src !== f.src && change(function () { f.src = src; });
+      if (ok) rebuild();                   // the figure loads again with the new settings
+      status(ok ? "Figure settings changed" : "Nothing changed");
+      return;
+    }
     var e = liveSel();
     if (!lv || !e) return;
     var st = lv.text.value.split(/\n/).map(function (x) { return x.trim().replace(/^&+|&+$/g, ""); }).filter(Boolean).join("&");
@@ -950,11 +1046,15 @@
   }
   function lvOpen(yes) {
     if (!yes) { if (lv) { lv.el.remove(); lv = null; } return; }
-    if (lv || !liveSel()) return;
+    if (lv || !(liveSel() || figSel())) return;
     bpOpen(false);
     lv = { el: mk("div", "kn-ed-fmt kn-ed-lv", document.body) };
     lv.head = mk("div", "kn-ed-fmt-head", lv.el);
-    lv.text = mk("textarea", "", lv.el); lv.text.spellcheck = false; lv.text.rows = 14;
+    if (figSel()) {
+      lv.form = mk("div", "kn-ed-lv-form", lv.el);
+      mk("div", "kn-ed-lv-sub", lv.el, "In the address (Apply reloads the figure with these):");
+    }
+    lv.text = mk("textarea", "", lv.el); lv.text.spellcheck = false; lv.text.rows = figSel() ? 5 : 14;
     var r = mk("label", "", lv.el);
     mk("span", "", r, "Page");
     lv.page = mk("input", "", r); lv.page.type = "text"; lv.page.spellcheck = false;
@@ -963,6 +1063,14 @@
     mk("button", "go", r, "Apply").onclick = lvApply;
     mk("button", "", r, "Revert").onclick = lvFill;
     mk("button", "", r, "Close").onclick = function () { lvOpen(false); };
+    if (figSel()) {                        // tune the sliders on the page itself, then copy its address's settings back here
+      var op = mk("button", "", r, "Open page"); op.title = "Open the figure's page with these settings in a new tab, with its explanations of each setting";
+      op.onclick = function () {
+        var f = figSel(); if (!f) return;
+        var q = lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(function (x) { return x && x !== "embed=1"; });
+        window.open(lvPage(f) + (q.length ? "?" + q.join("&") : ""), "_blank");
+      };
+    }
     mk("span", "", r, "Cmd-Enter applies");
     lv.el.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); lvApply(); }
@@ -1413,7 +1521,7 @@
     if (bpRow >= rows.length) bpRow = -1;
     bp.at.textContent = RT.editClick == null ? "everything" : RT.editClick === 0 ? "on arrival" : "click " + RT.editClick + " of " + total;
     bp.list.innerHTML = "";
-    var fig = editable(c.s) && c.s.elements.filter(function (e) { return e.type === "live" && !e.states && e.steps > 1; })[0];
+    var fig = editable(c.s) && c.s.elements.filter(function (e) { return e.type === "live" && !e.states; })[0];
     if (fig) {                             // stage 1 plays when the slide arrives and has no row: its time is set here
       var f1 = mk("div", "kn-ed-bdet kn-ed-b1", bp.list);
       mk("span", "", f1, "Figure → stage 1, on arrival: plays for");

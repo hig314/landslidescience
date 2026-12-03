@@ -82,6 +82,17 @@ body:not(.kn-editing) .kn-ed-bar { display: none; }
 .kn-ed-lv-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: #999; }
 .kn-ed-lv-row button { font: inherit; color: #eee; background: #3a3a3c; border: 1px solid #555; border-radius: 4px; padding: 3px 12px; cursor: pointer; }
 .kn-ed-lv-row button.go { background: #2f6fd0; border-color: #2f6fd0; }
+.kn-ed-lv-form { max-height: 52vh; overflow: auto; margin-bottom: 8px; padding-right: 4px; }
+.kn-ed-lv-grp { margin: 8px 0 3px; color: #9fc6ff; font-weight: 600; }
+.kn-ed-lv-set { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.kn-ed-lv-set .nm { flex: 1; color: #bbb; }
+.kn-ed-lv-set.set .nm { color: #fff; }
+.kn-ed-lv-set.set .nm::after { content: " •"; color: #2f8cff; }
+.kn-ed-lv-set input[type=number] { width: 80px; }
+.kn-ed-lv-set select { max-width: 200px; }
+.kn-ed-lv-set button.x { font: inherit; color: #999; background: none; border: none; cursor: pointer; padding: 0 3px; visibility: hidden; }
+.kn-ed-lv-set.set button.x { visibility: visible; }
+.kn-ed-lv-sub, .kn-ed-lv-wait { color: #999; margin: 4px 0; }
 
 /* the "Builds" panel: the slide's build order */
 .kn-ed-bp { left: auto; right: 60px; width: 470px; }
