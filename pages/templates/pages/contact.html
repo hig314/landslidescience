@@ -1,0 +1,33 @@
+{% extends "pages/base.html" %}
+{% load static %}
+{% block title %}Contact | Landslide Science{% endblock %}
+{% block extra_styles %}
+    .contact-list { margin: 2.5rem 0 0; }
+    .contact-list dt { font-size: 0.85rem; color: #888; }
+    .contact-list dd { margin: 0.1rem 0 1.75rem; font-size: 1.15rem; }
+    .contact-list a { color: #1a1a1a; text-decoration: none; border-bottom: 1px solid #bbb; }
+    .contact-list a:hover { border-bottom-color: #1a1a1a; }
+{% endblock %}
+{% block content %}
+<div class="home-head">
+  <img src="{% static 'inventory/img/logo.png' %}" alt="">
+  <h1>Contact</h1>
+</div>
+<p style="margin-top:0.5rem">Questions, corrections and data to share are all welcome.</p>
+<dl class="contact-list">
+  <dt>Point of contact</dt>
+  <dd>Hig (Bretwood Higman)<br>Ground Truth Alaska</dd>
+  <dt>Email</dt>
+  <dd><a href="mailto:contact@groundtruthalaska.org">contact@groundtruthalaska.org</a></dd>
+  <dt>Phone</dt>
+  <dd><a href="tel:+19072906992">907 290 6992</a></dd>
+  <dt>Mail</dt>
+  <dd>PO Box 164<br>Seldovia, Alaska 99663</dd>
+</dl>
+{% endblock %}
+{% block footer %}
+<footer class="home-foot">
+  <a href="{% url 'home' %}">landslidescience.org</a>
+  <a class="gta" href="https://www.groundtruthalaska.org/" title="A project of Ground Truth Alaska"><img src="{% static 'inventory/img/gta_logo.png' %}" alt="Ground Truth Alaska"></a>
+</footer>
+{% endblock %}

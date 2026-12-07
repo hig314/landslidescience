@@ -91,6 +91,7 @@ by curl, by API or not at all.
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-07 · Homepage at `/` (`pages/home.html`: logo, tagline, one link and a sentence each for inventory, glaciers, lidar, monitoring) and `/contact/`; Contact link in the shared header, the `pages` footer, the `/lidar/` sidebar, the comparison toolbar (control id `contact`, hidden when embedded) and the audit page. Not linked from decks, `/models/<name>/`, the `/probability/<site>/` viewer or Django admin · CLAUDE.md URL map
 - 2026-11-29 · `/models/buttressed-failure-style/`: a full-width Reset to defaults directly above the controls, desktop and phone (geomorph_sandbox a3f7298; 9d2d4d7). Hig tried it in dev · geomorph_sandbox docs/buttress.md
 - 2026-11-28 · `/models/buttressed-failure-style/`: opens with the ice at the crest (equalized state); QR code of any view (`ui/qr.js`); phone layout keeps the small-multiple grid with controls below and ice/water fixed at the foot; Deglaciate removed (geomorph_sandbox 44f8c91; cf5e093, 624f8bb, a2d0028). Hig tried it in dev · geomorph_sandbox docs/buttress.md
 - 2026-11-28 · `/models/` (new app `modelpages`): interactive sandbox models served as frozen folders published from geomorph_sandbox commits (`publish/to_site.py`); first `/models/buttressed-failure-style/` (geomorph_sandbox 4fc3bce), embeddable in decks with `?embed=1` (CSP frame-ancestors, the only framable pages); invariant 6d checks registry vs folders (d34d8ad, cf5e093). Hig tried it in dev · docs/MODELS.md

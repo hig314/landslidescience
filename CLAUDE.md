@@ -131,7 +131,7 @@ pushing untested code to GH.
 
 | App | Purpose |
 |---|---|
-| `pages` | Editable site content (homepage, `/tracyarm2025/`). `Page` model in SQLite, edited via `/admin/`. |
+| `pages` | Homepage and `/contact/` (templates), and editable content (`/tracyarm2025/`: `Page` model in SQLite, edited via `/admin/`). |
 | `inventory` | Public landslide inventory map. Reads `tethys_db.landslides` (PostGIS) over the shared Docker network via raw psycopg2 — no Django ORM models for landslide data. The only Django model in this app is `LandslideEditMeta` (audit log, in SQLite). |
 | `files` | Admin-managed public file hosting. `HostedFile` model in SQLite; bytes stored under `data/media/`; served (unlisted) at `/files/<name>`. See *Hosted files* below. |
 | `modelpages` | `/models/`: interactive models copied in from their source repositories (docs/MODELS.md). No database. |
@@ -141,7 +141,8 @@ pushing untested code to GH.
 
 | Path | Audience | Notes |
 |---|---|---|
-| `/` | public | Homepage (Page model, edited from /admin/) |
+| `/` | public | Homepage: one link and one sentence per sub-site (`pages/home.html`, a template; the `home` Page row is no longer read) |
+| `/contact/` | public | Point of contact, phone, email, mailing address (`pages/contact.html`); linked from every shared header and the `pages` footer |
 | `/tracyarm2025/` | public | Time-aware embargo page (Page model) |
 | `/inventory/` | public | Public landslide inventory map |
 | `/inventory/table/` | public | Inventory explorer — spreadsheet-style filter / sort / cross-tab |

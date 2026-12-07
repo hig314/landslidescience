@@ -145,7 +145,7 @@
   #uipanel .uig b { font-weight: 600; min-width: 6.5em; }
   #uipanel input[type=text] { font: 11px ui-monospace, monospace; width: 34em; max-width: 100%; }
   body.embed { overflow: hidden; }
-  body.embed [data-ctl~=saved], body.embed #uibtn, body.embed #perflbl { display: none !important; }
+  body.embed [data-ctl~=saved], body.embed [data-ctl~=contact], body.embed #uibtn, body.embed #perflbl { display: none !important; }
 </style>
 <style id="uistyle"></style>
 {% include '_analytics.html' %}
@@ -193,6 +193,7 @@
     <span class="grp" data-ctl="reset"><button id="reset" title="Back to the view this link opened with">Reset</button></span>
     <span class="grp"><label id="perflbl" style="display:none"><input type="checkbox" id="perfon" checked> perf</label>
       <a data-ctl="help" href="/lidar/methods/#compare" target="_blank" rel="noopener" title="How this works">?</a></span>
+    <span class="grp" data-ctl="contact"><a href="{% url 'contact' %}">Contact</a></span>
     <span class="grp" data-ctl="saved"><a href="/lidar/compare/saved/" title="The list of saved comparisons">Saved list</a>{% if can_save %}
       <input id="svname" size="18" placeholder="name on the list" title="The name this comparison is listed under">
       <button id="svsubmit" title="Add this comparison to the public list as a new entry, with a new id">Submit</button>
@@ -295,7 +296,7 @@
     ['panes', 'Pane count and columns', 'key'], ['addlink', 'Add a pane from a link', 'key'],
     ['annot', 'Scale bar & north arrow', 'key'], ['profiles', 'Profiles', 'key'],
     ['locks', 'Locks', 'key'], ['export', 'Export', 'key'], ['hide', 'Hide controls', 'key'],
-    ['link', 'Copy link', 'key'], ['reset', 'Reset', 'key'], ['help', 'Help link', 'key'], ['saved', 'Saved list', 'key'],
+    ['link', 'Copy link', 'key'], ['reset', 'Reset', 'key'], ['help', 'Help link', 'key'], ['contact', 'Contact link', 'key'], ['saved', 'Saved list', 'key'],
     ['survey', 'Survey choice', 'pane'], ['rename', 'Rename titles', 'pane'], ['reorder', 'Move a pane', 'pane'],
     ['remove', 'Remove a pane', 'pane'], ['meas', 'Scale check', 'pane']
   ];

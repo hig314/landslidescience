@@ -1,0 +1,49 @@
+{% extends "pages/base.html" %}
+{% load static %}
+{% comment %}
+The site's front door (pages.views.home). Kept in the template, not in the
+Page model, so it ships with the code and is the same in dev and prod.
+One link and one sentence per sub-site; resist adding more.
+{% endcomment %}
+{% block title %}Landslide Science{% endblock %}
+{% block extra_styles %}
+    .home-intro { margin: 0.5rem 0 3.5rem; }
+    .home-list { list-style: none; margin: 0; padding: 0; }
+    .home-list li { margin: 0 0 2.25rem; }
+    .home-list a { font-size: 1.15rem; font-weight: 600; color: #1a1a1a; text-decoration: none; border-bottom: 1px solid #bbb; }
+    .home-list a:hover { border-bottom-color: #1a1a1a; }
+    .home-list p { margin: 0.35rem 0 0; }
+{% endblock %}
+{% block content %}
+<div class="home-head">
+  <img src="{% static 'inventory/img/logo.png' %}" alt="">
+  <h1>Landslide Science</h1>
+</div>
+<p class="home-intro">Advancing landslide science and collaborating with at-risk communities to get
+ahead of landslide disasters. Landslide Science focuses primarily on bedrock landslides in Alaska, while
+working to foster a global community that confronts landslide risk of every kind.</p>
+<ul class="home-list">
+  <li>
+    <a href="{% url 'inventory:home' %}">Landslide inventory</a>
+    <p>A map of known landslides, with what is known about where, when and how each one moved.</p>
+  </li>
+  <li>
+    <a href="{% url 'glaciers:home' %}">Glaciers</a>
+    <p>Glacier extents through time, and how fast the ice is flowing (experimental).</p>
+  </li>
+  <li>
+    <a href="/lidar/">Lidar</a>
+    <p>Detailed elevation models from lidar and bathymetry surveys, shaded and in 3D.</p>
+  </li>
+  <li>
+    <a href="https://monitoring.landslidescience.org/">Monitoring</a>
+    <p>Sensor dashboards for instrumented sites.</p>
+  </li>
+</ul>
+{% endblock %}
+{% block footer %}
+<footer class="home-foot">
+  <a href="{% url 'contact' %}">Contact</a>
+  <a class="gta" href="https://www.groundtruthalaska.org/" title="A project of Ground Truth Alaska"><img src="{% static 'inventory/img/gta_logo.png' %}" alt="Ground Truth Alaska"></a>
+</footer>
+{% endblock %}

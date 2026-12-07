@@ -7,8 +7,13 @@ from .models import Page
 
 
 def home(request):
-    page = get_object_or_404(Page, slug='home')
-    return render(request, 'pages/page.html', {'page': page})
+    # A template, not the Page row: the front door ships with the code. The
+    # 'home' Page row is no longer read.
+    return render(request, 'pages/home.html')
+
+
+def contact(request):
+    return render(request, 'pages/contact.html')
 
 
 def tracyarm2025(request):
