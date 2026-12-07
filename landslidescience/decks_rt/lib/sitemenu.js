@@ -5,7 +5,7 @@
  * is pressed (M also opens and closes the menu), and goes a moment after the mouse has left
  * it. Until then it takes no clicks, so slide content under it works. While the editor is
  * open it sits at the right end of the editor's bar. The menu says what the deck is (draft, published, a copy) and offers what
- * can be done with it: edit, publish, copy, Practice (lib/practice.js), and the way to the list of talks, where the
+ * can be done with it: give it (presenter window, clock, full screen), edit, publish, copy, Practice (lib/practice.js), and the way to the list of talks, where the
  * actions that need a typed confirmation live (replace a published deck, discard a draft).
  * Actions are POSTs to /decks/_do with window.DECK_CSRF, the same ones the list page makes.
  */
@@ -90,6 +90,12 @@
       }
       ok.onclick = run;
       if (f) f.addEventListener("keydown", function (ev) { ev.stopPropagation(); if (ev.key === "Enter") run(); });
+    }
+    function press(k) { return function () { close(); document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); }; }
+    if (!document.body.classList.contains("kn-editing")) {   // giving the talk (lib/present.js; F is anyone's)
+      item("Presenter window  (P)", press("p"));
+      item("Clock on the slides  (T)", press("t"));
+      item(document.fullscreenElement ? "Leave full screen  (F)" : "Full screen  (F)", press("f"));
     }
     if (draft) {
       item(document.body.classList.contains("kn-editing") ? "Stop editing  (E)" : "Edit  (E)", function () {

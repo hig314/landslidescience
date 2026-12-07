@@ -420,6 +420,7 @@
     return out;
   };
   function say(text) {                 // a line at the bottom of the window for a few seconds
+    Array.prototype.forEach.call(document.querySelectorAll(".kn-say"), function (o) { o.remove(); });      // one at a time
     var n = el("div", "kn-say", document.body);
     n.textContent = text;
     setTimeout(function () { n.remove(); }, 6000);
@@ -438,11 +439,18 @@
       if (deck.site.owner && RT.maps().length) el("script", "", document.body).src = BASE + "practice.js";   // keeping what the maps fetch
     }
 
+    // Keys that are the deck's, not reveal's (lib/editor.js puts this back when it closes): K compares
+    // with Keynote's render (reveal would step back), F is RT.full, and for the presenter P and T
+    // belong to lib/present.js (reveal's P steps back).
+    RT.mine = !deck.published && (!deck.site || !!deck.site.owner);
+    RT.keys = RT.mine ? { 75: null, 70: null, 80: null, 84: null } : { 75: null, 70: null };
+    RT.say = say;
+
     Reveal.initialize({
       width: W, height: H, margin: 0, minScale: 0.05, maxScale: 8,
       controls: false, progress: false, slideNumber: false, hash: true, hashOneBasedIndex: true, center: false,
       transition: "none", backgroundTransition: "none", viewDistance: 3,
-      keyboard: { 75: null }                    // K compares with Keynote's render here; reveal would also step back
+      keyboard: RT.keys                         // reveal's own K, F (and P, for the presenter) are not used: see RT.keys
     }).then(function () {
       var overlay = el("div", "", slidesEl);
       overlay.id = "kn-dissolve";
@@ -513,7 +521,8 @@
         return end;
       }
       function paint() { Array.prototype.forEach.call(slidesEl.querySelectorAll(":scope > section"), function (sec) { apply(sec, { quiet: true }); }); }
-      RT.plan = plan; RT.apply = apply; RT.paint = paint;
+      RT.plan = plan; RT.apply = apply; RT.paint = paint; RT.clicksOf = clicksOf;
+      RT.clickCount = function (s) { return groups(plan(s)).length - 1; };      // how many clicks a slide's builds take
       RT.stageAt = function (sec, c) { return stateAt(sec, data(sec), c).stage; };
       RT.stage = function (sec) { return stateAt(sec, data(sec), clicksOf(sec)).stage; };
       RT.clicks = function (i) {           // the build order of slide i changed: as many steps as it has clicks
@@ -590,6 +599,68 @@
         var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
         el("script", "", document.body).src = BASE + "editor.js";
       });
+
+      // ---- full screen (F), and what only the presenter sees (P, T: lib/present.js) ----
+      // reveal's own F asks the browser and says nothing when it is refused. This one says why,
+      // and how to get there by hand. With the presenter window open and a second screen, the
+      // slides go to that screen (RT.projector, lib/present.js).
+      var BYHAND = "By hand: drag this window to the screen it should fill, then the browser's own View \u25B8 Enter Full Screen " +
+                   "(Chrome: with Always Show Toolbar in Full Screen unticked).";
+      RT.full = function () {
+        var d = document, root = d.documentElement;
+        if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+        var req = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (!req) { say("This browser cannot put a page full screen. " + BYHAND); return; }
+        var to = RT.projector ? RT.projector() : null;
+        var answered = false;                // some browsers (a page shown inside another app) neither enter nor refuse
+        setTimeout(function () {
+          if (!answered && !(d.fullscreenElement || d.webkitFullscreenElement)) say("The browser did not answer the request for full screen. " + BYHAND);
+        }, 1500);
+        function refused(e) { answered = true; say("The browser refused full screen" + (e && e.message ? " (" + e.message + ")" : "") + ". Press F again in this window. " + BYHAND); }
+        function ask(opt, or) {
+          var p;
+          try { p = req.call(root, opt); } catch (e) { or(e); return; }
+          if (p && p.then) p.then(null, or);
+        }
+        if (to) ask({ screen: to }, function () { ask(undefined, refused); });      // the other screen; failing that, this one
+        else ask(undefined, refused);
+      };
+      // ?keys in the address: every key press is reported in a line at the bottom, as the window gets it
+      // and again if it reaches the document, to find what keeps a key from the deck.
+      if (/[?&]keys\b/.test(location.search)) {
+        var seen = function (where) {
+          return function (ev) {
+            var a = document.activeElement, t = ev.target || {};
+            say(where + ": key \u201C" + ev.key + "\u201D code " + ev.code + " (" + ev.keyCode + ")" +
+                (ev.metaKey ? " cmd" : "") + (ev.ctrlKey ? " ctrl" : "") + (ev.altKey ? " alt" : "") + (ev.shiftKey ? " shift" : "") +
+                (ev.isComposing ? " composing" : "") + (ev.defaultPrevented ? " prevented" : "") +
+                ", target " + (t.tagName || "document") + ", focus on " + (a ? a.tagName : "nothing") + (document.hasFocus() ? "" : ", page not focused"));
+          };
+        };
+        window.addEventListener("keydown", seen("Key"), true);
+        document.addEventListener("keydown", function () {       // one line: the later arrival adds to it
+          var all = document.querySelectorAll(".kn-say"), n = all[all.length - 1];
+          if (n) n.textContent += "  \u2192 reached the deck";
+        });
+        say("Key report on: press a key.");
+      }
+      function present(what) {
+        if (RT.present) { RT.present[what](); return; }
+        if (RT.presentAsked) return;
+        RT.presentAsked = what;
+        var sc = el("script", "", document.body);
+        sc.onerror = function () { RT.presentAsked = null; sc.remove(); say("The presenter's tools could not be loaded (no connection?)."); };
+        sc.src = BASE + "present.js";
+      }
+      document.addEventListener("keydown", function (ev) {
+        var t = ev.target || {}, k = (ev.key || "").toLowerCase();
+        if (ev.metaKey || ev.ctrlKey || ev.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "")) return;
+        if (k === "f") RT.full();              // with Shift too: a capital F is the same key to the person pressing it
+        else if (!RT.mine || RT.editing) return;
+        else if (k === "p") present("console");
+        else if (k === "t") present("mark");
+      });
+      try { if (RT.mine && sessionStorage.getItem("kn-present:" + location.pathname)) present("resume"); } catch (e) {}      // showing before a reload
 
       // ---- compare with Keynote's render: K cycles off → on → half ----
       document.addEventListener("keydown", function (ev) {

@@ -381,7 +381,7 @@ _SHELL = '''<!DOCTYPE html>
 </body>
 </html>
 '''
-_RT_FILES = ('lib/deck.js', 'lib/deck.css', 'lib/offline.js', 'vendor/reveal.js/dist/reveal.js',
+_RT_FILES = ('lib/deck.js', 'lib/deck.css', 'lib/offline.js', 'lib/present.js', 'vendor/reveal.js/dist/reveal.js',
              'vendor/reveal.js/dist/reveal.css', 'fonts/fonts.css')
 # A draft (seen only by its owner) also keeps the editor and the owner's menu, so that it can
 # be edited with no connection (the runtime keeps the changes on the device until it is back).

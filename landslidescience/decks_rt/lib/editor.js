@@ -2303,7 +2303,7 @@
     RT.paint();
     document.body.classList.toggle("kn-editing", on);
     Reveal.layout();                       // the stage sits below the bar while editing
-    Reveal.configure({ keyboard: on ? false : { 75: null } });
+    Reveal.configure({ keyboard: on ? false : RT.keys || { 75: null } });
     sel = [];
     liveFor = null;
     if (drawing) { drawing = null; layer.classList.remove("kn-ed-drawing"); }
