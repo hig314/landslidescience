@@ -78,7 +78,8 @@
  * A figure that plays its own stages (`steps`, or one stage, as the relief figures) shows
  * Settings… instead: every control of its page (read from its #controls, same origin only),
  * at the value it has now; a change writes name=value into its address (embed=1 is kept),
- * ✕ takes it out; Open page; and Play time… (the build order, where stage 1's play time is
+ * ✕ takes it out; Keep for this slide writes them all as the figure has them now (lvKeep: also what its
+ * own sliders changed); Open page; and Play time… (the build order, where stage 1's play time is
  * the element's `dur`).
  *
  * All builds of a slide are shown while editing. Geometry is in slide pixels (1920 × 1080).
@@ -1044,6 +1045,25 @@
     else showStep(e, liveAt);              // the same page is sent the new view
     status(did ? "Step " + (liveAt + 1) + " changed" : "Nothing changed");
   }
+  // Keep for this slide: every control's value as the figure has it now (also what was changed with
+  // the figure's own sliders, which Apply knows nothing of) goes into the address, and is applied. A
+  // line typed or set in this panel and not yet applied wins over the figure's value; a setting
+  // that is no control of the page stays as it is.
+  function lvKeep() {
+    var f = figSel(), cs = f && figControls(f);
+    if (!lv || !f) return;
+    if (!cs) { status("The figure's controls cannot be read: its settings were not changed", true); return; }
+    var saved = lvQuery(f), is = {}, out = [];
+    cs.forEach(function (c) { is[c.id] = c; });
+    lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) {
+      var id = x.split("=")[0];
+      if (!is[id] || saved.indexOf(x) < 0) { out.push(x); delete is[id]; }       // not a control, or changed here
+    });
+    cs.forEach(function (c) { if (is[c.id]) out.push(c.id + "=" + c.value); });
+    lv.text.value = out.join("\n");
+    lvApply();
+    lvFill();
+  }
   function lvOpen(yes) {
     if (!yes) { if (lv) { lv.el.remove(); lv = null; } return; }
     if (lv || !(liveSel() || figSel())) return;
@@ -1061,6 +1081,11 @@
     lv.page.title = "The page the figure shows. Changing it reloads the figure.";
     r = mk("div", "kn-ed-lv-row", lv.el);
     mk("button", "go", r, "Apply").onclick = lvApply;
+    if (figSel()) {
+      var kp = mk("button", "", r, "Keep for this slide");
+      kp.title = "Make every value the figure has now the slide's own, also what was changed with the figure's sliders: it plays this way from now on";
+      kp.onclick = lvKeep;
+    }
     mk("button", "", r, "Revert").onclick = lvFill;
     mk("button", "", r, "Close").onclick = function () { lvOpen(false); };
     if (figSel()) {                        // tune the sliders on the page itself, then copy its address's settings back here
