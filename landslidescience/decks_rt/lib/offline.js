@@ -5,6 +5,7 @@
  * mark while that happens: "Saving for offline 42%", then "Ready offline" for a few seconds
  * (with the slides whose live maps still need a connection).
  * A failure stays on screen and the saving is tried again every 20 s, going on from what it has.
+ * Nothing is shown while the slides are full screen (the talk itself); O still shows it.
  * O shows the mark again. Needs https or localhost; without either the deck works online only.
  */
 (function () {
@@ -15,8 +16,10 @@
     "background:rgba(0,0,0,.6);color:#ddd;font:12px/1.4 -apple-system,Arial,sans-serif;pointer-events:none;transition:opacity .4s;opacity:0";
   document.body.appendChild(mark);
   var last = "Not saved for offline yet";
+  function full() { return !!document.fullscreenElement || (window.innerHeight >= screen.height && window.innerWidth >= screen.width); }
+  document.addEventListener("fullscreenchange", function () { if (full()) mark.style.opacity = 0; });
   function show(text, stay) {
-    last = text; mark.textContent = text; mark.style.opacity = 1;
+    last = text; mark.textContent = text; mark.style.opacity = full() ? 0 : 1;
     clearTimeout(hide);
     if (!stay) hide = setTimeout(function () { mark.style.opacity = 0; }, 4000);
   }

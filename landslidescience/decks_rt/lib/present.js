@@ -7,6 +7,11 @@
  *            are on the projector. Clock, time left, the slide showing and what the next
  *            click brings, the notes. The clicker's keys work in it (← → PageUp PageDown
  *            Space; B or . blanks the slides; F puts the slides full screen).
+ *            The notes can be retyped there, for practising: a click on them or Edit notes
+ *            makes them a text field that follows the slides (PageUp / PageDown and the ◀ ▶
+ *            buttons still move the talk; Esc or Done ends it). What is typed is saved a
+ *            moment after typing stops, by the editor's own saving (RT.note in deck.js),
+ *            and the bar says whether it was.
  *   T        a small dim clock at the lower right of the slides themselves, for when the
  *            projector mirrors the laptop and a second window would be seen by everyone.
  *            A click on it asks for the talk's length and offers to set the clock back to zero.
@@ -121,6 +126,8 @@
     ".reveal.pv{position:relative;overflow:hidden;background:#000;outline:1px solid #444;pointer-events:none}.pv .lab{background:#dfe6ee;color:#456;font:600 90px/1 -apple-system,Helvetica,Arial,sans-serif;display:flex;align-items:center;justify-content:center}" +
     ".pv .end{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#777;font-size:18px}" +
     "#notes{flex:1;overflow:auto;padding:12px 18px 6px;line-height:1.35;color:#f0f0f0}#notes p{margin:0 0 .6em}#notes .none{color:#666;font-size:15px}" +
+    "#notes.can{cursor:text}#notes textarea{display:block;box-sizing:border-box;width:100%;height:100%;resize:none;margin:0;padding:8px 10px;border:1px solid #4a78c0;border-radius:5px;background:#0e0e10;color:#f0f0f0;font:inherit;line-height:inherit;outline:none}" +
+    "#nst{font-size:13px;color:#8c8}#nst.bad{color:#ff6e5f}" +
     "#bar{display:flex;gap:8px;padding:6px 16px 10px;flex:none;align-items:center}#bar .wide{padding:6px 30px;font-size:17px}" +
     "#lost{display:none;position:fixed;left:0;right:0;top:0;padding:8px 16px;background:#8a2a20;color:#fff;font-size:15px;z-index:9}" +
     "</style></head><body>" +
@@ -132,12 +139,13 @@
     "<div id=vn><div class=cap id=capn></div><div class='reveal pv' id=nxt></div></div></div>" +
     "<div id=notes></div>" +
     "<div id=bar><button id=prev class=wide title='Back  (←)'>◀</button><button id=next class=wide title='On  (→ or Space)'>▶</button><span class=sp></span>" +
+    "<span id=nst></span><button id=ned title='Retype this slide’s notes; they are saved as you go  (Esc ends it)'>Edit notes</button>" +
     "<button id=small title='Smaller notes'>A−</button><button id=big title='Larger notes'>A+</button>" +
     "<button id=fs title='The slides window: full screen, on the projector if the browser can tell which screen that is  (F)'>Slides full screen</button></div>" +
     // The one thing that must run in this window itself: a key or click here is this window's,
     // and only it can hand that to the slides window so that they may go full screen.
     "<script>(function(){function fs(){var o=window.opener;if(!o)return;try{o.postMessage({kn:'full'},{targetOrigin:o.location.origin,delegate:'fullscreen'})}catch(e){try{o.postMessage({kn:'full'},o.location.origin)}catch(e2){}}}" +
-    "document.getElementById('fs').onclick=fs;document.addEventListener('keydown',function(e){if((e.key==='f'||e.key==='F')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.tagName!=='INPUT')fs()})})()<\/script>" +
+    "document.getElementById('fs').onclick=fs;document.addEventListener('keydown',function(e){if((e.key==='f'||e.key==='F')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName))fs()})})()<\/script>" +
     "</body></html>";
 
   function alive() { try { return !!pop && !pop.closed && !!ui && pop.document === ui.doc; } catch (e) { return false; } }
@@ -164,7 +172,13 @@
     function $(id) { return d.getElementById(id); }
     pop = w;
     ui = { doc: d, el: $("el"), left: $("left"), wall: $("wall"), go: $("go"), len: $("len"), cur: $("cur"), nxt: $("nxt"),
-           capc: $("capc"), capn: $("capn"), notes: $("notes"), vc: $("vc"), vn: $("vn"), shown: {} };
+           capc: $("capc"), capn: $("capn"), notes: $("notes"), vc: $("vc"), vn: $("vn"), shown: {}, ned: $("ned"), nst: $("nst") };
+    noteEd = null;
+    if (RT.canNote && RT.canNote()) {
+      ui.notes.className = "can";
+      ui.notes.onclick = function () { if (!noteEd) noteOpen(); };
+      ui.ned.onclick = function () { if (noteEd) noteClose(); else noteOpen(); this.blur(); if (noteEd) noteEd.ta.focus(); };
+    } else ui.ned.style.display = "none";
     ui.go.onclick = function () { if (st.run != null) pause(); else go(); };
     $("zero").onclick = reset;
     ui.len.value = len || "";
@@ -177,6 +191,13 @@
     d.addEventListener("keydown", function (ev) {
       if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.tagName === "INPUT") return;
       var k = ev.key;
+      if (ev.target.tagName === "TEXTAREA") {       // typing notes: only the clicker's own keys move the talk
+        if (k === "Escape") noteClose();
+        else if (k === "PageDown") Reveal.next();
+        else if (k === "PageUp") Reveal.prev();
+        else return;
+        ev.preventDefault(); return;
+      }
       if (k === "ArrowRight" || k === "ArrowDown" || k === "PageDown" || k === " " || k === "Enter" || k === "n" || k === "N") {
         if (k === " " && ev.shiftKey) Reveal.prev(); else Reveal.next();
       }
@@ -188,6 +209,39 @@
     w.addEventListener("resize", function () { fit(); });
     notesSize(0);
     fit(); draw(); tick();
+  }
+  // ---- the notes, retyped ----
+  var noteEd = null, noteT = 0;            // { ta, s }: the field and the slide whose notes it holds
+  function noteOpen() {
+    if (!alive() || noteEd) return;
+    var s = deck.slides[where().i];
+    if (!s) return;
+    var ta = ui.doc.createElement("textarea");
+    ta.value = s.notes || ""; ta.placeholder = "Notes for this slide";
+    ui.notes.textContent = ""; ui.notes.appendChild(ta);
+    noteEd = { ta: ta, s: s };
+    ta.oninput = function () { clearTimeout(noteT); noteT = setTimeout(noteKeep, 1200); };
+    ta.onblur = noteKeep;
+    ui.ned.textContent = "Done";
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function noteKeep() {
+    clearTimeout(noteT);
+    if (!noteEd) return;
+    var t = noteEd.ta.value.replace(/\s+$/, ""), i = deck.slides.indexOf(noteEd.s);
+    if (i < 0 || t === (noteEd.s.notes || "")) return;
+    RT.onStatus = noteSaid;
+    RT.note(i, t);
+    if (!RT.noteIn) noteSaid("Saving…");    // the editor is on its way (loaded unopened)
+  }
+  function noteClose() {
+    noteKeep(); noteEd = null;
+    if (alive()) { ui.ned.textContent = "Edit notes"; ui.shown = {}; words(); }
+  }
+  function noteSaid(t, bad) {              // the editor's status line, here
+    if (!alive()) return;
+    ui.nst.textContent = !t ? "" : t === "Saved" ? "Notes saved" : t === "Saving…" ? "Saving…" : bad ? "NOTES NOT SAVED YET: see the slides window" : t;
+    ui.nst.className = bad ? "bad" : "";
   }
   function notesSize(by) {
     size = Math.max(12, Math.min(60, size + by));
@@ -257,7 +311,10 @@
     total = total || deck.slides.length;
     ui.capc.textContent = "Slide " + (p.i + 1) + " of " + total + (p.n ? "  ·  click " + p.c + " of " + p.n : "");
     ui.capn.textContent = more ? "Next click  (" + (p.c + 1) + " of " + p.n + ")" : p.i + 1 < total ? "Next: slide " + (p.i + 2) : "Next";
-    if (ui.shown.s !== s || ui.shown.notes !== s.notes) {
+    if (noteEd) {                          // being retyped: the field follows the slides
+      if (noteEd.s !== s) { noteKeep(); noteEd.s = s; noteEd.ta.value = s.notes || ""; noteEd.ta.scrollTop = 0; }
+    }
+    else if (ui.shown.s !== s || ui.shown.notes !== s.notes) {
       ui.shown = { s: s, notes: s.notes };
       ui.notes.textContent = "";
       (s.notes || "").split(/\n+/).forEach(function (line) {

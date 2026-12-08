@@ -586,6 +586,20 @@
         apply(sec, { quiet: true });
         return sec;
       };
+      // The overview (Esc) is one row of small slides: a scroll (two fingers, or a wheel; either
+      // direction) runs along it, one slide per 60 px, so a flick crosses the talk.
+      var owed = 0;
+      document.addEventListener("wheel", function (ev) {
+        if (!Reveal.isOverview() || ev.ctrlKey) { owed = 0; return; }
+        ev.preventDefault();
+        var d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+        owed += ev.deltaMode === 1 ? d * 40 : d;
+        var n = owed < 0 ? Math.ceil(owed / 60) : Math.floor(owed / 60);
+        if (!n) return;
+        owed -= n * 60;
+        var h = Math.max(0, Math.min(deck.slides.length - 1, Reveal.getIndices().h + n));
+        if (h !== Reveal.getIndices().h) Reveal.slide(h);
+      }, { passive: false });
       document.addEventListener("keydown", function (ev) {
         if (deck.published) return;            // a published copy is not edited
         if (ev.key !== "e" && ev.key !== "E" || ev.metaKey || ev.ctrlKey || ev.altKey || RT.editorLoaded) return;
@@ -599,6 +613,19 @@
         var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
         el("script", "", document.body).src = BASE + "editor.js";
       });
+      // A slide's notes retyped in the presenter window (lib/present.js): the editor keeps and saves
+      // them as any change, loaded without being opened if it was not there yet.
+      RT.canNote = function () { return RT.mine && !(deck.site && !deck.site.edit); };
+      RT.note = function (i, text) {
+        var s = deck.slides[i];
+        if (!s || !RT.canNote()) return;
+        if (RT.noteIn) { RT.noteIn(s, text); return; }
+        (RT.noteQ = RT.noteQ || []).push([s, text]);
+        if (RT.editorLoaded) return;
+        RT.editorLoaded = true; RT.quiet = "notes";
+        var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
+        el("script", "", document.body).src = BASE + "editor.js";
+      };
 
       // ---- full screen (F), and what only the presenter sees (P, T: lib/present.js) ----
       // reveal's own F asks the browser and says nothing when it is refused. This one says why,

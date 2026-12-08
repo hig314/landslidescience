@@ -139,7 +139,7 @@
     out.push(" ]", "}");
     return out.join("\n") + "\n";
   }
-  function status(t, bad) { if (bar) { bar.status.textContent = t; bar.status.className = "kn-ed-status" + (bad ? " bad" : ""); } }
+  function status(t, bad) { if (RT.onStatus) RT.onStatus(t, bad); if (bar) { bar.status.textContent = t; bar.status.className = "kn-ed-status" + (bad ? " bad" : ""); } }
   // ---------------------------------------------------------------- saving
   // One PUT at a time: each is based on the version the one before it made (X-Base-Mtime), so a
   // change made while a save is on its way waits for the answer. (Two at once: the second was
@@ -2342,15 +2342,28 @@
       if (fr && RT.liveLoaded) RT.liveLoaded(fr);
       layer.remove(); if (timer) save(); }
   }
-  if (RT.quiet) {                          // loaded by deck.js to send changes kept on this device: not opened
+  // The presenter window's notes (lib/present.js, through RT.note in deck.js): one undo step, saved as any change.
+  RT.noteIn = function (s, text) {
+    var i = deck.slides.indexOf(s);
+    if (i < 0) return;
+    var before = { i: i, json: JSON.stringify(s) };
+    if (text) s.notes = text; else delete s.notes;
+    if (JSON.stringify(s) === before.json) return;
+    mine(s);
+    undo.push(before); redo = [];
+    touch();
+  };
+  (RT.noteQ || []).splice(0).forEach(function (q) { RT.noteIn(q[0], q[1]); });
+  if (RT.quiet) {                          // loaded by deck.js to send changes kept on this device, or for a note: not opened
+    var forNote = RT.quiet === "notes";
     RT.quiet = false;
     document.addEventListener("keydown", function first(ev) {
       if (layer || ev.metaKey || ev.ctrlKey || ev.altKey || (ev.key !== "e" && ev.key !== "E") || /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
       document.removeEventListener("keydown", first);
       toggle();
     });
-    offNote();
-    if (RT.unsentStale) { blocked = true; conflict(); }
-    else setTimeout(save, 1500);
+    if (forNote) { /* its change is already on its way (touch) */ }
+    else if (RT.unsentStale) { offNote(); blocked = true; conflict(); }
+    else { offNote(); setTimeout(save, 1500); }
   } else toggle();
 })();
