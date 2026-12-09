@@ -144,11 +144,33 @@
     });
     shown();
     pump();
+    lives();
     clearTimeout(aheadTimer);              // after this slide's own dissolve: the next one's pictures, decoded
     var nx = slidesEl.querySelectorAll(":scope > section")[i + 1], wait = RT.arriving || 0;
     aheadTimer = setTimeout(function () { ahead(nx); }, wait * 1000 + 200);
   }
   var aheadTimer = 0;
+  // Live pages (a map, a figure) are started for the slides within three of the one showing, as
+  // reveal did, but only once the talk has rested on a slide: 0.4 s, or the slide's dissolve.
+  // Flipping through the talk (to answer a question) started every page it passed, each thrown
+  // away again: measured 2026-12-09, 25 slides at 150 ms each started 7 pages and froze the slides
+  // for about half a second three times. One further than three away is let go.
+  var liveTimer = 0;
+  function lives() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () {
+      var i = Reveal.getIndices().h;
+      Array.prototype.forEach.call(slidesEl.querySelectorAll("iframe.kn-live[data-kn-live]"), function (fr) {
+        var sec = fr.closest("section"), far = !sec || Math.abs(+sec.getAttribute("data-i") - i) > 3;
+        if (!far) { if (!fr.getAttribute("src")) fr.src = fr.getAttribute("data-kn-live"); }
+        else if (fr.getAttribute("src")) {
+          fr.setAttribute("src", "about:blank"); fr.removeAttribute("src"); fr.knShown = false;
+          var fb = fr.parentNode.querySelector(".kn-fallback");
+          if (fb) fb.style.display = "";
+        }
+      });
+    }, Math.max(400, (RT.arriving || 0) * 1000 + 100));
+  }
   function shown() {                     // "Loading…" while the slide on screen waits for a picture (after a moment: most arrive at once)
     if (!window.Reveal || !Reveal.isReady()) return;
     var cur = Reveal.getCurrentSlide();
@@ -328,8 +350,8 @@
       if (e.autoplay) n.setAttribute("data-autoplay", "");
     } else if (e.type === "live") {
       n = el("iframe", "kn-el kn-live", stack);
-      n.setAttribute("data-src", e.src); n.setAttribute("data-preload", ""); n.allow = "fullscreen";
-      n.addEventListener("load", function () { if (RT.liveLoaded) RT.liveLoaded(n); });
+      n.setAttribute("data-kn-live", e.src); n.allow = "fullscreen";      // started by lives(), not by reveal
+      n.addEventListener("load", function () { if (n.getAttribute("src") && RT.liveLoaded) RT.liveLoaded(n); });
       if (e.fallback) {                 // shown until the page reports ready (no network, slow tiles)
         var fb = timed(frame(el("img", "kn-el kn-fallback", stack), e));
         fb.setAttribute("data-kn-src", e.fallback); fb.alt = "";
@@ -631,6 +653,7 @@
         fill(sec, deck.slides[i]);
         RT.fetchAll(sec);
         Array.prototype.forEach.call(sec.querySelectorAll("[data-src]"), function (n) { if (n.tagName === "VIDEO") n.preload = "auto"; n.src = n.getAttribute("data-src"); n.removeAttribute("data-src"); });
+        Array.prototype.forEach.call(sec.querySelectorAll("iframe[data-kn-live]"), function (n) { n.src = n.getAttribute("data-kn-live"); });
         Reveal.syncFragments(sec);
         apply(sec, { quiet: true });
         return sec;
@@ -763,7 +786,7 @@
         // (a cut too), until they are: see "pictures on screen in time".
         var fade = forward && d > 0, turn = ++turns, held = false;
         RT.arriving = fade ? d : 0;
-        if (st && !st.querySelector("iframe") && !RT.editing &&
+        if (st && !st.querySelector("iframe") && !RT.editing && !Reveal.isOverview() &&
             (fade || Array.prototype.some.call(cur.querySelectorAll("img"), function (n) { return !n.knPainted; }))) {
           var copy = st.cloneNode(true);
           Array.prototype.forEach.call(copy.querySelectorAll("video"), function (v) { v.removeAttribute("data-autoplay"); });
