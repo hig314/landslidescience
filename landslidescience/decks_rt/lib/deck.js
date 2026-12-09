@@ -144,7 +144,11 @@
     });
     shown();
     pump();
+    clearTimeout(aheadTimer);              // after this slide's own dissolve: the next one's pictures, decoded
+    var nx = slidesEl.querySelectorAll(":scope > section")[i + 1], wait = RT.arriving || 0;
+    aheadTimer = setTimeout(function () { ahead(nx); }, wait * 1000 + 200);
   }
+  var aheadTimer = 0;
   function shown() {                     // "Loading…" while the slide on screen waits for a picture (after a moment: most arrive at once)
     if (!window.Reveal || !Reveal.isReady()) return;
     var cur = Reveal.getCurrentSlide();
@@ -156,6 +160,51 @@
       if (!mark) { mark = el("div", "kn-loading", document.body); mark.textContent = "Loading…"; void mark.offsetWidth; }
       mark.style.opacity = 1;
     }, 700);
+  }
+  // ---- pictures on screen in time ----
+  // Chrome draws a large picture it has not decoded yet some frames after the rest of the slide
+  // (measured 2026-12-09: 140 to 555 ms, with frames going on meanwhile), once per picture: a cut
+  // showed the background first, a dissolve faded onto a slide whose picture then popped in.
+  // So (1) the next slide's pictures are decoded while the one before it is showing (ahead), and
+  // (2) the slide being left stays on top until the pictures of the new one have been painted
+  // (settle; used by the slide change below). The browser says when a picture was painted
+  // (Element Timing: Chrome); elsewhere its decoding and two frames stand in for that.
+  var canTime = false, waiters = [];
+  try {
+    if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf("element") >= 0) {
+      new PerformanceObserver(function (l) {
+        l.getEntries().forEach(function (e) { if (e.element) e.element.knPainted = true; });
+        waiters.slice().forEach(function (w) { w(); });
+      }).observe({ type: "element", buffered: true });
+      canTime = true;
+    }
+  } catch (e) {}
+  function timed(im) { if (canTime) im.setAttribute("elementtiming", "kn"); return im; }
+  function ahead(sec) {                  // decode a slide's pictures before it is shown
+    if (!sec) return;
+    Array.prototype.forEach.call(sec.querySelectorAll("img"), function (n) {
+      if (n.knPainted || n.knDecoded || !n.decode) return;
+      function go() { if (n.knDecoded) return; n.knDecoded = true; n.decode().catch(function () { n.knDecoded = false; }); }
+      if (n.complete && n.naturalWidth) go(); else n.addEventListener("load", go, { once: true });
+    });
+  }
+  function unpainted(sec) {              // the pictures of a slide that would be seen now and have never been painted
+    var box = slidesEl.getBoundingClientRect();
+    return Array.prototype.filter.call(sec.querySelectorAll("img"), function (n) {
+      if (n.knPainted || n.knFailed) return false;      // (one still on its way counts: a jump to a far slide)
+      var r = n.parentNode.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) return false;
+      return getComputedStyle(n).visibility !== "hidden";      // not one a build has yet to bring in
+    });
+  }
+  function settle(ims, then) {           // then(), once those pictures are on screen; at most 0.6 s
+    var over = false, cap = setTimeout(fin, 600);
+    function fin() { if (over) return; over = true; clearTimeout(cap); var k = waiters.indexOf(look); if (k >= 0) waiters.splice(k, 1); then(); }
+    function look() { if (ims.every(function (n) { return n.knPainted || n.knFailed; })) fin(); }
+    if (canTime) { waiters.push(look); look(); }
+    else Promise.all(ims.map(function (n) { return n.decode ? n.decode().catch(function () {}) : null; })).then(function () {
+      requestAnimationFrame(function () { requestAnimationFrame(function () { ims.forEach(function (n) { n.knPainted = true; }); fin(); }); });
+    });
   }
   RT.url = url;
   RT.files = function (files) {          // after a save: a picture that is now shown larger is asked for again, larger
@@ -268,7 +317,7 @@
       }
     } else if (e.type === "image") {
       n = el("div", "kn-el kn-image", stack);
-      var im = el("img", "", n);
+      var im = timed(el("img", "", n));
       im.setAttribute("data-kn-src", e.src); im.alt = "";
       if (e.flip) im.style.transform = e.flip === "h" ? "scaleX(-1)" : "scaleY(-1)";
       if (e.fit) { im.style.left = e.fit[0] + "px"; im.style.top = e.fit[1] + "px"; im.style.width = e.fit[2] + "px"; im.style.height = e.fit[3] + "px"; }
@@ -282,7 +331,7 @@
       n.setAttribute("data-src", e.src); n.setAttribute("data-preload", ""); n.allow = "fullscreen";
       n.addEventListener("load", function () { if (RT.liveLoaded) RT.liveLoaded(n); });
       if (e.fallback) {                 // shown until the page reports ready (no network, slow tiles)
-        var fb = frame(el("img", "kn-el kn-fallback", stack), e);
+        var fb = timed(frame(el("img", "kn-el kn-fallback", stack), e));
         fb.setAttribute("data-kn-src", e.fallback); fb.alt = "";
       }
     } else return null;
@@ -364,7 +413,7 @@
     stack.innerHTML = "";
     if (s.use === "flat" || !s.elements) {
       (s.flat || []).forEach(function (src, j) {
-        var im = el("img", "kn-flat" + (j ? " fragment" : ""), stack);
+        var im = timed(el("img", "kn-flat" + (j ? " fragment" : ""), stack));
         im.setAttribute("data-kn-src", src); im.alt = "";
       });
       (s.elements || []).forEach(function (e) { if (e.type === "video") build(e, stack); });
@@ -454,7 +503,7 @@
     }).then(function () {
       var overlay = el("div", "", slidesEl);
       overlay.id = "kn-dissolve";
-      var timer = null;
+      var timer = null, turns = 0;
 
       function index(sec) { return +sec.getAttribute("data-i"); }
       function data(sec) { return deck.slides[index(sec)]; }
@@ -710,17 +759,20 @@
         var st = prev && prev.querySelector(".kn-stack");
         clearTimeout(timer);
         overlay.style.display = "none"; overlay.innerHTML = "";
-        if (forward && d > 0 && st && !st.querySelector("iframe") && !RT.editing) {
+        // The copy also stays, without fading, over a slide whose pictures have never been painted
+        // (a cut too), until they are: see "pictures on screen in time".
+        var fade = forward && d > 0, turn = ++turns, held = false;
+        RT.arriving = fade ? d : 0;
+        if (st && !st.querySelector("iframe") && !RT.editing &&
+            (fade || Array.prototype.some.call(cur.querySelectorAll("img"), function (n) { return !n.knPainted; }))) {
           var copy = st.cloneNode(true);
           Array.prototype.forEach.call(copy.querySelectorAll("video"), function (v) { v.removeAttribute("data-autoplay"); });
+          Array.prototype.forEach.call(copy.querySelectorAll("img[elementtiming]"), function (n) { n.removeAttribute("elementtiming"); });
           overlay.appendChild(copy);
           overlay.style.transition = "none";
           overlay.style.opacity = 1;
           overlay.style.display = "block";
-          void overlay.offsetWidth;
-          overlay.style.transition = "opacity " + d + "s linear";
-          overlay.style.opacity = 0;
-          timer = setTimeout(function () { overlay.style.display = "none"; overlay.innerHTML = ""; }, d * 1000 + 50);
+          held = true;
         }
         if (prev) panzoom(prev, false, false);
         var p = data(cur).panzoom;
@@ -731,6 +783,20 @@
         }
         if (prev) stop(prev);
         apply(cur, { play: !!forward && !RT.editing && clicksOf(cur) === 0, replay: !!forward });
+        if (held) {
+          var off = function () { overlay.style.display = "none"; overlay.innerHTML = ""; };
+          var late = unpainted(cur), t0 = performance.now();
+          var on = function () {
+            if (turn !== turns) return;
+            RT.lastHold = Math.round(performance.now() - t0);
+            if (!fade) { off(); return; }
+            void overlay.offsetWidth;
+            overlay.style.transition = "opacity " + d + "s linear";
+            overlay.style.opacity = 0;
+            timer = setTimeout(off, d * 1000 + 50);
+          };
+          if (late.length) settle(late, on); else on();
+        }
         near();
       });
       Reveal.on("fragmentshown", function (ev) {
