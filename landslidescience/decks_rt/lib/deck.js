@@ -164,7 +164,7 @@
         var sec = fr.closest("section"), far = !sec || Math.abs(+sec.getAttribute("data-i") - i) > 3;
         if (!far) { if (!fr.getAttribute("src")) fr.src = fr.getAttribute("data-kn-live"); }
         else if (fr.getAttribute("src")) {
-          fr.setAttribute("src", "about:blank"); fr.removeAttribute("src"); fr.knShown = false;
+          fr.setAttribute("src", "about:blank"); fr.removeAttribute("src"); fr.knShown = false; fr.knLoaded = false;
           var fb = fr.parentNode.querySelector(".kn-fallback");
           if (fb) fb.style.display = "";
         }
@@ -351,7 +351,7 @@
     } else if (e.type === "live") {
       n = el("iframe", "kn-el kn-live", stack);
       n.setAttribute("data-kn-live", e.src); n.allow = "fullscreen";      // started by lives(), not by reveal
-      n.addEventListener("load", function () { if (n.getAttribute("src") && RT.liveLoaded) RT.liveLoaded(n); });
+      n.addEventListener("load", function () { n.knLoaded = !!n.getAttribute("src"); if (n.knLoaded && RT.liveLoaded) RT.liveLoaded(n); });   // knLoaded: lib/pdf.js waits for it
       if (e.fallback) {                 // shown until the page reports ready (no network, slow tiles)
         var fb = timed(frame(el("img", "kn-el kn-fallback", stack), e));
         fb.setAttribute("data-kn-src", e.fallback); fb.alt = "";
@@ -743,6 +743,15 @@
         });
         say("Key report on: press a key.");
       }
+      // The talk as a PDF, one page per click (lib/pdf.js; on the site ☰ ▸ Export PDF…).
+      RT.pdf = function (o) {
+        if (RT.pdfStart) { RT.pdfStart(o); return; }
+        if (RT.pdfAsked !== undefined) return;
+        RT.pdfAsked = o || null;
+        var sc = el("script", "", document.body);
+        sc.onerror = function () { RT.pdfAsked = undefined; sc.remove(); say("The PDF export could not be loaded (no connection?)."); };
+        sc.src = BASE + "pdf.js";
+      };
       function present(what) {
         if (RT.present) { RT.present[what](); return; }
         if (RT.presentAsked) return;

@@ -96,6 +96,7 @@
       item("Presenter window  (P)", press("p"));
       item("Clock on the slides  (T)", press("t"));
       item(document.fullscreenElement ? "Leave full screen  (F)" : "Full screen  (F)", press("f"));
+      if (window.DECK_RT && DECK_RT.pdf) item("Export PDF…", function () { close(); DECK_RT.pdf(); });   // lib/pdf.js: a page per click, the last resort
     }
     if (draft) {
       item(document.body.classList.contains("kn-editing") ? "Stop editing  (E)" : "Edit  (E)", function () {
