@@ -175,7 +175,7 @@
       <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="style">lock</label></span>
     <span class="grp" data-ctl="base"><label>Base</label><select id="bm"></select></span>
     <span class="grp" data-ctl="shadeop"><label>shading <span class="v" id="opv"></span></label><input type="range" id="op" min="0" max="100" step="1"></span>
-    <span class="grp" data-ctl="landslides"><label title="The landslide inventory, styled as on /inventory/ (dots everywhere, outlines once zoomed in). Every public record; the inventory's filters are not applied here."><input type="checkbox" id="lson"> Landslides</label>
+    <span class="grp" data-ctl="landslides"><label title="The landslide inventory, styled as on /inventory/ (dots everywhere, outlines once zoomed in). Every public record, unless the link carries the inventory's class filter (c=)."><input type="checkbox" id="lson"> Landslides</label>
       <label title="The key under the panes (landslide colours, overlay scales). Off: the link, and a slide made from it, has none; an exported image still has it."><input type="checkbox" id="lgon" checked> Key</label></span>
     <span class="grp" data-ctl="overlays"><select id="ovadd" title="Overlays from /inventory/, shown in every pane, above the shading"></select>
       <span id="ovlist"></span></span>
@@ -322,6 +322,10 @@
     // dropped.
     S.ls = Q.get('ls') === '1';
     S.nokey = Q.get('lg') === '0';               // lg=0: no key under the panes
+    // c=<n>: only these landslide classes, the bitmask /inventory/ writes for
+    // its class boxes (LS_CLASS_ORDER). A link and deck setting only: there
+    // is no control for it here. Absent = every class.
+    S.cls = /^\d+$/.test(Q.get('c') || '') ? +Q.get('c') : null;
     S.ov = {};
     (Q.get('ov') || '').split(',').forEach(function (t) {
       var m = /^([a-z0-9-]+)\.(\d+)$/.exec(t);
@@ -679,10 +683,25 @@
   // landslides are ls_colors.js's layer definitions, fed by the inventory's
   // public endpoints: every centroid once for the sheet, polygons per pane
   // by bounding box once a pane is zoomed in past the inventory's own
-  // polygon zoom. No filters: every public record shows.
+  // polygon zoom. Every public record shows, unless the link names classes (c=, see clsFC).
   var LS = { pal: null, polyZoom: 7, pts: null, loading: null, ramps: null, rampsLoading: null };
   var LS_IDS = ['polygon-fill', 'polygon-outline'].concat(LSColors.CASING_IDS, ['points', 'points-patchy']);
   var EMPTY_FC = { type: 'FeatureCollection', features: [] };
+  // The class filter (S.cls, c= in the address): the same bit per class as
+  // CLASS_ORDER in inventory/static/inventory/js/map.js, which must stay in
+  // step with this list. Applied to the data handed to each pane.
+  var LS_CLASS_ORDER = [
+    'Slow Obvious creep', 'Slow Patchy obvious creep', 'Slow Subtle creep', 'Slow Geomorph creep', 'Small slow landslide',
+    'Catastrophic Obvious creep', 'Catastrophic Patchy obvious creep', 'Catastrophic Subtle creep', 'Catastrophic Geomorph creep',
+    'Catastrophic Modern', 'Catastrophic Cryptic', 'Small catastrophic landslide', 'Catastrophic Holocene', '__unclassified__'
+  ];
+  function clsFC(fc) {
+    if (S.cls == null || !fc || !fc.features) return fc;
+    return { type: 'FeatureCollection', features: fc.features.filter(function (f) {
+      var i = LS_CLASS_ORDER.indexOf((f.properties && f.properties.landslide_class) || '__unclassified__');
+      return i < 0 || !!((S.cls >> i) & 1);
+    }) };
+  }
   function ovOn() { return OVR.rows.filter(function (r) { return S.ov[r.id] != null; }); }
   function ovLayerIds() { return ovOn().map(function (r) { return r.layerId; }); }
   function lsLoad() {
@@ -728,8 +747,13 @@
       ['landslides', 'polygons'].forEach(function (id) { if (m.getSource(id)) m.removeSource(id); });
       p.polyBox = null;
     } else {
-      if (!m.getSource('landslides')) m.addSource('landslides', { type: 'geojson', data: LS.pts });
-      if (!m.getSource('polygons')) m.addSource('polygons', { type: 'geojson', data: EMPTY_FC });
+      if (!m.getSource('landslides')) { m.addSource('landslides', { type: 'geojson', data: clsFC(LS.pts) }); p.clsShown = S.cls; }
+      if (!m.getSource('polygons')) { m.addSource('polygons', { type: 'geojson', data: EMPTY_FC }); p.polyRaw = null; }
+      if (p.clsShown !== S.cls) {            // a deck step with another class filter
+        p.clsShown = S.cls;
+        m.getSource('landslides').setData(clsFC(LS.pts));
+        if (p.polyRaw) m.getSource('polygons').setData(clsFC(p.polyRaw));
+      }
       LSColors.landslideLayers(LS.pal, { pitchMap: true }).forEach(function (def) {
         if (!m.getLayer(def.id)) m.addLayer(def, firstAnnLayer(m));
       });
@@ -747,7 +771,7 @@
   function lsPolygons(p) {
     var m = p.map;
     if (!S.ls || !LS.pts || !m || !m.getSource('polygons')) return;
-    if (m.getZoom() < LS.polyZoom) { m.getSource('polygons').setData(EMPTY_FC); p.polyBox = null; return; }
+    if (m.getZoom() < LS.polyZoom) { m.getSource('polygons').setData(EMPTY_FC); p.polyBox = null; p.polyRaw = null; return; }
     var c = m.getCenter(), wh = paneSize(p), reach = S.res * Math.max(wh[0], wh[1]) * 6;
     var dLat = reach / M, dLon = reach / (M * Math.cos(c.lat * D2R));
     var xs = [], ys = [];
@@ -765,7 +789,8 @@
       .then(function (r) { return r.json(); })
       .then(function (fc) {
         if (seq !== p.polySeq || !m.getSource('polygons')) return;     // a newer request, or switched off
-        m.getSource('polygons').setData(fc); p.polyBox = ask;
+        p.polyRaw = fc;
+        m.getSource('polygons').setData(clsFC(fc)); p.polyBox = ask;
       }).catch(function () {});
   }
   function setOverlay(id, op) {
@@ -2209,6 +2234,7 @@
     var lk = Object.keys(S.locks); if (lk.length) q.set('lk', lk.join(','));
     if (S.ls) q.set('ls', 1);
     if (S.nokey) q.set('lg', 0);
+    if (S.cls != null) q.set('c', S.cls);
     var ov = ovOn().map(function (r) { return r.id + '.' + Math.round(S.ov[r.id] * 100); });
     if (ov.length) q.set('ov', ov.join(','));
     q.set('pn', P.map(function (p) {
