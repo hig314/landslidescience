@@ -188,7 +188,7 @@
     <span class="grp frameonly" data-ctl="annot"><button id="annbtn" title="Scale bar and north arrow on the ground in every pane: settings for all panes here, angle and position per pane">Scale bar &amp; north arrow…</button></span>
     <span class="grp frameonly" data-ctl="profiles"><button id="pfbtn" title="A profile line in every pane, each drawn in an inset at one shared scale">Profiles…</button></span>
     <span class="grp" data-ctl="export"><label>Export <select id="expscale"><option value="2">2×</option><option value="4">4×</option></select></label>
-      <select id="expfmt" title="PNG is lossless; JPEG (quality 90) is several times smaller and hard to tell apart on imagery and shading"><option value="png">PNG</option><option value="jpg">JPEG</option></select>
+      <select id="expfmt" title="PNG is lossless; JPEG (quality 90) is several times smaller and hard to tell apart on imagery and shading. SVG keeps the titles, labels, profiles, key and credits as editable text and lines, with each pane's picture set in as an image (PNG, or JPEG for a smaller file)."><option value="png">PNG</option><option value="jpg">JPEG</option><option value="svg">SVG</option><option value="svgj">SVG (JPEG panes)</option></select>
       <button id="exportpng" title="The whole sheet as an image, every pane redrawn at this pixel ratio with deeper tiles">Export</button></span>
     <span class="grp" data-ctl="hide"><button id="hidectl" title="Hide the controls; titles, panes and credits stay">Hide controls</button></span>
     <span class="grp" data-ctl="link"><button id="copy">Copy link</button></span>
@@ -913,9 +913,21 @@
     }).join('');
     setTimeout(layoutGrid, 0);                 // the grid gives up the legend's height
   }
+  // Pieces of the SVG export. Text is placed by its alphabetic baseline (the
+  // one every SVG reader agrees on), offset from the canvas's 'top' or
+  // 'middle'; colours are written without rgba(), which Illustrator rejects.
+  function svgText(x, y, str, o) {
+    var dy = o.base === 'top' ? o.size * 0.8 : o.base === 'middle' ? o.size * 0.35 : 0;
+    return '<text x="' + x.toFixed(1) + '" y="' + (y + dy).toFixed(1) + '" font-size="' + o.size + '"' +
+      (o.weight ? ' font-weight="' + o.weight + '"' : '') + ' fill="' + (o.fill || '#222') + '"' +
+      (o.anchor ? ' text-anchor="' + o.anchor + '"' : '') +
+      (o.halo ? ' stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : '') + '>' + esc(str) + '</text>';
+  }
+  function svgFill(c) { return 'fill="rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')" fill-opacity="' + (c[3] / 255).toFixed(3) + '"'; }
   // The same key drawn on the export canvas, wrapped to width w; returns
-  // the height used (draw = false only measures).
-  function drawLegend(g, x0, y0, w, draw) {
+  // the height used (draw = false only measures). sv ({els, defs}), when
+  // given, receives the same key as SVG elements.
+  function drawLegend(g, x0, y0, w, draw, sv) {
     var x = x0, y = y0, lh = 15;
     g.save(); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
     function place(width) { if (x > x0 && x + width > x0 + w) { x = x0; y += lh; } var at = x; x += width; return at; }
@@ -924,6 +936,7 @@
         g.font = '600 11px system-ui, sans-serif';
         var tw = g.measureText(b.head).width, at = place(tw + 8);
         if (draw) { g.fillStyle = '#222'; g.fillText(b.head, at, y + lh / 2); }
+        if (draw && sv) sv.els.push(svgText(at, y + lh / 2, b.head, { size: 11, weight: 600, fill: '#222', base: 'middle' }));
         g.font = '11px system-ui, sans-serif';
       }
       b.items.forEach(function (it) {
@@ -939,6 +952,15 @@
           g.fillStyle = gr; g.fillRect(at + wa + 4, cy - 5, 90, 10);
           g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(at + wa + 4, cy - 5, 90, 10);
           g.fillStyle = '#333'; g.fillText(z, at + wa + 98, cy);
+          if (sv) {
+            var gid = 'lg' + sv.defs.length;
+            sv.defs.push('<linearGradient id="' + gid + '" x1="0" x2="1" y1="0" y2="0">' + it.stops.map(function (st) {
+              return '<stop offset="' + Math.max(0, Math.min(1, (st.v - it.lo) / span)).toFixed(4) + '" stop-color="rgb(' + st.rgba[0] + ',' + st.rgba[1] + ',' + st.rgba[2] +
+                     ')" stop-opacity="' + (st.rgba[3] / 255).toFixed(3) + '"/>'; }).join('') + '</linearGradient>');
+            sv.els.push(svgText(at, cy, a, { size: 11, fill: '#333', base: 'middle' }),
+              '<rect x="' + (at + wa + 4).toFixed(1) + '" y="' + (cy - 5) + '" width="90" height="10" fill="url(#' + gid + ')" stroke="#000" stroke-opacity=".25"/>',
+              svgText(at + wa + 98, cy, z, { size: 11, fill: '#333', base: 'middle' }));
+          }
           return;
         }
         var tw2 = g.measureText(it.label).width;
@@ -953,6 +975,13 @@
           g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(at, cy - 5, 12, 10);
         }
         g.fillStyle = '#333'; g.fillText(it.label, at + 15, cy);
+        if (sv) {
+          if (it.kind === 'dot') {
+            sv.els.push('<circle cx="' + (at + 6).toFixed(1) + '" cy="' + cy + '" r="5" fill="' + esc(it.fill) + '" stroke="' + esc(it.stroke || '#999') + '" stroke-width="' + (it.stroke ? 2 : 1) + '"/>');
+            if (it.dot) sv.els.push('<circle cx="' + (at + 6).toFixed(1) + '" cy="' + cy + '" r="2" fill="' + esc(it.dot) + '"/>');
+          } else sv.els.push('<rect x="' + at.toFixed(1) + '" y="' + (cy - 5) + '" width="12" height="10" ' + svgFill(it.rgba) + ' stroke="#000" stroke-opacity=".25"/>');
+          sv.els.push(svgText(at + 15, cy, it.label, { size: 11, fill: '#333', base: 'middle' }));
+        }
       });
       x += 10;
     });
@@ -2004,7 +2033,7 @@
     }
     pts.forEach(function (q) { if (q) run.push(q); else flush(); }); flush();
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(G.W) + '" height="' + Math.round(G.H) + '" font-family="system-ui, sans-serif" font-size="10">' +
-      '<rect width="100%" height="100%" fill="rgba(255,255,255,0.9)" stroke="#888" stroke-width="1"/>' +
+      '<rect width="100%" height="100%" fill="#fff" fill-opacity="0.9" stroke="#888" stroke-width="1"/>' +
       '<path d="' + fill + '" fill="' + PF_COL + '" fill-opacity="0.2"/>';
     // Every other pane's profile, faint, at the same scale, lined up with this
     // one by the panel's two alignment rules so shapes compare directly.
@@ -2261,8 +2290,15 @@
   // `scale`× and the bar and arrow redrawn larger, then copied into the sheet
   // and restored before the next. One at a time keeps GPU memory to one
   // pane's worth (a 4× pane's terrain textures are ~16 MB each).
+  // SVG (fmt svg | svgj): the same sheet with everything outside the panes
+  // as text and shapes (titles, north marks, A / A' labels, profile insets,
+  // key, credits) and each pane's picture set in as an image at `scale`x, PNG
+  // or JPEG. What is draped on the ground (scale bar, north arrow, profile
+  // line) is part of that picture. The canvas is still drawn alongside; V
+  // collects the SVG.
   async function exportPng(scale, fmt) {
     var jpg = fmt === 'jpg';
+    var V = /^svg/.test(fmt) ? { els: [], defs: [] } : null;
     if (editing) annClose();
     if (pfEditing) pfClose();
     var busy = $('busy'); busy.style.display = 'flex';
@@ -2280,15 +2316,17 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
       g.fillStyle = '#222'; g.font = '600 18px system-ui, sans-serif'; g.textBaseline = 'top';
       g.fillText(S.title || 'Untitled comparison', pad, 10);
+      if (V) V.els.push(svgText(pad, 10, S.title || 'Untitled comparison', { size: 18, weight: 600, fill: '#222', base: 'top' }));
       g.font = '12px system-ui, sans-serif'; g.fillStyle = '#555';
       var shadeName = [S.hson ? 'Hillshade' + (S.shade !== 'none' && S.hs < 1 ? ' (' + Math.round(S.hs * 100) + '%)' : '') : null,
                        { preset: 'Preset shading', slope: 'Slope' }[S.shade]].filter(Boolean).join(' over ') || 'No shading';
       var bmL = (BASEMAPS.filter(function (b) { return b.id === S.bm; })[0] || {}).label || 'no base';
-      g.fillText('Same ground scale in every pane: ' + S.res.toFixed(2) + ' m per pixel at the centre (screen) · tilt ' +
+      var caption = 'Same ground scale in every pane: ' + S.res.toFixed(2) + ' m per pixel at the centre (screen) · tilt ' +
                  Math.round(S.pitch) + '°' + (S.t3d && S.ex > 0 ? ' · vertical exaggeration ×' + S.ex.toFixed(1) : ' · flat map') + ' · ' + shadeName + ' over ' + bmL +
                  ' · sun ' + (S.sunRel ? 'from upper left of each view' : S.az + '°') + ' · bars and arrows are horizontal ground lengths' +
-                 (S.pf.on ? ' · profiles at one scale (' + pfScaleLabel() + ')' : ''),
-                 pad, 34);
+                 (S.pf.on ? ' · profiles at one scale (' + pfScaleLabel() + ')' : '');
+      g.fillText(caption, pad, 34);
+      if (V) V.els.push(svgText(pad, 34, caption, { size: 12, fill: '#555', base: 'top' }));
       var ox = pad - gr.left, oy = head - gr.top;
       var insets = await Promise.all(P.map(pfInsetImage));
       for (var pi = 0; pi < P.length; pi++) {
@@ -2311,6 +2349,34 @@
         g.restore();
         m.redraw();                             // synchronous: the buffer is still there for drawImage
         g.drawImage(m.getCanvas(), mb.left + ox, mb.top + oy, mb.width, mb.height);
+        if (V) {
+          var mc = m.getCanvas(), href;
+          if (fmt === 'svgj') {                 // JPEG has no alpha: paint the pane on white first
+            var tc = document.createElement('canvas'); tc.width = mc.width; tc.height = mc.height;
+            var tg = tc.getContext('2d'); tg.fillStyle = '#fff'; tg.fillRect(0, 0, tc.width, tc.height); tg.drawImage(mc, 0, 0);
+            href = tc.toDataURL('image/jpeg', 0.92);
+          } else href = mc.toDataURL('image/png');
+          var sx = st.right + ox - 14, sy = st.top + oy + st.height / 2;
+          V.els.push('<g id="pane' + (pi + 1) + '">',
+            svgText(st.left + ox + 6, sy, p.el.querySelector('.ttl').textContent, { size: 13, weight: 600, fill: '#222', base: 'middle' }),
+            '<g transform="translate(' + sx.toFixed(1) + ',' + sy.toFixed(1) + ') rotate(' + (-p.b).toFixed(1) + ')">' +
+              '<path d="M0,-7L3,2L0,0L-3,2Z" fill="#c00"/><path d="M0,7L3,2L0,0L-3,2Z" fill="#999"/></g>',
+            '<image x="' + (mb.left + ox).toFixed(1) + '" y="' + (mb.top + oy).toFixed(1) + '" width="' + mb.width.toFixed(1) + '" height="' + mb.height.toFixed(1) +
+              '" preserveAspectRatio="none" xlink:href="' + href + '"/>');
+          V.defs.push('<clipPath id="cp' + pi + '"><rect x="' + (mb.left + ox).toFixed(1) + '" y="' + (mb.top + oy).toFixed(1) + '" width="' + mb.width.toFixed(1) + '" height="' + mb.height.toFixed(1) + '"/></clipPath>');
+          if (S.pf.on && p.pl) {
+            V.els.push('<g clip-path="url(#cp' + pi + ')">' + [[p.pl.a, 'A'], [p.pl.b, 'A′']].map(function (e) {
+              var q = m.project(e[0]);
+              return svgText(mb.left + ox + q.x, mb.top + oy + q.y - 13, e[1], { size: 13, weight: 700, fill: '#111', anchor: 'middle', base: 'middle', halo: true });
+            }).join('') + '</g>');
+          }
+          var isv = p.el.querySelector('.pfinset svg');
+          if (insets[pi] && isv) {
+            V.els.push('<g transform="translate(' + (insets[pi].r.left + ox).toFixed(1) + ',' + (insets[pi].r.top + oy).toFixed(1) + ')">' +
+                       new XMLSerializer().serializeToString(isv) + '</g>');
+          }
+          V.els.push('</g>');
+        }
         if (S.pf.on && p.pl) {
           g.save(); g.beginPath(); g.rect(mb.left + ox, mb.top + oy, mb.width, mb.height); g.clip();
           g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -2329,22 +2395,34 @@
       }
       g.textAlign = 'left';
       g.fillStyle = '#666'; g.font = '11px system-ui, sans-serif'; g.textBaseline = 'top';
-      if (legH) drawLegend(g, pad, head + gr.height + 6, gr.width, true);
+      if (legH) drawLegend(g, pad, head + gr.height + 6, gr.width, true, V);
       var cr = $('credits').textContent.replace(/\s+/g, ' ').trim(), y = head + gr.height + 6 + (legH ? legH + 6 : 0), line = '';
       cr.split(' ').forEach(function (w) {
-        if (g.measureText(line + w).width > gr.width) { g.fillText(line, pad, y); y += 14; line = ''; }
+        if (g.measureText(line + w).width > gr.width) {
+          g.fillText(line, pad, y);
+          if (V) V.els.push(svgText(pad, y, line.trim(), { size: 11, fill: '#666', base: 'top' }));
+          y += 14; line = '';
+        }
         line += w + ' ';
       });
       g.fillText(line, pad, y);
+      if (V) V.els.push(svgText(pad, y, line.trim(), { size: 11, fill: '#666', base: 'top' }));
       // JPEG at quality 0.9: the sheet is painted on white, so no alpha is lost.
-      var blob = await new Promise(function (r) { out.toBlob(r, jpg ? 'image/jpeg' : 'image/png', jpg ? 0.9 : undefined); });
+      var blob, ext = V ? 'svg' : jpg ? 'jpg' : 'png';
+      if (V) {
+        var sw = (gr.width + 2 * pad).toFixed(1), sh = (head + gr.height + foot).toFixed(1);
+        blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + sw +
+          '" height="' + sh + '" viewBox="0 0 ' + sw + ' ' + sh + '" font-family="system-ui, -apple-system, \'Segoe UI\', Helvetica, Arial, sans-serif">' +
+          '<defs>' + V.defs.join('') + '</defs><rect width="100%" height="100%" fill="#fff"/>' + V.els.join('\n') + '</svg>\n'], { type: 'image/svg+xml;charset=utf-8' });
+      } else blob = await new Promise(function (r) { out.toBlob(r, jpg ? 'image/jpeg' : 'image/png', jpg ? 0.9 : undefined); });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = ((S.title || 'terrain-comparison').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'terrain-comparison') + '_' + scale + 'x.' + (jpg ? 'jpg' : 'png');
+      a.download = ((S.title || 'terrain-comparison').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'terrain-comparison') + '_' + scale + 'x.' + ext;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
-      track('download', { kind: 'compare_' + (jpg ? 'jpg' : 'png'), scale: scale, panes: P.length });
-      toast('Exported ' + out.width + ' × ' + out.height + ' px, ' + (blob.size / 1048576).toFixed(1) + ' MB ' + (jpg ? 'JPEG' : 'PNG'));
+      track('download', { kind: 'compare_' + (V ? fmt : ext), scale: scale, panes: P.length });
+      toast(V ? 'Exported SVG, panes at ' + scale + '× as ' + (fmt === 'svgj' ? 'JPEG' : 'PNG') + ', ' + (blob.size / 1048576).toFixed(1) + ' MB'
+              : 'Exported ' + out.width + ' × ' + out.height + ' px, ' + (blob.size / 1048576).toFixed(1) + ' MB ' + (jpg ? 'JPEG' : 'PNG'));
     } catch (err) {
       console.error(err); toast('Export failed: ' + err.message);
       P.forEach(function (p, i) {

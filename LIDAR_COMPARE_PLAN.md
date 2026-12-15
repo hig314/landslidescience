@@ -522,3 +522,14 @@ line through the mean position of the samples within 2° of it. Hig asked
 for "A end + true elevation" as the default; the default stayed `a` + `r`
 because that is how every existing link draws (true elevation flattens
 profiles from sites at different heights into slivers of one tall window).
+
+**SVG export (2026-12-15, Hig).** Two more export formats, `svg` and `svgj`:
+the same sheet, built beside the canvas in `exportPng` (`V` collects it).
+Title, caption, pane titles, north marks, A / A′ labels, the key
+(`drawLegend`'s `sv` argument) and the credits are text and shapes; each
+profile inset is its own SVG set in whole; each pane's picture is an
+`<image>` at the chosen 2× / 4× (PNG, or JPEG 0.92 painted on white for
+`svgj`). What is draped on the ground (scale bar, north arrow, profile
+line) stays in the picture. Written for Illustrator as well as browsers: no
+`rgba()` colours, text on the alphabetic baseline, `xlink:href` only (a
+second `href` would double the file).
