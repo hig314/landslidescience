@@ -167,14 +167,16 @@
     <span class="grp" data-ctl="ve"><label><input type="checkbox" id="t3d"> 3D</label>
       <label>VE <span class="v" id="exv"></span></label><input type="range" id="ex" min="0" max="100" step="1" title="Terrain exaggeration, 0 to 10×. At 0 the panes are a flat map (still tilted); profiles always read true heights.">
       <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="ex">lock</label></span>
-    <span class="grp" data-ctl="shade"><select id="mode">
-        <option value="preset">Preset</option><option value="hillshade">Hillshade</option>
-        <option value="slope">Slope</option><option value="none">No shading</option></select>
-      <label title="Sun fixed to the view (upper left of every pane) rather than to true north"><input type="checkbox" id="sunrel"> sun ↖ view</label>
+    <span class="grp" data-ctl="shade"><label for="mode" title="How the elevation model is coloured: Preset (slope ramp and 5 m bands, with relief), Slope, or not at all">DEM visualization</label><select id="mode">
+        <option value="preset">Preset</option>
+        <option value="slope">Slope</option><option value="none">None</option></select></span>
+    <span class="grp" data-ctl="shadeop"><input type="range" id="op" min="0" max="100" step="1" title="Opacity of the DEM visualization over the base layer"><span class="v" id="opv"></span></span>
+    <span class="grp" data-ctl="shade"><label title="A grey hillshade drawn over the DEM visualization (or alone, with None). Its slider sets how much of the colours shows through."><input type="checkbox" id="hson"> Shade overlay</label></span>
+    <span class="grp" data-ctl="shadeop"><input type="range" id="hs" min="0" max="100" step="1" title="Opacity of the shade overlay"><span class="v" id="hsv"></span></span>
+    <span class="grp" data-ctl="shade"><label title="Sun fixed to the view (upper left of every pane) rather than to true north"><input type="checkbox" id="sunrel"> sun ↖ view</label>
       <label>az <span class="v" id="azv"></span></label><input type="range" id="az" min="0" max="359" step="1">
       <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="style">lock</label></span>
     <span class="grp" data-ctl="base"><label>Base</label><select id="bm"></select></span>
-    <span class="grp" data-ctl="shadeop"><label>shading <span class="v" id="opv"></span></label><input type="range" id="op" min="0" max="100" step="1"></span>
     <span class="grp" data-ctl="landslides"><label title="The landslide inventory, styled as on /inventory/ (dots everywhere, outlines once zoomed in). Every public record, unless the link carries the inventory's class filter (c=)."><input type="checkbox" id="lson"> Landslides</label>
       <label title="The key under the panes (landslide colours, overlay scales). Off: the link, and a slide made from it, has none; an exported image still has it."><input type="checkbox" id="lgon" checked> Key</label></span>
     <span class="grp" data-ctl="overlays"><select id="ovadd" title="Overlays from /inventory/, shown in every pane, above the shading"></select>
@@ -290,8 +292,8 @@
   var CTL = [
     ['title', 'Page title', 'page'],
     ['mode', 'Frame / Together', 'key'], ['scale', 'Scale readout', 'key'], ['tilt', 'Tilt', 'key'],
-    ['ve', '3D and exaggeration', 'key'], ['shade', 'Shading style and sun', 'key'],
-    ['base', 'Base layer', 'key'], ['shadeop', 'Shading opacity', 'key'],
+    ['ve', '3D and exaggeration', 'key'], ['shade', 'DEM visualization, shade overlay and sun', 'key'],
+    ['base', 'Base layer', 'key'], ['shadeop', 'Visualization and shade opacity', 'key'],
     ['landslides', 'Landslides', 'key'], ['overlays', 'Overlays', 'key'],
     ['panes', 'Pane count and columns', 'key'], ['addlink', 'Add a pane from a link', 'key'],
     ['annot', 'Scale bar & north arrow', 'key'], ['profiles', 'Profiles', 'key'],
@@ -312,6 +314,16 @@
       sunRel: Q.get('sr') !== '0', az: qn('az', 315), cols: qn('cols', 0),
       locks: {}, title: Q.get('t') || null, clean: Q.get('hc') === '1'
     };
+    // Hillshade is a layer of its own above the colours: hs=<pct> (present =
+    // on). It used to be a choice in sh=; a link written then (sh=hillshade,
+    // faded by op=) reads as no colours under a hillshade at that opacity,
+    // which draws the same picture.
+    S.hson = Q.get('hs') !== null && Q.get('hs') !== '';
+    S.hs = S.hson ? Math.min(100, Math.max(0, qn('hs', 60))) / 100 : 0.6;
+    if (S.shade === 'hillshade') {
+      S.shade = 'none';
+      if (!S.hson) { S.hson = true; S.hs = S.op; }
+    }
     (Q.get('lk') || '').split(',').forEach(function (k) { if (k) S.locks[k] = true; });
     // ui= present (even empty, or "none") = a chosen subset; absent = all.
     S.ui = Q.get('ui') === null ? null
@@ -419,6 +431,21 @@
   function shadeUrl(p, i) {
     var o = Object.assign({}, PRESETS[S.shade] || PRESETS.hillshade, { az: Math.round(sunAz(p)) });
     return keyed(DemShade.url(regFor(p.ds), o), p.uid);
+  }
+  function hillUrl(p) {
+    return keyed(DemShade.url(regFor(p.ds), Object.assign({}, PRESETS.hillshade, { az: Math.round(sunAz(p)) })), p.uid);
+  }
+  // What a pane's shading is drawn from: a change in it means a rebuild.
+  function shadeSig(p, i) { return shadeUrl(p, i) + '|' + S.shade + '|' + (S.hson ? 1 : 0); }
+  // The sun moved (slider, or a rotation under a view-relative sun).
+  function reSun(p, i) {
+    p.shadeAz = Math.round(sunAz(p));
+    if (p.map.getSource('shade')) p.map.getSource('shade').setTiles([shadeUrl(p, i)]);
+    if (p.map.getSource('hill')) p.map.getSource('hill').setTiles([hillUrl(p)]);
+  }
+  function shadeOpacity(p) {
+    if (p.map.getLayer('shade')) p.map.setPaintProperty('shade', 'raster-opacity', S.op);
+    if (p.map.getLayer('hill')) p.map.setPaintProperty('hill', 'raster-opacity', S.hs);
   }
 
   var BASEMAPS = LSBasemaps.DEFAULTS.filter(function (b) { return !b.style && b.tiles; });
@@ -639,7 +666,7 @@
     if (p.exportTS) st.sources.basemap.tileSize = (st.sources.basemap.tileSize || 256) * p.exportTS / 256;
     m.addSource('base', st.sources.basemap);
     m.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-fade-duration': 0 } },
-               m.getLayer('shade') ? 'shade' : firstAnnLayer(m));
+               m.getLayer('shade') ? 'shade' : m.getLayer('hill') ? 'hill' : firstAnnLayer(m));
     restack(p);
   }
 
@@ -650,6 +677,8 @@
     if (!m || !p.loaded) return;
     if (m.getLayer('shade')) m.removeLayer('shade');
     if (m.getSource('shade')) m.removeSource('shade');
+    if (m.getLayer('hill')) m.removeLayer('hill');
+    if (m.getSource('hill')) m.removeSource('hill');
     if (m.getTerrain()) m.setTerrain(null);
     if (m.getSource('dem')) m.removeSource('dem');
     var sp = props[p.ds];
@@ -658,6 +687,13 @@
                              minzoom: 0, maxzoom: sp ? sp.max_zoom : 14 });
       m.addLayer({ id: 'shade', type: 'raster', source: 'shade',
                    paint: { 'raster-opacity': S.op, 'raster-fade-duration': 0,
+                            'raster-opacity-transition': { duration: 0, delay: 0 } } }, firstAnnLayer(m));
+    }
+    if (S.hson) {
+      m.addSource('hill', { type: 'raster', tiles: [hillUrl(p)], tileSize: p.exportTS || 256,
+                            minzoom: 0, maxzoom: sp ? sp.max_zoom : 14 });
+      m.addLayer({ id: 'hill', type: 'raster', source: 'hill',
+                   paint: { 'raster-opacity': S.hs, 'raster-fade-duration': 0,
                             'raster-opacity-transition': { duration: 0, delay: 0 } } }, firstAnnLayer(m));
     }
     p.shadeAz = Math.round(sunAz(p));
@@ -1030,10 +1066,7 @@
       P.forEach(function (p) { if (p.loaded) { autoPick(p); surveyOptions(p); } });
       // View-relative sun: a rotation re-shades, once the gesture is over.
       P.forEach(function (p, j) {
-        if (p.map && p.map.getSource('shade') && Math.round(sunAz(p)) !== p.shadeAz) {
-          p.shadeAz = Math.round(sunAz(p));
-          p.map.getSource('shade').setTiles([shadeUrl(p, j)]);
-        }
+        if (p.map && Math.round(sunAz(p)) !== p.shadeAz) reSun(p, j);
         settle(p);
       });
     }, 120);
@@ -1111,7 +1144,7 @@
     document.querySelectorAll('[data-lock]').forEach(function (cb) { cb.checked = !!S.locks[cb.dataset.lock]; });
     $('pitch').disabled = !!S.locks.tilt;
     $('ex').disabled = !!S.locks.ex; $('t3d').disabled = !!S.locks.ex;
-    ['mode', 'sunrel', 'az'].forEach(function (id) { $(id).disabled = !!S.locks.style; });
+    ['mode', 'hson', 'sunrel', 'az'].forEach(function (id) { $(id).disabled = !!S.locks.style; });
   }
 
   // ---- key ---------------------------------------------------------------------
@@ -1130,6 +1163,8 @@
     $('mode').value = S.shade; $('sunrel').checked = S.sunRel;
     $('az').value = S.az; $('azv').textContent = S.az + '°' + (S.sunRel ? ' rel' : '');
     $('op').value = Math.round(S.op * 100); $('opv').textContent = Math.round(S.op * 100) + '%';
+    $('hson').checked = S.hson; $('hs').disabled = !S.hson;
+    $('hs').value = Math.round(S.hs * 100); $('hsv').textContent = S.hson ? Math.round(S.hs * 100) + '%' : 'off';
     $('bm').value = S.bm; $('cols').value = String(S.cols); $('npanes').value = String(P.length);
     document.querySelectorAll('#seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.m === S.mode); });
     document.body.classList.toggle('frame', S.mode === 'frame');
@@ -1194,18 +1229,23 @@
     });
     function reshade() { P.forEach(function (p, j) { rebuildSources(p, j); }); syncKey(); syncUrl(); }
     $('mode').addEventListener('change', function () { S.shade = this.value; reshade(); });
+    $('hson').addEventListener('change', function () { S.hson = this.checked; reshade(); });
     $('sunrel').addEventListener('change', function () { S.sunRel = this.checked; reshade(); });
     var azT = null;
     $('az').addEventListener('input', function () {
       S.az = +this.value; syncKey(); clearTimeout(azT);
       azT = setTimeout(function () {
-        P.forEach(function (p, j) { if (p.map && p.map.getSource('shade')) { p.shadeAz = Math.round(sunAz(p)); p.map.getSource('shade').setTiles([shadeUrl(p, j)]); } });
+        P.forEach(function (p, j) { if (p.map) reSun(p, j); });
         syncUrl();
       }, 150);
     });
     $('op').addEventListener('input', function () {
       S.op = +this.value / 100; syncKey(); syncUrl();
-      P.forEach(function (p) { if (p.map && p.map.getLayer('shade')) p.map.setPaintProperty('shade', 'raster-opacity', S.op); });
+      P.forEach(function (p) { if (p.map) shadeOpacity(p); });
+    });
+    $('hs').addEventListener('input', function () {
+      S.hs = +this.value / 100; syncKey(); syncUrl();
+      P.forEach(function (p) { if (p.map) shadeOpacity(p); });
     });
     $('bm').addEventListener('change', function () {
       S.bm = this.value; P.forEach(function (p) { if (p.map && p.loaded) setBase(p); }); credits(); syncUrl();
@@ -1395,7 +1435,7 @@
   // horizontal ground metres. While its panel is open a press on it drags it
   // and any other press works the map; with the panel closed it is fixed.
   var editing = false, annSeq = 0, activePane = 0, annRedrawT = null;
-  // One fixed stack per pane, bottom to top: base, shading, scale bar, north
+  // One fixed stack per pane, bottom to top: base, shading, hillshade, scale bar, north
   // arrow, profile line. Every rebuild re-inserts layers relative to others,
   // and two rebuilds in a row (the export) left the profile under the base;
   // so after any of them the whole order is set again.
@@ -1403,7 +1443,7 @@
     var m = p.map;
     if (!m || !p.loaded) return;
     var k = p.annKey;
-    ['base', 'shade'].concat(ovLayerIds(), LS_IDS,
+    ['base', 'shade', 'hill'].concat(ovLayerIds(), LS_IDS,
       ['ann-scale-' + k, 'ann-north-' + k, 'pf-' + k + '-case', 'pf-' + k + '-line', 'pf-' + k + '-end'])
       .forEach(function (id) { if (m.getLayer(id)) m.moveLayer(id); });
   }
@@ -2142,7 +2182,8 @@
       g.fillStyle = '#222'; g.font = '600 18px system-ui, sans-serif'; g.textBaseline = 'top';
       g.fillText(S.title || 'Untitled comparison', pad, 10);
       g.font = '12px system-ui, sans-serif'; g.fillStyle = '#555';
-      var shadeName = { preset: 'Preset shading', hillshade: 'Hillshade', slope: 'Slope', none: 'No shading' }[S.shade];
+      var shadeName = [S.hson ? 'Hillshade' + (S.shade !== 'none' && S.hs < 1 ? ' (' + Math.round(S.hs * 100) + '%)' : '') : null,
+                       { preset: 'Preset shading', slope: 'Slope' }[S.shade]].filter(Boolean).join(' over ') || 'No shading';
       var bmL = (BASEMAPS.filter(function (b) { return b.id === S.bm; })[0] || {}).label || 'no base';
       g.fillText('Same ground scale in every pane: ' + S.res.toFixed(2) + ' m per pixel at the centre (screen) · tilt ' +
                  Math.round(S.pitch) + '°' + (S.t3d && S.ex > 0 ? ' · vertical exaggeration ×' + S.ex.toFixed(1) : ' · flat map') + ' · ' + shadeName + ' over ' + bmL +
@@ -2226,7 +2267,7 @@
     var q = new URLSearchParams();
     q.set('m', S.mode); q.set('res', S.res.toFixed(3)); q.set('p', Math.round(S.pitch));
     q.set('ex', Math.round(S.ex * 10)); q.set('t3d', S.t3d ? 1 : 0); q.set('sh', S.shade);
-    q.set('bm', S.bm || 'none'); q.set('op', Math.round(S.op * 100)); q.set('sr', S.sunRel ? 1 : 0); q.set('az', S.az);
+    q.set('bm', S.bm || 'none'); q.set('op', Math.round(S.op * 100)); if (S.hson) q.set('hs', Math.round(S.hs * 100)); q.set('sr', S.sunRel ? 1 : 0); q.set('az', S.az);
     if (S.title) q.set('t', S.title);
     if (S.clean) q.set('hc', 1);
     if (S.ui) q.set('ui', S.ui.join(',') || 'none');
@@ -2504,7 +2545,7 @@
     if (pfEditing) pfClose();
     if (uiPicking) uiClose();
     var was = { bm: S.bm, res: S.res, pitch: S.pitch, sv: S.sv };
-    var sigs = P.map(function (p, i) { return p.loaded ? shadeUrl(p, i) + '|' + S.shade : null; });
+    var sigs = P.map(function (p, i) { return p.loaded ? shadeSig(p, i) : null; });
     var from = P.map(function (p) { return { lat: p.lat, lon: p.lon, b: p.b }; });
     Object.keys(st.S).forEach(function (k) { S[k] = st.S[k]; });        // S keeps its identity
     S.sv = was.sv;
@@ -2531,10 +2572,10 @@
       if (!p.loaded) return;                      // a new pane sets itself up on 'load'
       p.map.setMinPitch(0); p.map.setMaxPitch(85);              // locks go back on after the move
       if (S.bm !== was.bm) setBase(p);
-      if (sigs[i] !== shadeUrl(p, i) + '|' + S.shade) rebuildSources(p, i);
+      if (sigs[i] !== shadeSig(p, i)) rebuildSources(p, i);
       else {
         applyTerrain(p);
-        if (p.map.getLayer('shade')) p.map.setPaintProperty('shade', 'raster-opacity', S.op);
+        shadeOpacity(p);
       }
       sharedLayers(p); annPane(p); pfPane(p);
     });

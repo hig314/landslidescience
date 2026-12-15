@@ -267,7 +267,7 @@ panes, profiles, per-pane shading.
 
 Spike at **`/lidar/compare/spike/`** (dev only, 404 unless DEBUG;
 `pages/lidar_compare_spike.html`, `lidar_serve.compare_spike`). URL params:
-`n` panes (1–12), `sh` preset|hillshade|slope|none, `m` frame|together, `res`
+`n` panes (1–12), `sh` preset|slope|none (`hillshade` in older links: see the end of this file), `hs` hillshade layer opacity, `m` frame|together, `res`
 m/px, `p` tilt, `ex` VE×10, `bm`, `op`, `sr`, `az`, `lk` locks, `pn` panes,
 `cache` shading-cache size. The perf box reports what is below.
 
@@ -489,3 +489,17 @@ shows one, landslides on, and its overlays this page has (a toast names the
 rest). Not yet: OPERA / NRCan / DIST / geology / shaded relief / contours
 (each needs code that lives in `map.js`), the Hugonnet smoothed variant
 (`~s`), clicking a landslide, `/inventory/<slug>/` links (no hash).
+
+**Hillshade as its own layer (2026-12-14, Hig: a way to show the Preset
+colours more faintly).** Hillshade left the `sh` list and became a second
+raster layer per pane (`hill`), directly above the colours (`shade`) and
+below the overlays, with its own opacity: `hs=<pct>`, present = on. `sh` is
+now preset | slope | none. The grammar stays additive: a link with
+`sh=hillshade&op=N` reads as `sh=none&hs=N`, the same picture (`/lidar/`'s
+*Start comparison* still writes that form). Preset and Slope keep the
+hillshade they composite into their own tile, so their look without the new
+layer is unchanged. Both controls sit under existing `ui=` ids (the box in
+`shade`, the slider in `shadeop`), so a link that offered those still offers
+the hillshade. Cost: with both layers on, each pane shades two tiles per map
+tile from one decoded elevation tile; shading throughput is the bottleneck at
+nine panes (§11).
