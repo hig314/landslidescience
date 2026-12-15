@@ -503,3 +503,22 @@ layer is unchanged. Both controls sit under existing `ui=` ids (the box in
 the hillshade. Cost: with both layers on, each pane shades two tiles per map
 tile from one decoded elevation tile; shading throughput is the bottleneck at
 nine panes (§11).
+
+**Profile alignment and modal slope (2026-12-15, Hig).** Three more fields
+on `pf=` (`pf=<mode>,<w>,<h>,<ax>,<ay>,<ms>`; absent in older links, which
+keep their look). `ax` a | m | b: the profiles coincide at A, at their
+middles, or at A′, inside a window as long as the longest line; distance
+ticks count from that point. `ay` r | t | p: the other panes' profiles are
+shifted so the middle of their height range matches the pane's own (`r`, the
+rule since round 8 and what an old link means), not at all (`t`, true
+elevation: every inset then has the same height axis), or to pass through
+the pane's profile at the alignment point (`p`). The vertical window of an
+inset now holds every profile as shifted into it (`pfShift`), and the
+tallest window sets the shared vertical scale; under `r` that is the same
+geometry as before. `ms` = 1: modal slope per profile (`pfModal`): slope at
+each sample across its two neighbours (baseline L/80), mode of a 2° Gaussian
+density on a 0.5° grid, signed A→A′; shown as its magnitude and as a dashed
+line through the mean position of the samples within 2° of it. Hig asked
+for "A end + true elevation" as the default; the default stayed `a` + `r`
+because that is how every existing link draws (true elevation flattens
+profiles from sites at different heights into slivers of one tall window).

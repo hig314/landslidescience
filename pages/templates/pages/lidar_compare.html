@@ -369,6 +369,14 @@
     var pf = (Q.get('pf') || '').split(',');
     // Scale modes: '1' = 1:1, 'v' = the profile's VE equals the 3D view's, 'f' = freeform.
     S.pf = { on: !!Q.get('pf'), mode: pf[0] === 'f' || pf[0] === 'v' ? pf[0] : '1', w: +pf[1] || 260, h: +pf[2] || 120 };
+    // Later fields of pf= (absent in older links, which keep their look):
+    // 4 where the profiles line up along the distance axis (a = at A, m = at
+    // their middles, b = at A'); 5 how their heights line up (r = mid-heights
+    // matched, t = true elevation, p = meeting at the point of field 4);
+    // 6 = 1 marks each profile's modal slope.
+    S.pf.ax = pf[3] === 'm' || pf[3] === 'b' ? pf[3] : 'a';
+    S.pf.ay = pf[4] === 't' || pf[4] === 'p' ? pf[4] : 'r';
+    S.pf.ms = pf[5] === '1';
     (Q.get('pl') || '').split(';').forEach(function (t) {
       var v = t.split(',').map(Number), p = P[v[0]];
       if (p && v.length >= 5 && v.slice(1, 5).every(isFinite)) p.pl = { a: [v[1], v[2]], b: [v[3], v[4]] };
@@ -1767,7 +1775,7 @@
   // the vertical scale equal to the horizontal (the inset's height follows);
   // freeform takes the inset's own height and states the exaggeration.
   var pfEditing = false, pfGeom = {};
-  var PF_COL = '#ffbf00';
+  var PF_COL = '#ffbf00', PF_MS = '#c2185b';
   function pfId(p) { return 'pf-' + (p.annKey || (p.annKey = ++annSeq)); }
   function gdist(a, b) {                       // metres, local equirectangular
     var la = (a[1] + b[1]) / 2 * D2R;
@@ -1869,11 +1877,19 @@
     // 'block', not '': the stylesheet hides insets by default.
     P.forEach(function (p) { if (p.el) p.el.querySelector('.pfinset').style.display = S.pf.on && p.pl && p.pfData ? 'block' : 'none'; });
     if (!live.length) return;
+    // The vertical window of an inset holds its own profile and every other
+    // one as shifted into it (pfShift); the tallest such window sets the
+    // vertical scale of them all.
     var Lmax = 0, Rmax = 10;
+    live.forEach(function (p) { Lmax = Math.max(Lmax, p.pfData.L); });
     live.forEach(function (p) {
-      var z = p.pfData.z.filter(isFinite);
-      Lmax = Math.max(Lmax, p.pfData.L);
-      if (z.length) Rmax = Math.max(Rmax, Math.max.apply(null, z) - Math.min.apply(null, z));
+      var lo = Infinity, hi = -Infinity;
+      live.forEach(function (q) {
+        var r = pfRange(q.pfData), s = pfShift(p, q);
+        if (r) { lo = Math.min(lo, r[0] + s); hi = Math.max(hi, r[1] + s); }
+      });
+      p.pfWin = isFinite(lo) ? [lo, hi] : [0, 0];
+      Rmax = Math.max(Rmax, p.pfWin[1] - p.pfWin[0]);
     });
     Rmax *= 1.12;
     var W = Math.max(140, S.pf.w), iw = W - PF_PAD.l - PF_PAD.r, hx = Lmax / iw, hv, H;
@@ -1902,9 +1918,58 @@
     return 'VE ×' + (pfGeom.ve || 1).toFixed(1);
   }
   function tickStep(span, n) { return niceRound(span / n) || 1; }
-  function pfMid(d) {
+  function pfRange(d) {
     var fin = d.z.filter(isFinite);
-    return fin.length ? (Math.max.apply(null, fin) + Math.min.apply(null, fin)) / 2 : 0;
+    return fin.length ? [Math.min.apply(null, fin), Math.max.apply(null, fin)] : null;
+  }
+  function pfMid(d) { var r = pfRange(d); return r ? (r[0] + r[1]) / 2 : 0; }
+  // Alignment. Along the distance axis every profile is placed in a window as
+  // long as the longest line: its A at the left, its A' at the right, or its
+  // middle at the middle (pfXoff = where its A falls). Heights: 'r' shifts
+  // the others so the middle of their height range matches this pane's (the
+  // first rule, what a link without the field means), 't' shifts nothing
+  // (true elevation, one axis for all), 'p' shifts them to pass through this
+  // pane's profile at the alignment point.
+  function pfXoff(d, Lmax) { return S.pf.ax === 'b' ? Lmax - d.L : S.pf.ax === 'm' ? (Lmax - d.L) / 2 : 0; }
+  function pfZat(d) {                       // height at the alignment point (nearest sample with one)
+    var k = S.pf.ax === 'b' ? PF_N : S.pf.ax === 'm' ? PF_N / 2 : 0;
+    for (var j = 0; j <= PF_N; j++) {
+      if (isFinite(d.z[k - j])) return d.z[k - j];
+      if (isFinite(d.z[k + j])) return d.z[k + j];
+    }
+    return NaN;
+  }
+  function pfShift(p, q) {                  // metres added to q's heights in p's inset
+    if (q === p || S.pf.ay === 't') return 0;
+    if (S.pf.ay === 'p') return (pfZat(p.pfData) - pfZat(q.pfData)) || 0;
+    return pfMid(p.pfData) - pfMid(q.pfData);
+  }
+  // Modal slope: the commonest slope along the line. Each sample's slope is
+  // taken across its two neighbours (a baseline of L/80); the mode is the
+  // peak of their density in angle (Gaussian kernel, 2 degrees). Signed, A
+  // to A'. x, z: the mean place of the samples within 2 degrees of it, where
+  // the line showing it is drawn through.
+  var PF_BW = 2;
+  function pfModal(d) {
+    if (d.modal !== undefined) return d.modal;
+    var z = d.z, step = d.L / PF_N, ang = [], idx = [];
+    for (var i = 1; i < PF_N; i++) {
+      if (isFinite(z[i - 1]) && isFinite(z[i + 1])) { ang.push(Math.atan2(z[i + 1] - z[i - 1], 2 * step) / D2R); idx.push(i); }
+    }
+    d.modal = null;
+    if (ang.length < 8 || !(step > 0)) return null;
+    var best = -1, deg = 0;
+    for (var a = -89; a <= 89; a += 0.5) {
+      var sum = 0;
+      for (var k = 0; k < ang.length; k++) { var u = (ang[k] - a) / PF_BW; if (u * u < 9) sum += Math.exp(-u * u / 2); }
+      if (sum > best) { best = sum; deg = a; }
+    }
+    var sx = 0, sz = 0, n = 0;
+    ang.forEach(function (t, k) {
+      if (Math.abs(t - deg) <= PF_BW && isFinite(z[idx[k]])) { sx += idx[k] * step; sz += z[idx[k]]; n++; }
+    });
+    if (n) d.modal = { deg: deg, x: sx / n, z: sz / n };
+    return d.modal;
   }
   // Polyline path of a profile, broken at voids.
   function pfPath(d, X, Y, shift) {
@@ -1921,9 +1986,11 @@
     var G = pfGeom, d = p.pfData, box = p.el.querySelector('.pfinset');
     var us = S.units === 'us', zu = us ? FT : 1, zn = us ? 'ft' : 'm';
     var du = unitFor(G.Lmax), z = d.z, fin = z.filter(isFinite);
-    var mid = fin.length ? (Math.max.apply(null, fin) + Math.min.apply(null, fin)) / 2 : 0;
-    var base = mid - G.Rmax / 2, x0 = PF_PAD.l, y1 = G.H - PF_PAD.b;
-    function X(dist) { return x0 + dist / G.hx; }
+    var win = p.pfWin || [0, 0];
+    var base = (win[0] + win[1]) / 2 - G.Rmax / 2, x0 = PF_PAD.l, y1 = G.H - PF_PAD.b;
+    var xo = pfXoff(d, G.Lmax);                       // where this profile's A falls in the shared window
+    function XW(dist) { return x0 + dist / G.hx; }    // window distance -> px
+    function X(dist) { return XW(xo + dist); }        // distance along this profile -> px
     function Y(h) { return y1 - (h - base) / G.hv; }
     var pts = z.map(function (h, i) { return isFinite(h) ? [X(d.L * i / PF_N), Y(h)] : null; });
     var path = '', fill = '', run = [];
@@ -1939,14 +2006,34 @@
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(G.W) + '" height="' + Math.round(G.H) + '" font-family="system-ui, sans-serif" font-size="10">' +
       '<rect width="100%" height="100%" fill="rgba(255,255,255,0.9)" stroke="#888" stroke-width="1"/>' +
       '<path d="' + fill + '" fill="' + PF_COL + '" fill-opacity="0.2"/>';
-    // Every other pane's profile, faint, at the same scale and shifted to this
-    // pane's mid-height so shapes compare directly (Hig, 2026-11-12).
+    // Every other pane's profile, faint, at the same scale, lined up with this
+    // one by the panel's two alignment rules so shapes compare directly.
     (live || []).forEach(function (q) {
       if (q === p || !q.pfData) return;
-      svg += '<path d="' + pfPath(q.pfData, X, Y, mid - pfMid(q.pfData)) + '" fill="none" stroke="#777" stroke-opacity="0.55" ' +
+      var qo = pfXoff(q.pfData, G.Lmax);
+      svg += '<path d="' + pfPath(q.pfData, function (t) { return XW(qo + t); }, Y, pfShift(p, q)) + '" fill="none" stroke="#777" stroke-opacity="0.55" ' +
              'stroke-width="1" stroke-linejoin="round"/>';
     });
     svg += '<path d="' + path + '" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+    // Modal slope: a line at that slope (so at the inset's exaggeration),
+    // through the stretch of the profile that has it, cut to the plot.
+    var ms = S.pf.ms ? pfModal(d) : null;
+    if (ms) {
+      var tn = Math.tan(ms.deg * D2R), ta = -ms.x, tb = d.L - ms.x;       // t = distance from the anchor
+      if (Math.abs(tn) > 1e-9) {
+        var t1 = (base - ms.z) / tn, t2 = (base + G.Rmax - ms.z) / tn;
+        ta = Math.max(ta, Math.min(t1, t2)); tb = Math.min(tb, Math.max(t1, t2));
+      }
+      if (tb > ta) {
+        svg += '<line x1="' + X(ms.x + ta).toFixed(1) + '" y1="' + Y(ms.z + ta * tn).toFixed(1) + '" x2="' + X(ms.x + tb).toFixed(1) +
+               '" y2="' + Y(ms.z + tb * tn).toFixed(1) + '" stroke="' + PF_MS + '" stroke-width="1.4" stroke-dasharray="5 3"/>';
+      }
+      // The value, in the upper corner the profile leaves free.
+      var left = ms.deg > 0;
+      svg += '<text x="' + (left ? x0 + 5 : XW(G.Lmax) - 3).toFixed(1) + '" y="' + (PF_PAD.t + 11) + '" text-anchor="' + (left ? 'start' : 'end') +
+             '" fill="' + PF_MS + '" font-weight="600" stroke="#fff" stroke-width="2.5" paint-order="stroke">modal slope ' +
+             (Math.round(Math.abs(ms.deg) * 2) / 2) + '°</text>';
+    }
     // elevation ticks (own values), distance ticks (shared)
     var es = tickStep(G.Rmax / zu, 3) * zu;
     for (var h = Math.ceil(base / es) * es; h <= base + G.Rmax + 1e-6; h += es) {
@@ -1954,15 +2041,18 @@
       svg += '<line x1="' + (x0 - 3) + '" x2="' + x0 + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#555"/>' +
              '<text x="' + (x0 - 5) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" fill="#333">' + Math.round(h / zu) + '</text>';
     }
+    // Distances count from the alignment point (zero where the profiles line
+    // up), over this profile's own extent.
     var ds = tickStep(G.Lmax / du.f, 4) * du.f;
-    for (var t = 0; t <= d.L + 1e-6; t += ds) {
-      var x = X(t);
+    var xa = S.pf.ax === 'b' ? G.Lmax : S.pf.ax === 'm' ? G.Lmax / 2 : 0;
+    for (var k = Math.ceil((xo - xa) / ds - 1e-6); xa + k * ds <= xo + d.L + 1e-6; k++) {
+      var x = XW(xa + k * ds);
       svg += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + y1 + '" y2="' + (y1 + 3) + '" stroke="#555"/>' +
-             '<text x="' + x.toFixed(1) + '" y="' + (y1 + 13) + '" text-anchor="middle" fill="#333">' + fmtLen(t / du.f) + '</text>';
+             '<text x="' + x.toFixed(1) + '" y="' + (y1 + 13) + '" text-anchor="middle" fill="#333">' + fmtLen(Math.abs(k) * ds / du.f) + '</text>';
     }
-    svg += '<line x1="' + x0 + '" x2="' + X(d.L).toFixed(1) + '" y1="' + y1 + '" y2="' + y1 + '" stroke="#555"/>' +
+    svg += '<line x1="' + X(0).toFixed(1) + '" x2="' + X(d.L).toFixed(1) + '" y1="' + y1 + '" y2="' + y1 + '" stroke="#555"/>' +
       '<line x1="' + x0 + '" x2="' + x0 + '" y1="' + PF_PAD.t + '" y2="' + y1 + '" stroke="#555"/>' +
-      '<text x="' + (x0 + 3) + '" y="' + (PF_PAD.t - 3) + '" font-weight="700">A</text>' +
+      '<text x="' + (X(0) + 3).toFixed(1) + '" y="' + (PF_PAD.t - 3) + '" font-weight="700">A</text>' +
       '<text x="' + (X(d.L) - 3).toFixed(1) + '" y="' + (PF_PAD.t - 3) + '" text-anchor="end" font-weight="700">A′</text>' +
       '<text x="' + (G.W - 4) + '" y="' + (y1 + 13) + '" text-anchor="end" fill="#333">' + du.n + '</text>' +
       '<text x="3" y="' + (PF_PAD.t - 3) + '" fill="#333">' + zn + '</text>' +
@@ -2104,18 +2194,27 @@
       '<div class="row"><label>Scale</label><select id="pf-mode"><option value="1">1:1 (true shape)</option>' +
       '<option value="v">match 3D VE</option>' +
       '<option value="f">freeform (set the height)</option></select></div>' +
+      '<div class="row"><label title="Where the profiles line up along the distance axis. Distances are counted from there. A pane\'s flip button swaps its A and A′.">Line up at</label>' +
+      '<select id="pf-ax"><option value="a">A</option><option value="m">middle</option><option value="b">A′</option></select></div>' +
+      '<div class="row"><label title="How the other panes\' profiles are placed in height. Unless true elevation is chosen, an inset\'s height axis is for its own profile only.">Heights</label>' +
+      '<select id="pf-ay"><option value="r">mid-heights matched</option><option value="p">meet at that point</option><option value="t">true elevation</option></select></div>' +
+      '<div class="row"><label title="The commonest slope along each line (slope taken over 1/80 of the line, mode of its distribution in angle), written in the inset and drawn as a dashed line at that slope through the stretch that has it"><input type="checkbox" id="pf-ms"> Modal slope</label></div>' +
       '<div class="row"><label>Units</label><select id="pf-units"><option value="m">metric</option><option value="us">statute (ft, mi)</option></select></div>' +
       '<div class="btns"><button id="pf-along" title="Every line through its pane\'s centre, along the look direction">All along view</button>' +
       '<button id="pf-reset" title="Every line back to the default length, through each pane\'s centre">Reset lines</button>' +
       '<button id="pf-done"><b>Done</b></button></div>' +
       '<div class="hint">Drag a line\'s end, or the line itself, in any pane. Every inset uses the same scale: ' +
-      'the longest line sets the horizontal, the largest relief the vertical. The other panes\' profiles are drawn faint in each, shifted to its mid-height. Drag an inset to move it in its pane; drag its corner to resize them all. ' +
+      'the longest line sets the horizontal, the largest relief the vertical. The other panes\' profiles are drawn faint in each, lined up as set above. Drag an inset to move it in its pane; drag its corner to resize them all. ' +
       'Heights are read from the pane\'s survey, Mapterhorn beyond it.</div>';
     pn.style.display = '';
     function f(id) { return document.getElementById(id); }
     f('pf-on').checked = S.pf.on; f('pf-mode').value = S.pf.mode; pfPanelSync();
     f('pf-on').onchange = function () { S.pf.on = this.checked; P.forEach(pfPane); pfRenderAll(); syncUrl(); };
     f('pf-mode').onchange = function () { S.pf.mode = this.value; pfRenderAll(); syncUrl(); };
+    f('pf-ax').value = S.pf.ax; f('pf-ay').value = S.pf.ay; f('pf-ms').checked = S.pf.ms;
+    f('pf-ax').onchange = function () { S.pf.ax = this.value; pfRenderAll(); syncUrl(); };
+    f('pf-ay').onchange = function () { S.pf.ay = this.value; pfRenderAll(); syncUrl(); };
+    f('pf-ms').onchange = function () { S.pf.ms = this.checked; pfRenderAll(); syncUrl(); };
     f('pf-units').onchange = function () { S.units = this.value; if (S.sb.len) S.sb.len = niceIn(S.sb.len); annAll(); pfRenderAll(); syncUrl(); };
     f('pf-along').onclick = function () { P.forEach(function (p) { if (p.loaded) { pfLine(p, true); pfDraw(p); pfSample(p); } }); syncUrl(); };
     f('pf-reset').onclick = function () {
@@ -2285,7 +2384,7 @@
     if (S.sb.on) q.set('sb', [+S.sb.len.toFixed(3), S.sb.seg, S.sb.th, S.sb.fs, S.sb.col].join(','));
     if (S.units === 'us') q.set('u', 'us');
     if (S.pf.on) {
-      q.set('pf', [S.pf.mode, Math.round(S.pf.w), Math.round(S.pf.h)].join(','));
+      q.set('pf', [S.pf.mode, Math.round(S.pf.w), Math.round(S.pf.h), S.pf.ax, S.pf.ay, S.pf.ms ? 1 : 0].join(','));
       var pl = [];
       P.forEach(function (p, i) {
         if (!p.pl) return;

@@ -369,6 +369,26 @@ Anchors are load-bearing: lidar_preview.html links to them.
   the controls it leaves out are hidden, and the settings they would change
   stay as its author left them.
 </p>
+<p id="compare-profiles">
+  <em>Profiles</em> draws a line A to A&prime; in every pane and its
+  elevation profile in an inset, all insets at one horizontal and one
+  vertical scale (true shape, the exaggeration of the 3D view, or a free
+  height). Each inset shows its own pane's profile in black and the other
+  panes' in grey. <em>Line up at</em> sets where they coincide along the
+  distance axis: at A, at their middles, or at A&prime;; distances are
+  counted from that point. <em>Heights</em> sets how the grey profiles are
+  placed vertically: with the middle of their height range on this pane's,
+  passing through this pane's profile at the line-up point, or at their true
+  elevation. Only with true elevation does the height axis apply to every
+  profile in the inset; otherwise it is for the pane's own.
+  <em>Modal slope</em> is the commonest slope along a line: the slope at each
+  of 160 evenly spaced samples is taken across its two neighbours (a
+  baseline of one eightieth of the line), and the mode is the peak of the
+  distribution of those slopes in angle, smoothed over 2&deg;. It is written
+  in the inset and drawn as a dashed line at that slope, through the stretch
+  of the profile that has it; the line is as steep as the profile is drawn,
+  so it follows the inset's vertical exaggeration.
+</p>
 <p>
   Scale bars and north arrows are drawn on the ground, so they foreshorten and
   follow the relief like everything else in the pane; a bar's length is a
