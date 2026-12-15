@@ -916,12 +916,23 @@
   // Pieces of the SVG export. Text is placed by its alphabetic baseline (the
   // one every SVG reader agrees on), offset from the canvas's 'top' or
   // 'middle'; colours are written without rgba(), which Illustrator rejects.
+  // Illustrator also has no paint-order (a haloed label came out as its
+  // white outline alone), so a halo is a second, stroked copy underneath;
+  // and it reports an error per generic font name (system-ui, -apple-system,
+  // Segoe UI), so the sheet names Helvetica / Arial and weights are plain
+  // "bold".
+  var SVG_FONT = 'Helvetica, Arial, sans-serif';
   function svgText(x, y, str, o) {
     var dy = o.base === 'top' ? o.size * 0.8 : o.base === 'middle' ? o.size * 0.35 : 0;
-    return '<text x="' + x.toFixed(1) + '" y="' + (y + dy).toFixed(1) + '" font-size="' + o.size + '"' +
-      (o.weight ? ' font-weight="' + o.weight + '"' : '') + ' fill="' + (o.fill || '#222') + '"' +
-      (o.anchor ? ' text-anchor="' + o.anchor + '"' : '') +
-      (o.halo ? ' stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : '') + '>' + esc(str) + '</text>';
+    var at = '<text x="' + x.toFixed(1) + '" y="' + (y + dy).toFixed(1) + '" font-size="' + o.size + '"' +
+      (o.weight ? ' font-weight="bold"' : '') + (o.anchor ? ' text-anchor="' + o.anchor + '"' : '');
+    return (o.halo ? at + ' fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round">' + esc(str) + '</text>' : '') +
+      at + ' fill="' + (o.fill || '#222') + '">' + esc(str) + '</text>';
+  }
+  // A profile inset as it goes into the SVG sheet: the sheet's font, plain bold.
+  function svgInset(el) {
+    return new XMLSerializer().serializeToString(el)
+      .replace(/ font-family="[^"]*"/, ' font-family="' + SVG_FONT + '"').replace(/font-weight="[67]00"/g, 'font-weight="bold"');
   }
   function svgFill(c) { return 'fill="rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')" fill-opacity="' + (c[3] / 255).toFixed(3) + '"'; }
   // The same key drawn on the export canvas, wrapped to width w; returns
@@ -2059,9 +2070,10 @@
       }
       // The value, in the upper corner the profile leaves free.
       var left = ms.deg > 0;
-      svg += '<text x="' + (left ? x0 + 5 : XW(G.Lmax) - 3).toFixed(1) + '" y="' + (PF_PAD.t + 11) + '" text-anchor="' + (left ? 'start' : 'end') +
-             '" fill="' + PF_MS + '" font-weight="600" stroke="#fff" stroke-width="2.5" paint-order="stroke">modal slope ' +
-             (Math.round(Math.abs(ms.deg) * 2) / 2) + '°</text>';
+      // (Two copies, the white one underneath: Illustrator has no paint-order.)
+      var mt = '<text x="' + (left ? x0 + 5 : XW(G.Lmax) - 3).toFixed(1) + '" y="' + (PF_PAD.t + 11) + '" text-anchor="' + (left ? 'start' : 'end') +
+               '" font-weight="600" ', ml = '>modal slope ' + (Math.round(Math.abs(ms.deg) * 2) / 2) + '°</text>';
+      svg += mt + 'fill="#fff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"' + ml + mt + 'fill="' + PF_MS + '"' + ml;
     }
     // elevation ticks (own values), distance ticks (shared)
     var es = tickStep(G.Rmax / zu, 3) * zu;
@@ -2373,7 +2385,7 @@
           var isv = p.el.querySelector('.pfinset svg');
           if (insets[pi] && isv) {
             V.els.push('<g transform="translate(' + (insets[pi].r.left + ox).toFixed(1) + ',' + (insets[pi].r.top + oy).toFixed(1) + ')">' +
-                       new XMLSerializer().serializeToString(isv) + '</g>');
+                       svgInset(isv) + '</g>');
           }
           V.els.push('</g>');
         }
@@ -2412,7 +2424,7 @@
       if (V) {
         var sw = (gr.width + 2 * pad).toFixed(1), sh = (head + gr.height + foot).toFixed(1);
         blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + sw +
-          '" height="' + sh + '" viewBox="0 0 ' + sw + ' ' + sh + '" font-family="system-ui, -apple-system, \'Segoe UI\', Helvetica, Arial, sans-serif">' +
+          '" height="' + sh + '" viewBox="0 0 ' + sw + ' ' + sh + '" font-family="' + SVG_FONT + '">' +
           '<defs>' + V.defs.join('') + '</defs><rect width="100%" height="100%" fill="#fff"/>' + V.els.join('\n') + '</svg>\n'], { type: 'image/svg+xml;charset=utf-8' });
       } else blob = await new Promise(function (r) { out.toBlob(r, jpg ? 'image/jpeg' : 'image/png', jpg ? 0.9 : undefined); });
       var a = document.createElement('a');
