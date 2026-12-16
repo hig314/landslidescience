@@ -162,7 +162,7 @@ one already on a slide. Also in the Reader's controls panel.
   {# ---- Tabs ---- #}
   <nav class="inv-tabs" role="tablist">
     <button class="inv-tab active" data-tab="inventory" role="tab" aria-selected="true">Inventory</button>
-    <button class="inv-tab" data-tab="refmaps" role="tab" aria-selected="false">Reference maps</button>
+    <button class="inv-tab" data-tab="refmaps" role="tab" aria-selected="false">Layers</button>
     <button class="inv-tab" data-tab="analysis" role="tab" aria-selected="false">Analysis</button>
   </nav>
 
@@ -195,7 +195,7 @@ one already on a slide. Also in the Reader's controls panel.
         <input type="checkbox" id="cb-limit-view"> Limit counts to map view
       </label>
     </li>
-    <li data-ctl="classes" class="nav-item title">
+    <li data-ctl="classes" class="nav-item title" data-fold="classes">
       Class
       <span class="class-toggle-all">
         <a href="#" id="class-all">all</a> /
@@ -305,7 +305,7 @@ one already on a slide. Also in the Reader's controls panel.
     (map.js _ft*). The list is rendered here from the vocabulary so a value
     added in the form appears as a filter on the next load.
     {% endcomment %}
-    <li data-ctl="features" class="nav-item nav-class-header" title="Must have (✓), no preference (·), or exclude (✗) each feature. Records with no features recorded count as not having any.">Landslide features</li>
+    <li data-ctl="features" class="nav-item nav-class-header" data-fold="features" title="Must have (✓), no preference (·), or exclude (✗) each feature. Records with no features recorded count as not having any.">Landslide features</li>
     <li data-ctl="features" class="nav-item filter-control ft-list" id="ft-filter">
       {% for g in feature_groups %}
         <div class="ft-group">{{ g.title }}</div>
@@ -321,7 +321,7 @@ one already on a slide. Also in the Reader's controls panel.
     </li>
 
     {# ---- Include-only checkboxes (attributes that are not features) ---- #}
-    <li data-ctl="include" class="nav-item nav-class-header">Include only</li>
+    <li data-ctl="include" class="nav-item nav-class-header" data-fold="include">Include only</li>
     <li data-ctl="include" class="nav-item filter-control">
       <label class="nav-filter-label small"><input type="checkbox" id="cb-stream"> Dammed streams</label>
       <label class="nav-filter-label small"><input type="checkbox" id="cb-site-volume"> Site-specific volume</label>
@@ -352,6 +352,8 @@ one already on a slide. Also in the Reader's controls panel.
 
     <li data-ctl="include" class="nav-item separator"></li>
 
+    {# ---- The range filters, as one folding group (sb_sections.js) ---- #}
+    <li data-ctl="sliders" class="nav-item nav-class-header" data-fold="sliders" style="font-weight:600;">Size, age and susceptibility</li>
     {# ---- Source area slider (dual: min + max bounds) ---- #}
     <li data-ctl="sliders" class="nav-item nav-class-header">Source area</li>
     <li data-ctl="sliders" class="nav-item filter-control">
@@ -428,14 +430,28 @@ one already on a slide. Also in the Reader's controls panel.
   </ul>
   </section>
 
-  {# ---- Reference maps panel: populated by JS (basemap hierarchy + overlays) ---- #}
+  {% comment %}
+  Layers panel (was "Reference maps"; the tab key is still `refmaps`, which
+  links carry). Top-level sections that fold (sb_sections.js): each header
+  says what is on inside it, so a folded section still reports itself. The
+  per-pane sections (base maps, overlays, elevation & imagery) are built into
+  #refmaps-content by map.js _paneSections, the same builder the wiper's
+  right-pane panel uses; the sections below are shared by both panes. The
+  open/closed state is remembered per browser.
+  {% endcomment %}
   <section class="inv-panel hidden" data-panel="refmaps" data-ctl="refmaps">
     <div id="refmaps-content">
       <p style="font-size:12px; color:#888; padding:10px 14px;">Loading…</p>
     </div>
-    <hr style="border:none; border-top:1px solid #e0d8ca; margin:10px 14px;">
-    <div style="padding:0 14px 10px;">
-      <div style="font-size:11px; color:#666; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">Reference layers</div>
+    <details class="sb-sec" data-sec="ext">
+      <summary title="Landslide inventories published by others, mirrored here unchanged and drawn in this inventory's colours."><span class="sb-title">Other inventories</span><span class="sb-status"></span></summary>
+      <div class="sb-body sb-pad">
+        <div id="ext-inventories"></div>
+      </div>
+    </details>
+    <details class="sb-sec" data-sec="ref">
+      <summary><span class="sb-title">Reference layers</span><span class="sb-status"></span></summary>
+      <div class="sb-body sb-pad">
       <label class="nav-filter-label small" title="Magenta: Alaska Quaternary faults and folds, statewide (DGGS DDS 3; Koehler 2013). Orange: USGS 2021 fault traces mapped at 1:10,000 on ArcticDEM (Bender &amp; Haeussler), interior and western Alaska, revising or adding to the USGS database. Blue: NSHM 2023 Alaska fault sections (Bender, Haeussler &amp; Powers), simplified model lines with slip rate, dip and rake — the one GIS source for the Susitna basin scarps. Click a line for its attributes.">
         <input type="checkbox" id="cb-faults" checked>
         Faults &amp; folds
@@ -451,14 +467,12 @@ one already on a slide. Also in the Reader's controls panel.
         Lake soundings
         <span style="color:#888; font-size:10px;">&nbsp;(depths &amp; contours)</span>
       </label>
-      <div id="ext-inventories" style="margin-top:10px;"></div>
-      <div style="font-size:11px; color:#888; margin:8px 0 2px;">
-        Susceptibility &amp; OPERA velocity moved to the
-        <strong>Overlays</strong> section (Reference maps tab) — with per-pane
-        wiper placement and opacity.
       </div>
-    </div>
-
+    </details>
+    <details class="sb-sec" data-sec="compare">
+      <summary><span class="sb-title">Compare (wiper)</span><span class="sb-status"></span></summary>
+      <div class="sb-body sb-pad" id="sec-compare"></div>
+    </details>
   </section>
 
   {# ---- Analysis panel: chart toggles + limit-counts ---- #}
@@ -850,5 +864,7 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/charts.js' %}"></script>
 {# Reader's controls (ui=), embed mode and the deck protocol; map.js calls into it. #}
 <script src="{% static 'inventory/js/embed_ui.js' %}"></script>
+{# Folding sections of the sidebar and their "what is on" notes. #}
+<script src="{% static 'inventory/js/sb_sections.js' %}"></script>
 <script src="{% static 'inventory/js/map.js' %}"></script>
 {% endblock %}

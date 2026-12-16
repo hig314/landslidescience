@@ -85,9 +85,11 @@ SOURCES = {
             'layers': {
                 'points':   {'id': 0, 'geom': 'POINT',      'label': 'Landslide points'},
                 'deposits': {'id': 4, 'geom': 'MULTIPOLYGON', 'label': 'Deposits'},
-                'flanks':   {'id': 3, 'geom': 'MULTIPOLYGON', 'label': 'Flanks'},
-                'scarps':   {'id': 1, 'geom': 'MULTILINESTRING', 'label': 'Scarps'},
-                'toes':     {'id': 2, 'geom': 'MULTILINESTRING', 'label': 'Toes'},
+                # Parts of landslides the points already mark, with no type of
+                # their own: not drawn in the zoomed-out overview.
+                'flanks':   {'id': 3, 'geom': 'MULTIPOLYGON', 'label': 'Flanks', 'overview': False},
+                'scarps':   {'id': 1, 'geom': 'MULTILINESTRING', 'label': 'Scarps', 'overview': False},
+                'toes':     {'id': 2, 'geom': 'MULTILINESTRING', 'label': 'Toes', 'overview': False},
             },
         },
         # Their own identifier, kept so a refetch updates rather than duplicates
@@ -95,6 +97,12 @@ SOURCES = {
         'id_field': 'points_id',
         'name_field': 'name',
         'primary_layer': 'points',
+        # See SYMBOL KINDS. Their movement type says catastrophic for the
+        # avalanche, fall and flow families; nothing of theirs says creeping,
+        # and most records are "S: landslide, undifferentiated", so the rest
+        # stay grey. Flanks, scarps and toes carry no type at all.
+        'symbol': {'family': {'RA': 'cat', 'FALL': 'cat', 'FLOW': 'cat'},
+                   'default': 'other'},
         # See PROMOTION RULES below.
         # The explorer (switching the Inventory tab to this source); see EXPLORE.
         'explore': {
@@ -190,6 +198,16 @@ SOURCES = {
         'id_field': 'LS_ID',
         'name_field': 'Name',
         'primary_layer': 'points',
+        # See SYMBOL KINDS. Their InSAR flag is deformation somebody measured
+        # (subtle, as Schaefer's outlines are), whatever the type. Without it,
+        # their two slope-deformation types are creep known from the ground's
+        # form; avalanches, falls and flows are catastrophic. Rock slides,
+        # earth slides and permafrost types could be either, so they stay grey.
+        'symbol': {'when': [{'field': 'deformation_insar_data', 'in': ['yes'],
+                             'kind': 'subtle'}],
+                   'family': {'SD': 'geomorph', 'RA': 'cat', 'FALL': 'cat',
+                              'FLOW': 'cat'},
+                   'default': 'other'},
         'explore': {
             'layer': 'points',
             'name_fields': ['name'],
@@ -273,17 +291,11 @@ SOURCES = {
         'licence': ('CC0 1.0 (public domain). Cite the data release and Schaefer '
                     'and others (2026), npj Natural Hazards, '
                     'doi:10.1038/s44304-026-00296-3.'),
-        # Hard yellow, outline only (Hig, 2026-11-25): yellow = subtle, as in
-        # our InSAR/subtle-creep class, but an outline so it is never confused
-        # with our yellow-FILLED subtle-creep polygons. Dark casing keeps the
-        # line visible over snow and ice, where many of these sit.
+        # Every record is deformation seen in InSAR: the "subtle" kind, a hard
+        # yellow outline over a dark casing (Hig, 2026-11-25; since 2026-12-15
+        # the look belongs to the kind, see SYMBOL KINDS, not to this source).
         'colour': '#ffd000',
-        'style': {
-            'fill_opacity': 0.01,   # near-invisible, but the fill still takes clicks
-            'line_width': 2.2,
-            'casing': '#4a3b00',
-            'ink': '#8a6a00',       # headings in text: yellow on white is unreadable
-        },
+        'symbol': {'default': 'subtle'},
         'fetch': {
             # A zipped shapefile on ScienceBase (item 684afb2cd4be020b699d9944).
             # The URL names one file version; a revised release is a new URL.
@@ -366,7 +378,140 @@ SOURCES = {
             'set': {'insar_other': True},
         },
     },
+    'usgs_belair2026': {
+        'title': 'Large slope instabilities, central and eastern Prince William Sound',
+        'short': 'USGS Belair 2026',
+        'citation': ('Belair, G.M., Lahusen, S.R., Higman, B., and Staley, D.M., 2026, '
+                     'Inventory of large slope instabilities, central and eastern '
+                     'Prince William Sound, Alaska: U.S. Geological Survey data '
+                     'release, https://doi.org/10.5066/P13FCEHC.'),
+        'url': 'https://doi.org/10.5066/P13FCEHC',
+        'licence': 'CC0 1.0 (public domain). Cite the data release.',
+        # Mapped by hand from scarps, cracks and other signs in the ground's
+        # form: the "geomorph" kind, a green outline (Hig, 2026-12-15).
+        'colour': '#3fbf4f',
+        'symbol': {'default': 'geomorph'},
+        'fetch': {
+            # One zip on ScienceBase (item 68631789d4be025653d31f05) holding two
+            # shapefiles in NAD83 / UTM 6N; `shp` names the one a layer reads.
+            'kind': 'zip_shp',
+            'layers': {
+                'instabilities': {
+                    'geom': 'MULTIPOLYGON',
+                    'label': 'Instability outlines',
+                    'url': ('https://www.sciencebase.gov/catalog/file/get/'
+                            '68631789d4be025653d31f05?f=__disk__c7%2F98%2F50%2F'
+                            'c798503c15a615d14eed9c60989ca003dfe99104'),
+                    'shp': 'cepws_instabilities.shp',
+                    'expect': 206,
+                    # Short forms of the field definitions on the release page;
+                    # the shapefile cuts the names at ten characters.
+                    'labels': {
+                        'unique_id': 'Instability id',
+                        'name': 'Name',
+                        'morph_type': 'Morphological type',
+                        'ls_feature': 'Landslide features',
+                        'ext_reason': 'Basis for the outline',
+                        'conf_delin': 'Confidence in the outline',
+                        'conf_defor': 'Confidence that it is deforming ground',
+                        'hist_defor': 'Evidence of active deformation',
+                        'descriptio': 'Description',
+                        'notes': 'Notes',
+                        'image_link': 'Image link',
+                        'prior_work': 'Prior work',
+                        'noted_by': 'Noted by',
+                        'utm_y': 'Centroid northing, UTM 6N (m)',
+                        'utm_x': 'Centroid easting, UTM 6N (m)',
+                        'shape_leng': 'Perimeter (m)',
+                        'shape_area': 'Area (m²)',
+                    },
+                },
+                # Where they looked. Drawn as a plain line that takes no clicks
+                # (`context`): it is not a record, and a clickable fill would
+                # answer every click in the Sound.
+                'studyarea': {
+                    'geom': 'MULTIPOLYGON',
+                    'label': 'Study area',
+                    'url': ('https://www.sciencebase.gov/catalog/file/get/'
+                            '68631789d4be025653d31f05?f=__disk__c7%2F98%2F50%2F'
+                            'c798503c15a615d14eed9c60989ca003dfe99104'),
+                    'shp': 'cepws_studyarea.shp',
+                    'expect': 1,
+                    'context': True,
+                    'labels': {'shape_leng': 'Perimeter (m)', 'shape_area': 'Area (m²)'},
+                },
+            },
+        },
+        'id_field': 'unique_id',
+        'name_field': 'name',
+        'primary_layer': 'instabilities',
+        'promote': {
+            'noted_in': ('Noted in the inventory of large slope instabilities in '
+                         'central and eastern Prince William Sound (Belair and '
+                         'others, 2026, U.S. Geological Survey data release), '
+                         'doi:10.5066/P13FCEHC'),
+            'id_prefix': 'instability ',
+            'details': [
+                {'label': 'Their name', 'field': 'name'},
+                {'label': 'Their description', 'field': 'descriptio', 'quote': True},
+                {'label': 'Their evidence of active deformation', 'field': 'hist_defor'},
+                {'label': 'Their prior work', 'field': 'prior_work', 'skip': r'(?i)^none$'},
+            ],
+            # They name who noticed each one; that goes across as written.
+            'noted_by_field': 'noted_by',
+        },
+    },
 }
+
+
+# ---------------------------------------------------------------------------
+# SYMBOL KINDS (Hig, 2026-12-15)
+#
+# Outside inventories are drawn in OUR colour language instead of a colour per
+# dataset; which dataset a feature belongs to is found by switching it off and
+# on. The kinds, and what each looks like, are in ls_colors.js (EXT_KINDS):
+#
+#   obvious   red      creep seen plainly in imagery
+#   subtle    yellow   deformation that took an instrument to see (InSAR)
+#   geomorph  green    known only from signs in the ground's form
+#   cat       blue     a catastrophic landslide
+#   other     grey     their record does not say which
+#
+# This is the one piece of interpretation on the mirror, it changes no stored
+# value, and it is a rule per source (`symbol`) read here and nowhere else:
+#   when     [{field, in: [lower-case values], kind}], first match wins
+#   family   {process family -> kind}, by the source's explore type field
+#   default  the kind when nothing else matched
+# The kind travels to the map as the `_kind` property (a leading underscore
+# cannot collide with a publisher column, and the popup skips it).
+# ---------------------------------------------------------------------------
+KINDS = ('obvious', 'subtle', 'geomorph', 'cat', 'other')
+
+
+def symbol_kind(sid, props):
+    sym = SOURCES[sid].get('symbol') or {}
+    for rule in sym.get('when', ()):
+        v = props.get(rule['field'])
+        if v is not None and str(v).strip().lower() in rule['in']:
+            return rule['kind']
+    fam = sym.get('family')
+    if fam:
+        tf = (SOURCES[sid].get('explore') or {}).get('type_field')
+        v = props.get(tf) if tf else None
+        if v is not None:
+            k = fam.get(family_of(sid, v))
+            if k:
+                return k
+    return sym.get('default', 'other')
+
+
+def symbol_kinds(sid):
+    """Every kind a source's rule can produce, in KINDS order (the layer
+    list's swatches)."""
+    sym = SOURCES[sid].get('symbol') or {}
+    got = {r['kind'] for r in sym.get('when', ())} | set((sym.get('family') or {}).values())
+    got.add(sym.get('default', 'other'))
+    return [k for k in KINDS if k in got]
 
 
 # ---------------------------------------------------------------------------
@@ -597,6 +742,11 @@ def noted_by_for(cur, sid, row):
     that"), else the source's `noted_by` (its compiler of record), else None,
     which CLEARS the column the draw commit filled with the promoter."""
     _, r = _rules(sid)
+    # A source that names who noticed each record (Belair 2026) is taken at
+    # its word, as written.
+    nf = r.get('noted_by_field')
+    if nf and str(row.get(nf) or '').strip():
+        return str(row.get(nf)).strip()
     f = r.get('noted_by_from')
     if f and row.get(f):
         who = _first_author(cur, row.get(f))
@@ -869,12 +1019,14 @@ def arcgis_features(service, layer_id, page=1000):
 _NP_PG = {'f': 'double precision', 'i': 'bigint', 'u': 'bigint', 'b': 'boolean'}
 
 
-def zip_shp_rows(url):
+def zip_shp_rows(url, shp=None):
     """A zipped shapefile -> (columns, rows), columns as (col, pgtype, their
     field name) and rows as (GeoJSON geometry, {col: value}). Read with pyogrio
     (GDAL in its wheel, already used by the import flow); 3D geometry is
     flattened, since a Z in a landslide outline is an artefact of their export,
-    not a measurement anyone made. Numeric fields keep their declared type."""
+    not a measurement anyone made. Numeric fields keep their declared type.
+    `shp` names the shapefile when the zip holds several. A projected file is
+    brought to longitude/latitude (rasterio, GDAL in its wheel)."""
     import os
     import tempfile
 
@@ -908,11 +1060,19 @@ def zip_shp_rows(url):
             f.write(data)
         with zipfile.ZipFile(path) as z:
             shps = [n for n in z.namelist() if n.lower().endswith('.shp')]
+        if shp:
+            shps = [n for n in shps if n.split('/')[-1].lower() == shp.lower()]
         if len(shps) != 1:
-            raise ValueError(f'expected one .shp in the zip, found {shps}')
+            raise ValueError(f'expected one .shp in the zip'
+                             f'{" named " + shp if shp else ""}, found {shps}')
         meta, _fids, geoms, fields = pyogrio.raw.read(f'/vsizip/{path}/{shps[0]}')
     finally:
         os.unlink(path)
+    crs = str(meta.get('crs') or '')
+    reproject = None
+    if crs and crs.upper() not in ('EPSG:4326', 'OGC:CRS84'):
+        from rasterio.warp import transform_geom
+        reproject = lambda g: transform_geom(crs, 'EPSG:4326', g, precision=7)
     names = list(meta['fields'])
     cols = []
     for name, dt in zip(names, meta['dtypes']):
@@ -923,6 +1083,8 @@ def zip_shp_rows(url):
         g = None
         if wkb is not None:
             g = mapping(shapely.force_2d(shapely.from_wkb(wkb)))
+            if reproject:
+                g = reproject(g)
         props = {}
         for (c, t, _), arr in zip(cols, fields):
             v = arr[i]
@@ -1001,13 +1163,15 @@ def api_external_sources(request):
                     order.append(col)
                 layers.append({'layer': layer, 'label': L['label'],
                                'geom': L['geom'], 'count': n,
+                               'context': bool(L.get('context')),
+                               'overview': L.get('overview', True),
                                'fields': fields, 'field_order': order})
             if layers:
                 out.append({
                     'id': sid, 'title': s['title'], 'short': s['short'],
                     'citation': s['citation'], 'url': s['url'],
                     'licence': s['licence'], 'colour': s['colour'],
-                    'style': s.get('style') or {},
+                    'kinds': symbol_kinds(sid),
                     'primary_layer': s['primary_layer'], 'layers': layers,
                 })
         conn.rollback()
@@ -1347,6 +1511,7 @@ def api_external(request, sid, layer):
             if hasattr(v, 'isoformat'):
                 props[k] = v.isoformat()
         props = _populated(props)
+        props['_kind'] = symbol_kind(sid, props)
         if reviews:
             props.update(reviews.get(str(props.get('ext_id')), {}))
         feats.append({'type': 'Feature',
@@ -1354,6 +1519,80 @@ def api_external(request, sid, layer):
                       'properties': props})
     return JsonResponse({'type': 'FeatureCollection', 'features': feats,
                          'truncated': truncated, 'source': sid, 'layer': layer})
+
+
+@require_http_methods(['GET'])
+def api_external_overview(request, sid, layer):
+    """One layer WHOLE, but light: for the zoomed-out map (Hig, 2026-12-15:
+    the inventories should show at any zoom). A point per record (a point on
+    the outline for a polygon, which is under a pixel at these zooms anyway),
+    their id and the symbol kind, as parallel arrays. Nothing else: a click
+    asks `record/` for the fields. A `context` layer (a study area) is sent
+    as its outline instead, lightly simplified. Cached per process and keyed
+    on the mirror's fetch time, as the explorer's payload is."""
+    import gzip
+    from django.http import HttpResponse
+    from . import views as _v
+    s = SOURCES.get(sid)
+    L = s and s['fetch']['layers'].get(layer)
+    if not L or L.get('overview') is False:
+        return JsonResponse({'error': 'unknown source or layer'}, status=404)
+    t = table_name(sid, layer)
+    conn = _get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT to_regclass(%s)", (t,))
+        if not cur.fetchone()[0]:
+            conn.rollback()
+            return JsonResponse({'error': 'not mirrored here'}, status=404)
+        cur.execute(f'SELECT max(fetched_at) FROM {t}')
+        stamp = str(cur.fetchone()[0])
+        key = f'ext_overview:{sid}/{layer}'
+        entry = _v._cache.get(key)
+        if not entry or entry.get('stamp') != stamp:
+            if L.get('context'):
+                cur.execute(f"""SELECT ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.0005), 5)
+                                  FROM {t} WHERE geom IS NOT NULL ORDER BY id""")
+                out = {'type': 'FeatureCollection', 'features': [
+                    {'type': 'Feature', 'geometry': json.loads(r[0]),
+                     'properties': {'_kind': 'other'}} for r in cur.fetchall()]}
+            else:
+                # Only the columns the source's symbol rule reads.
+                sym = s.get('symbol') or {}
+                want = [r['field'] for r in sym.get('when', ())]
+                tf = (s.get('explore') or {}).get('type_field')
+                if sym.get('family') and tf:
+                    want.append(tf)
+                cur.execute("SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = %s", (t,))
+                have = {r[0] for r in cur.fetchall()}
+                want = [c for c in dict.fromkeys(want) if c in have]
+                extra = ''.join(f', {c}' for c in want)
+                cur.execute(f"""
+                    SELECT ext_id, ST_X(p), ST_Y(p){extra}
+                      FROM (SELECT *, ST_PointOnSurface(geom) AS p FROM {t}
+                             WHERE geom IS NOT NULL) q
+                     ORDER BY id""")
+                ext, xy, kinds = [], [], []
+                for r in cur.fetchall():
+                    ext.append(r[0])
+                    xy.extend((round(r[1], 4), round(r[2], 4)))
+                    kinds.append(KINDS.index(symbol_kind(sid, dict(zip(want, r[3:])))))
+                out = {'kinds': list(KINDS), 'ext': ext, 'xy': xy, 'k': kinds}
+            body = json.dumps(out, separators=(',', ':')).encode('utf-8')
+            entry = {'stamp': stamp, 'raw': body, 'gz': gzip.compress(body, 6)}
+            _v._cache[key] = entry
+        conn.rollback()
+    finally:
+        _put_conn(conn)
+    if 'gzip' in request.META.get('HTTP_ACCEPT_ENCODING', ''):
+        resp = HttpResponse(entry['gz'], content_type='application/json')
+        resp['Content-Encoding'] = 'gzip'
+    else:
+        resp = HttpResponse(entry['raw'], content_type='application/json')
+    resp['Cache-Control'] = 'no-cache'
+    resp['Vary'] = 'Accept-Encoding'
+    return resp
 
 
 # ---------------------------------------------------------------------------

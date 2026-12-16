@@ -98,6 +98,28 @@ There is no on-map legend or floating basemap-picker — those got removed in fa
 
 **Basemap thumbnails** ship as committed static assets at `inventory/static/inventory/img/basemap-thumbs/*.{png,jpg}` (~180 KB total). The HTML template injects a `basemapThumbs` dict into `LS_CONFIG` via `{% static %}` → WhiteNoise serves them with content-hashed filenames + `Cache-Control: max-age=315360000, public, immutable`. The snapshot build sets `staticBase: './static/'` so the same machinery works in the offline bundle.
 
+## Folding sections (2026-12-15, draft in dev; `sb_sections.js`)
+
+The middle tab is labelled **Layers** (was *Reference maps*; its key, `tab=refmaps`,
+the `refmaps` control id and the `refmaps-*` class names are unchanged). It is
+six `<details class="sb-sec">` sections: Base maps, Overlays, Elevation &
+imagery, Other inventories, Reference layers, Compare (wiper). **The first
+three are per pane and come from one builder, `_paneSections(host, o)` in
+map.js**, used by the sidebar (into `#refmaps-content`), the wiper's
+right-pane panel and the analysis left-pane panel, so the three cannot drift
+(Hig, 2026-12-15); `LSSections.make()` makes the section. The last three
+apply to both panes and are written in `home.html`. Each summary's
+`.sb-status` says what is on inside: the basemap's name, or "N on" from the
+section's `_sbCount` (overlay and lidar state, per pane) or, without one,
+its ticked boxes (a show-all box is marked `data-nocount`), so a folded
+section still reports itself. State keys are scoped per panel (`base`,
+`r:base`, `l:base`); the analysis panels open on Overlays by default. On the Inventory tab an `<li data-fold>` heading (Class, Landslide
+features, Include only, Size, age and susceptibility) folds the items after
+it up to the next one; folding never changes a filter. Open/closed state is
+per browser (`localStorage['ls_sb_sections']`), not in the URL, and not read
+in embed mode. Default: Base maps open, the rest folded; Inventory groups
+all open.
+
 ## Embeds and control subsets (2026-11-22; `embed_ui.js`)
 
 The same scheme as `/lidar/compare/` (docs/LIDAR.md), for the deck brief in

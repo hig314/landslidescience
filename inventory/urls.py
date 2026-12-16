@@ -97,6 +97,8 @@ urlpatterns = [
          name='api_external_review_categories'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/$',
             external.api_external, name='api_external'),
+    re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/overview/$',
+            external.api_external_overview, name='api_external_overview'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/record/'
             r'(?P<ext_id>[^/]+)/$',
             external.api_external_record, name='api_external_record'),

@@ -36,14 +36,19 @@
         // moveend. A cap that is silently hit would look like sparse data, so the
         // row says when it truncated rather than letting the map imply a gap.
         //
-        // WHY A ZOOM FLOOR
-        // Below EXT_MIN_ZOOM a continental view would ask for every point in
-        // Alaska or Canada, hit the cap, and draw a smear that means nothing. The
-        // row stays visible and says to zoom in, because "no data here" and "too
-        // far out to ask" are different answers and the map should not conflate
-        // them.
+        // FAR AND NEAR (Hig, 2026-12-15: visible at any zoom)
+        // Below EXT_DETAIL_ZOOM a layer is drawn from its OVERVIEW: the whole
+        // layer once, a point per record with only their id and the symbol
+        // kind (api .../overview/), so a statewide view shows where their
+        // records are. A polygon is under a pixel there, so it is a small ring
+        // (an outline, as its polygon will be). From EXT_DETAIL_ZOOM in, the
+        // viewport fetch takes over, with their outlines and every field. A
+        // click on an overview dot asks for that one record.
         // -----------------------------------------------------------------------
-        var EXT_MIN_ZOOM = 7;
+        var EXT_DETAIL_ZOOM = 7;
+        var _extOv = {};            // "sid/layer" -> overview FeatureCollection
+        var _extOvWait = {};        // "sid/layer" -> true while its overview is on the way
+        var _extShown = {};         // "sid/layer" -> 'ov' | 'bbox': what the source holds now
         var _extSources = null;     // registry from api/external/
         var _extActive = {};        // "sid/layer" -> true
         var _extData = {};          // "sid/layer" -> last FeatureCollection
@@ -56,55 +61,75 @@
         function _extSrcId(k) { return 'ext-src-' + k.replace('/', '__'); }
         function _extLyrId(k, kind) { return 'ext-' + kind + '-' + k.replace('/', '__'); }
 
-        // One def builder per geometry kind, so the wiper's right pane can mirror
-        // these exactly as it mirrors faults and survey circles.
-        function _extStyleOf(k) {
-            var sid = String(k).split('/')[0];
-            var s = (_extSources || []).filter(function (x) { return x.id === sid; })[0];
-            return (s && s.style) || {};
+        function _extLayerOf(k) {
+            var parts = String(k).split('/');
+            var s = (_extSources || []).filter(function (x) { return x.id === parts[0]; })[0];
+            return (s && s.layers.filter(function (x) { return x.layer === parts[1]; })[0]) || {};
         }
 
-        function _extLayerDefs(k, geom, colour) {
-            var src = _extSrcId(k);
+        // One def builder per geometry kind, so the wiper's right pane can mirror
+        // these exactly as it mirrors faults and survey circles. Colour is by
+        // the record's kind (LSColors.EXT_KINDS), the same on every source; the
+        // third argument, once the source's own colour, is no longer read.
+        function _extLayerDefs(k, geom) {
+            var src = _extSrcId(k), C = LSColors.extKindColor;
+            var isPoint = ['==', ['geometry-type'], 'Point'];
             if (geom === 'POINT') {
                 return [{
                     id: _extLyrId(k, 'circle'), type: 'circle', source: src,
+                    layout: { 'circle-sort-key': LSColors.extKindSortKey() },
                     paint: {
-                        'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2.5, 12, 4.5, 16, 7],
-                        'circle-color': colour,
-                        'circle-opacity': 0.85,
-                        'circle-stroke-width': 1,
-                        'circle-stroke-color': '#ffffff',
-                        'circle-stroke-opacity': 0.9
+                        'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.8, 6, 2.6, 12, 4.5, 16, 7],
+                        'circle-color': C('dot'),
+                        // A record of no stated kind is context for the rest: quieter.
+                        'circle-opacity': ['match', ['get', '_kind'], 'other', 0.6, 0.92],
+                        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 3, 0.4, 7, 0.9],
+                        'circle-stroke-color': '#222222',
+                        'circle-stroke-opacity': ['match', ['get', '_kind'], 'other', 0.35, 0.85]
                     }
                 }];
             }
-            if (geom === 'MULTIPOLYGON') {
-                // A source may restyle its outlines (registry `style`): Schaefer
-                // 2026 is a hard yellow outline with no visible fill and a dark
-                // casing. The fill layer stays, near-transparent, so a click
-                // inside an outline still opens it.
-                var st = _extStyleOf(k);
-                var lw = st.line_width || 1.2;
-                var defs = [
-                    { id: _extLyrId(k, 'fill'), type: 'fill', source: src,
-                      paint: { 'fill-color': colour,
-                               'fill-opacity': st.fill_opacity != null ? st.fill_opacity : 0.18 } }
+            if (geom === 'MULTIPOLYGON' && _extLayerOf(k).context) {
+                // Where they looked, not a record: a quiet dashed line, no fill,
+                // and (see _extActiveLayers) no clicks.
+                return [
+                    { id: _extLyrId(k, 'casing'), type: 'line', source: src,
+                      paint: { 'line-color': '#222222', 'line-width': 3, 'line-opacity': 0.45 } },
+                    { id: _extLyrId(k, 'line'), type: 'line', source: src,
+                      paint: { 'line-color': '#ffffff', 'line-width': 1.3, 'line-opacity': 0.95,
+                               'line-dasharray': [3, 2] } }
                 ];
-                if (st.casing) {
-                    defs.push({ id: _extLyrId(k, 'casing'), type: 'line', source: src,
-                                paint: { 'line-color': st.casing, 'line-width': lw + 1.8,
-                                         'line-opacity': 0.55 } });
-                }
-                defs.push({ id: _extLyrId(k, 'line'), type: 'line', source: src,
-                            paint: { 'line-color': colour, 'line-width': lw, 'line-opacity': 0.95 } });
-                return defs;
             }
-            return [{
-                id: _extLyrId(k, 'line'), type: 'line', source: src,
-                paint: { 'line-color': colour, 'line-width': 2, 'line-opacity': 0.9,
-                         'line-dasharray': [3, 1.5] }
-            }];
+            if (geom === 'MULTIPOLYGON') {
+                // An outline over a dark casing, never a visible fill: a filled
+                // polygon on this map is one of ours. The fill layer stays,
+                // near-transparent, so a click inside an outline still opens it.
+                // The two ring layers draw the overview's points (far zooms).
+                var ring = ['interpolate', ['linear'], ['zoom'], 3, 2.2, 7, 4];
+                return [
+                    { id: _extLyrId(k, 'fill'), type: 'fill', source: src,
+                      paint: { 'fill-color': '#000000', 'fill-opacity': 0.01 } },
+                    { id: _extLyrId(k, 'casing'), type: 'line', source: src,
+                      paint: { 'line-color': C('casing'), 'line-width': 4, 'line-opacity': 0.55 } },
+                    { id: _extLyrId(k, 'line'), type: 'line', source: src,
+                      paint: { 'line-color': C('line'), 'line-width': 2.2, 'line-opacity': 0.95 } },
+                    { id: _extLyrId(k, 'ringcasing'), type: 'circle', source: src, filter: isPoint,
+                      paint: { 'circle-radius': ring, 'circle-color': '#000000', 'circle-opacity': 0.01,
+                               'circle-stroke-color': C('casing'), 'circle-stroke-width': 3.2,
+                               'circle-stroke-opacity': 0.55 } },
+                    { id: _extLyrId(k, 'ring'), type: 'circle', source: src, filter: isPoint,
+                      layout: { 'circle-sort-key': LSColors.extKindSortKey() },
+                      paint: { 'circle-radius': ring, 'circle-color': '#000000', 'circle-opacity': 0.01,
+                               'circle-stroke-color': C('line'), 'circle-stroke-width': 1.6 } }
+                ];
+            }
+            return [
+                { id: _extLyrId(k, 'casing'), type: 'line', source: src,
+                  paint: { 'line-color': C('casing'), 'line-width': 3.6, 'line-opacity': 0.5 } },
+                { id: _extLyrId(k, 'line'), type: 'line', source: src,
+                  paint: { 'line-color': C('line'), 'line-width': 2, 'line-opacity': 0.95,
+                           'line-dasharray': [3, 1.5] } }
+            ];
         }
 
         function _extEnsure(k, geom, colour, m) {
@@ -155,18 +180,16 @@
         function _extRefresh() {
             var keys = Object.keys(_extActive);
             if (!keys.length || !map) return;
-            var far = map.getZoom() < EXT_MIN_ZOOM;
+            var far = map.getZoom() < EXT_DETAIL_ZOOM;
             var b = map.getBounds();
             var bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
                        .map(function (v) { return v.toFixed(5); }).join(',');
             var seq = ++_extSeq;
             keys.forEach(function (k) {
-                if (far) {
-                    _extNote[k] = { far: true };
-                    _extSetData(k, { type: 'FeatureCollection', features: [] });
-                    _extRenderNotes();
-                    return;
-                }
+                var L = _extLayerOf(k);
+                // A context layer (a study area) is one small outline: the
+                // overview is all of it, at every zoom.
+                if (far || L.context) { _extOverview(k, L); return; }
                 var parts = k.split('/');
                 fetch(API_BASE + 'api/external/' + parts[0] + '/' + parts[1] + '/?bbox=' + bbox)
                     .then(function (r) { return r.ok ? r.json() : null; })
@@ -175,12 +198,57 @@
                         // would repaint the previous view's features over the new
                         // one, so late answers are dropped rather than drawn.
                         if (!fc || seq !== _extSeq || !_extActive[k]) return;
+                        _extShown[k] = 'bbox';
                         _extSetData(k, fc);
                         _extNote[k] = { n: fc.features.length, truncated: !!fc.truncated };
                         _extRenderNotes();
                     })
                     .catch(function (e) { console.error('external fetch failed', k, e); });
             });
+        }
+
+        // The whole layer, light, for the far zooms: fetched once per layer and
+        // kept; put on the map only if the view is still far when it arrives.
+        function _extOverview(k, L) {
+            if (L.overview === false) {
+                _extShown[k] = 'none';
+                _extNote[k] = { far: true };
+                _extSetData(k, { type: 'FeatureCollection', features: [] });
+                _extRenderNotes();
+                return;
+            }
+            function show() {
+                if (!_extActive[k]) return;
+                if (!L.context && map.getZoom() >= EXT_DETAIL_ZOOM) return;
+                if (_extShown[k] !== 'ov') { _extShown[k] = 'ov'; _extSetData(k, _extOv[k]); }
+                _extNote[k] = { n: _extOv[k].features.length, all: true, context: !!L.context,
+                                rings: L.geom === 'MULTIPOLYGON' && !L.context };
+                _extRenderNotes();
+            }
+            if (_extOv[k]) { show(); return; }
+            if (_extOvWait[k]) return;
+            _extOvWait[k] = true;
+            _extNote[k] = { loading: true };
+            _extRenderNotes();
+            var parts = k.split('/');
+            fetch(API_BASE + 'api/external/' + parts[0] + '/' + parts[1] + '/overview/')
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) {
+                    delete _extOvWait[k];
+                    if (!d) return;
+                    if (d.type !== 'FeatureCollection') {
+                        var feats = new Array(d.ext.length);
+                        for (var i = 0; i < d.ext.length; i++) {
+                            feats[i] = { type: 'Feature',
+                                geometry: { type: 'Point', coordinates: [d.xy[2 * i], d.xy[2 * i + 1]] },
+                                properties: { ext_id: d.ext[i], _kind: d.kinds[d.k[i]], _ov: 1 } };
+                        }
+                        d = { type: 'FeatureCollection', features: feats };
+                    }
+                    _extOv[k] = d;
+                    show();
+                })
+                .catch(function (e) { delete _extOvWait[k]; console.error('external overview failed', k, e); });
         }
 
         function _extRefreshSoon() {
@@ -195,6 +263,9 @@
                 var s = _extNote[k];
                 if (!_extActive[k]) { el.textContent = ''; return; }
                 el.textContent = s.far ? 'zoom in to load'
+                    : s.loading ? 'loading…'
+                    : s.context ? ''
+                    : s.all ? (s.n.toLocaleString() + ' in all' + (s.rings ? ' · zoom in for outlines' : ''))
                     : s.truncated ? (s.n + ' shown — zoom in for the rest')
                     : (s.n + ' in view');
             });
@@ -220,6 +291,7 @@
                 var L0 = s0 && s0.layers.filter(function (x) { return x.layer === parts[1]; })[0];
                 delete _extActive[k];
                 delete _extNote[k];
+                delete _extShown[k];
                 if (L0) {
                     _extRemove(k, L0.geom, map);
                     if (_swipe && _swipe.map) _extRemove(k, L0.geom, _swipe.map);
@@ -254,16 +326,23 @@
             var host = document.getElementById('ext-inventories');
             if (!host || !_extSources || !_extSources.length) return;
             host.innerHTML = '';
-            var h = document.createElement('div');
-            h.style.cssText = 'font-size:11px;color:#666;text-transform:uppercase;' +
-                              'letter-spacing:0.5px;margin:10px 0 4px;';
-            h.textContent = 'Other landslide inventories';
-            host.appendChild(h);
             var note = document.createElement('div');
-            note.style.cssText = 'font-size:10px;color:#999;margin-bottom:5px;line-height:1.35;';
-            note.textContent = 'Published by others and mirrored here unchanged. ' +
-                               'Click a feature to see the fields they recorded.';
+            note.style.cssText = 'font-size:10px;color:#888;margin-bottom:5px;line-height:1.35;';
+            note.textContent = 'Published by others and mirrored here unchanged. Drawn in this ' +
+                               'inventory’s colours, as outlines and small dark-edged dots; ' +
+                               'click one for the fields its publisher recorded.';
             host.appendChild(note);
+            // The key: one colour language for every source.
+            var key = document.createElement('div');
+            key.style.cssText = 'font-size:10px;color:#666;margin-bottom:7px;line-height:1.5;';
+            Object.keys(LSColors.EXT_KINDS).forEach(function (kd) {
+                var K = LSColors.EXT_KINDS[kd];
+                var row = document.createElement('div');
+                row.style.cssText = 'display:flex;align-items:center;gap:5px;';
+                row.innerHTML = _extSwatch(kd, true) + _extSwatch(kd, false) + '<span>' + esc(K.label) + '</span>';
+                key.appendChild(row);
+            });
+            host.appendChild(key);
 
             _extSources.forEach(function (s) {
                 var box = document.createElement('div');
@@ -279,6 +358,7 @@
                 if (s.layers.length > 1) {
                     all = document.createElement('input');
                     all.type = 'checkbox';
+                    all.setAttribute('data-nocount', '1');
                     all.title = 'Show or hide every layer of this inventory';
                     all.style.margin = '0';
                     title.appendChild(all);
@@ -289,13 +369,14 @@
                     all.checked = on === rows.length;
                     all.indeterminate = on > 0 && on < rows.length;
                 }
+                // The kinds this source's records come out as, as swatches in the
+                // form its main layer is drawn in.
+                var primary = s.layers.filter(function (x) { return x.layer === s.primary_layer; })[0] || s.layers[0];
                 var sw = document.createElement('span');
-                sw.style.cssText = (s.style && s.style.casing)
-                    // Outline-only source: the swatch is an outline too.
-                    ? 'width:8px;height:8px;flex:none;background:transparent;border:2px solid ' +
-                      s.colour + ';box-shadow:0 0 0 1px ' + s.style.casing + ';'
-                    : 'width:9px;height:9px;border-radius:50%;flex:none;background:' +
-                      s.colour + ';border:1px solid #fff;box-shadow:0 0 0 1px #bbb;';
+                sw.style.cssText = 'display:inline-flex;gap:2px;flex:none;';
+                sw.innerHTML = (s.kinds || []).map(function (kd) {
+                    return _extSwatch(kd, primary.geom !== 'POINT');
+                }).join('');
                 title.appendChild(sw);
                 var a = document.createElement('a');
                 a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
@@ -351,6 +432,16 @@
             });
         }
 
+        // A key swatch for one kind: an outline (their polygons) or a dot.
+        function _extSwatch(kd, outline) {
+            var K = LSColors.EXT_KINDS[kd] || LSColors.EXT_KINDS.other;
+            return outline
+                ? '<span title="' + esc(K.label) + '" style="display:inline-block;width:7px;height:7px;flex:none;' +
+                  'border:2px solid ' + K.line + ';box-shadow:0 0 0 1px ' + K.casing + ';"></span>'
+                : '<span title="' + esc(K.label) + '" style="display:inline-block;width:8px;height:8px;flex:none;' +
+                  'border-radius:50%;background:' + K.dot + ';border:1px solid #222;"></span>';
+        }
+
         // Switch one mirrored layer on or off on both panes. The caller refreshes,
         // so turning a whole source on fetches once rather than once per layer.
         function _extToggle(r, s, on) {
@@ -361,6 +452,7 @@
             } else {
                 delete _extActive[r.k];
                 delete _extNote[r.k];
+                delete _extShown[r.k];
                 _extRemove(r.k, r.L.geom, map);
                 if (_swipe && _swipe.map) _extRemove(r.k, r.L.geom, _swipe.map);
                 r.st.textContent = '';
@@ -790,14 +882,14 @@
                 if (c === 'id' || c === 'fetched_at' || c.charAt(0) === '_') return;
                 rows += '<div style="margin:1px 0;display:flex;gap:6px;">' +
                         '<span style="color:#888;flex:none;">' + esc(L.fields[c] || c) + ':</span>' +
-                        '<span>' + esc(_extShowVal(v)) + '</span></div>';
+                        '<span style="min-width:0;overflow-wrap:anywhere;">' + esc(_extShowVal(v)) + '</span></div>';
             });
             // Only the FIELD LIST scrolls. The heading says whose data this is and
             // the footer carries the citation both licences require, so neither
             // may scroll out of sight -- and a records-long panel that opened
             // somewhere in its own middle was doing exactly that.
             var html = '<div style="font:12px/1.4 system-ui,sans-serif;max-width:300px;">' +
-                '<div style="font-weight:600;color:' + ((s.style && s.style.ink) || s.colour) + ';margin-bottom:3px;">' +
+                '<div style="font-weight:600;color:#444;margin-bottom:3px;">' +
                     esc(s.short) + ' · ' + esc(L.label) + '</div>' +
                 (window._isInventoryEditor ? '<div class="ext-review"></div>' : '') +
                 '<div class="ext-fields" style="max-height:280px;overflow:auto;">' +
@@ -860,7 +952,7 @@
                 var s = _extSources.filter(function (x) { return x.id === parts[0]; })[0];
                 if (!s) return;
                 var L = s.layers.filter(function (x) { return x.layer === parts[1]; })[0];
-                if (!L) return;
+                if (!L || L.context) return;
                 _extLayerDefs(k, L.geom, s.colour).forEach(function (d) {
                     out.push({ id: d.id, s: s, L: L });
                 });
@@ -879,7 +971,19 @@
                 handler: function (f, e) {
                     var lid = f.layer && f.layer.id;
                     var m = _extActiveLayers().filter(function (x) { return x.id === lid; })[0];
-                    if (m) _extPopup({ features: [f], lngLat: e.lngLat }, m.s, m.L);
+                    if (!m) return;
+                    var p = f.properties || {};
+                    if (!p._ov) { _extPopup({ features: [f], lngLat: e.lngLat }, m.s, m.L); return; }
+                    // An overview dot carries only their id: ask for the record.
+                    if (p.ext_id === undefined || p.ext_id === null) return;
+                    fetch(API_BASE + 'api/external/' + m.s.id + '/' + m.L.layer + '/record/' +
+                          encodeURIComponent(p.ext_id) + '/', { credentials: 'same-origin' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (d) {
+                            if (!d || !d.properties) return;
+                            _extPopup({ features: [{ properties: d.properties }], lngLat: e.lngLat }, m.s, m.L);
+                        })
+                        .catch(function (err) { console.error('external record failed', err); });
                 }
             });
             map.on('moveend', _extRefreshSoon);

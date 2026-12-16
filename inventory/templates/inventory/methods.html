@@ -150,7 +150,49 @@
     from their data dictionary, and long decimals are rounded in the popup
     only.
   </li>
+  <li>
+    <strong>Large slope instabilities, central and eastern Prince William
+    Sound</strong> &mdash; Belair, G.M., Lahusen, S.R., Higman, B., and Staley,
+    D.M., 2026, <em>Inventory of large slope instabilities, central and
+    eastern Prince William Sound, Alaska</em>, U.S. Geological Survey data
+    release,
+    <a href="https://doi.org/10.5066/P13FCEHC" target="_blank" rel="noopener">doi:10.5066/P13FCEHC</a>.
+    206 hand-mapped outlines of bedrock instabilities, and the outline of the
+    area they searched (drawn as a dashed line). CC0 (public domain). The
+    shapefile is in NAD83 / UTM zone 6N and is re-projected for display; its
+    field names, cut at ten characters, are shown with short labels taken
+    from the release&rsquo;s field definitions.
+  </li>
 </ul>
+<p>
+  <strong>How they are drawn on the map.</strong> Outside records use this
+  inventory&rsquo;s colours, by what kind of landslide the publisher&rsquo;s
+  own fields describe, not a colour per dataset: red for obvious creep, yellow
+  for subtle creep that took a measurement to see, green for an instability
+  known only from signs in the shape of the ground, blue for a catastrophic
+  landslide, and grey where their record does not say. They are told from our
+  records by form: theirs are outlines over a dark casing and small
+  dark-edged dots, ours are filled polygons and larger dots. The kind is
+  assigned by one fixed rule per source in this site&rsquo;s code
+  (<code>inventory/external.py</code>) and changes nothing in the mirrored
+  record:
+</p>
+<ul>
+  <li>Schaefer and others (2026): every outline is yellow (deformation seen in
+    PSInSAR).</li>
+  <li>Belair and others (2026): every outline is green (mapped from scarps,
+    cracks and other signs in the ground).</li>
+  <li>Canadian database: yellow where they flag deformation in InSAR, whatever
+    the type; otherwise green for their two slope-deformation types, blue for
+    avalanches, falls, flows and floods, and grey for the rest (rock slides,
+    earth slides and permafrost types, which may be slow or sudden).</li>
+  <li>Alaska DGGS: blue for their avalanche, fall and flow types, grey for the
+    rest, most of which they record as &ldquo;landslide, undifferentiated&rdquo;.</li>
+</ul>
+<p>
+  Zoomed out, each record is one dot, or a small ring for an inventory of
+  outlines; from zoom 7 in, the outlines themselves are drawn.
+</p>
 <p>
   The Inventory tab can also <strong>show one of these inventories in place of
   ours</strong>, with filters on their own fields. Their points are coloured by

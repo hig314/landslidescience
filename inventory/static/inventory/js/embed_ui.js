@@ -40,7 +40,7 @@
         { id: 'features',   label: 'Landslide features filter', tab: 'inventory' },
         { id: 'include',    label: 'Include-only boxes', tab: 'inventory' },
         { id: 'sliders',    label: 'Area, volume, age and susceptibility sliders', tab: 'inventory' },
-        { id: 'refmaps',    label: 'Reference maps tab (basemaps, overlays, wiper, lidar)', tab: 'refmaps' },
+        { id: 'refmaps',    label: 'Layers tab (basemaps, overlays, wiper, lidar)', tab: 'refmaps' },
         { id: 'analysis',   label: 'Analysis tab', tab: 'analysis' },
         { id: 'zoom',       label: 'Zoom buttons', sel: '.maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in)' },
         { id: 'goto',       label: 'Go to coordinates', sel: '.ls-goto' },

@@ -5,6 +5,7 @@
     python manage.py fetch_external_inventory canada_pcld --dry-run
     python manage.py fetch_external_inventory --all
     python manage.py fetch_external_inventory usgs_schaefer2026   # zipped shapefile
+    python manage.py fetch_external_inventory usgs_belair2026     # two shapefiles in one zip
 
 Each source in `inventory/external.py`'s registry gets one table per layer,
 whose columns are the columns the publisher ships. Nothing is translated on
@@ -131,7 +132,7 @@ class Command(BaseCommand):
     def _zip_shp(self, sid, s, layer, o):
         L = s['fetch']['layers'][layer]
         self.stdout.write(f'  {layer}: downloading zipped shapefile')
-        cols, rows = external.zip_shp_rows(L['url'])
+        cols, rows = external.zip_shp_rows(L['url'], L.get('shp'))
         self.stdout.write(f'    {len(cols)} fields, {len(rows)} features')
         # A static file has no service to ask for its count, so the registry
         # carries the count the publisher states; a short read is refused for

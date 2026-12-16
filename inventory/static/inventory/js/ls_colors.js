@@ -267,6 +267,37 @@
     '#e6550d', '#31a354'];
   var EXT_BLANK = '#c9c5bd';
 
+  // ---- outside inventories on the map: OUR colour language, by kind ------
+  // (Hig, 2026-12-15.) A mirrored record is drawn by what kind of landslide
+  // its publisher's fields say it is (inventory/external.py SYMBOL KINDS
+  // sends `_kind`), not by which dataset it came from. `dot` is the fill of
+  // a point and is the colour our own dot of that kind has; `line` is the
+  // outline of a polygon, saturated because a line has to carry the colour
+  // on a few pixels, over a dark `casing`. Ours stay told apart by form: our
+  // polygons are filled and our dots have a white edge and a glow; theirs
+  // are outlines, and smaller dots with a dark edge.
+  var EXT_KINDS = {
+    obvious:  { dot: DEFAULTS.obvious,   line: '#ff5a4d', casing: '#4a0d0b', label: 'obvious creep' },
+    subtle:   { dot: DEFAULTS.subtle,    line: '#ffd000', casing: '#4a3b00', label: 'subtle creep (measured, as by InSAR)' },
+    geomorph: { dot: DEFAULTS.geomorph,  line: '#4fd35f', casing: '#0f3d16', label: 'geomorphic signs only' },
+    cat:      { dot: DEFAULTS.catModern, line: '#6f9bf0', casing: '#0f1f47', label: 'catastrophic' },
+    other:    { dot: '#c9c5bd',          line: '#d8d4cc', casing: '#333333', label: 'their record does not say' }
+  };
+  var EXT_KIND_ORDER = ['other', 'geomorph', 'cat', 'subtle', 'obvious'];   // drawn bottom to top
+  // A paint expression on `_kind`: which = 'dot' | 'line' | 'casing'.
+  function extKindColor(which) {
+    var e = ['match', ['get', '_kind']];
+    Object.keys(EXT_KINDS).forEach(function (k) { if (k !== 'other') e.push(k, EXT_KINDS[k][which]); });
+    e.push(EXT_KINDS.other[which]);
+    return e;
+  }
+  function extKindSortKey() {
+    var e = ['match', ['get', '_kind']];
+    EXT_KIND_ORDER.forEach(function (k, i) { if (k !== 'other') e.push(k, i); });
+    e.push(0);
+    return e;
+  }
+
   // ---- glacier extents: colour by YEAR of the observation ----------------
   // /glaciers/ draws every dated outline and terminus line with one ramp, so
   // a retreat reads as a colour sequence whichever source a line came from.
@@ -308,6 +339,9 @@
     GLACIER_YEAR_STOPS: GLACIER_YEAR_STOPS,
     glacierYearColor: glacierYearColor,
     glacierYearCss: glacierYearCss,
+    EXT_KINDS: EXT_KINDS,
+    extKindColor: extKindColor,
+    extKindSortKey: extKindSortKey,
     EXT_FAMILIES: EXT_FAMILIES,
     EXT_CATEGORICAL: EXT_CATEGORICAL,
     EXT_BLANK: EXT_BLANK,

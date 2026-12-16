@@ -1988,23 +1988,20 @@
         var rm = document.getElementById('refmaps-content');
         if (rm) {
             rm.innerHTML = '';
-            if (window._isInventoryEditor) rm.appendChild(_buildQmsSearchUI());
-            REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-                var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-                if (!inCat.length) return;
-                var hdr = document.createElement('div');
-                hdr.className = 'refmaps-category'; hdr.textContent = cat;
-                rm.appendChild(hdr);
-                var grid = document.createElement('div');
-                grid.className = 'refmaps-grid';
-                inCat.forEach(function (bm) { grid.appendChild(_buildBasemapCard(bm)); });
-                rm.appendChild(grid);
+            // The per-pane sections (base maps, overlays, elevation & imagery)
+            // come from the builder the two pane panels use: _paneSections.
+            _paneSections(rm, {
+                scope: '', side: 'left', card: _buildBasemapCard,
+                qms: !!window._isInventoryEditor,
+                // Lidar DEMs + editor GeoTIFF uploads share one zoom-gated
+                // section; _buildRasterUI nests the upload UI inside itself.
+                rasters: _buildRasterUI,
+                hint: 'Semi-transparent rasters over the basemap. With a wiper added, these ' +
+                      'control the LEFT side; the wiper’s own panel controls the right.'
             });
-            rm.appendChild(_buildSwipeUI());   // swipe/compare controls
-            rm.appendChild(_buildOverlaysUI()); // susceptibility + OPERA raster overlays
-            // Lidar DEMs + editor GeoTIFF uploads share one zoom-gated section;
-            // _buildRasterUI nests the (editor-only) upload UI inside itself.
-            rm.appendChild(_buildRasterUI());
+            var cmp = document.getElementById('sec-compare');
+            if (cmp) { cmp.innerHTML = ''; cmp.appendChild(_buildSwipeUI()); }
+            else rm.appendChild(_buildSwipeUI());
             _lidarFetch();
             _extEnsureRegistry();
         }
@@ -2056,7 +2053,7 @@
                     'style="flex:1;font-size:13px;padding:4px 8px;border:1px solid #ccc;border-radius:3px;">' +
                 '<button id="qms-box-go" type="button" style="font-size:13px;padding:4px 12px;border:1px solid #bbb;border-radius:3px;background:#f4f4f4;cursor:pointer;">Search</button>' +
             '</div>' +
-            '<div style="padding:0 10px 6px;font-size:11px;color:#999;line-height:1.35;">Raster/TMS layers. Only EPSG:3857 aligns on this map (others flagged). Added layers appear in the Reference-maps panel.</div>' +
+            '<div style="padding:0 10px 6px;font-size:11px;color:#999;line-height:1.35;">Raster/TMS layers. Only EPSG:3857 aligns on this map (others flagged). Added layers appear under Base maps in the Layers tab.</div>' +
             '<div id="qms-box-results" style="flex:1;overflow:auto;border-top:1px solid #eee;"></div>';
         var host = (document.getElementById('hist-panel') && document.getElementById('hist-panel').parentNode)
                    || (document.getElementById('map') && document.getElementById('map').parentNode)
@@ -3065,29 +3062,71 @@
         });
     }
 
-    // Sidebar Overlays section — controls the LEFT (main) pane; the wiper's
-    // right pane gets an identical section in its own floating panel.
-    function _buildOverlaysUI() {
-        var wrap = document.createElement('div');
-        wrap.style.cssText = 'margin-top:12px;';
-        var hdr = document.createElement('div');
-        hdr.className = 'refmaps-category'; hdr.textContent = 'Overlays';
-        wrap.appendChild(hdr);
-        var hint = document.createElement('div');
-        hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:5px;line-height:1.35;';
-        hint.textContent = 'Semi-transparent rasters over the basemap. With a wiper added, these ' +
-                           'control the LEFT side; the wiper’s own panel controls the right.';
-        wrap.appendChild(hint);
-        _ovRenderGrouped(wrap, 'left');
-        return wrap;
+    // The per-pane sections of a layer panel, built once for all three places
+    // that show them: the sidebar's Layers tab (left pane), the wiper's
+    // right-pane panel, and the analysis left-pane panel. Folding, the
+    // remembered open state and each header's "what is on" note are
+    // sb_sections.js; `scope` keeps each panel's state apart ('' sidebar,
+    // 'r:' right, 'l:' left panel).
+    //   o.side       'left' | 'right': the pane the overlay rows control
+    //   o.ovScope    _ovRowSync scope, when a second panel shows the same side
+    //   o.card       basemap card builder for that pane
+    //   o.qms        show the editor's QuickMapServices search
+    //   o.axesOnly   list only overlays that can be an analysis axis
+    //   o.rasters    builder of the elevation & imagery list, or none
+    //   o.hint       a line above the overlay groups
+    //   o.openOverlays  overlays unfolded and base maps folded by default
+    //                   (the analysis panels, where the overlay is the point)
+    function _paneSections(host, o) {
+        var S = window.LSSections;
+        var base = S.make(o.scope + 'base', 'Base maps', !o.openOverlays);
+        if (o.qms) base.body.appendChild(_buildQmsSearchUI());
+        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
+            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
+            if (!inCat.length) return;
+            var hdr = document.createElement('div');
+            hdr.className = 'refmaps-category'; hdr.textContent = cat;
+            base.body.appendChild(hdr);
+            var grid = document.createElement('div');
+            grid.className = 'refmaps-grid';
+            inCat.forEach(function (bm) { grid.appendChild(o.card(bm)); });
+            base.body.appendChild(grid);
+        });
+        host.appendChild(base.el);
+
+        var ov = S.make(o.scope + 'overlays', 'Overlays', !!o.openOverlays);
+        if (o.hint) {
+            var hint = document.createElement('div');
+            hint.style.cssText = 'font-size:11px;color:#777;margin:4px 14px 5px;line-height:1.35;';
+            hint.textContent = o.hint;
+            ov.body.appendChild(hint);
+        }
+        _ovRenderGrouped(ov.body, o.side, o.ovScope, o.axesOnly);
+        // The header's count comes from the overlay state, not from ticked
+        // boxes: a row has option boxes of its own.
+        ov.el._sbCount = function () {
+            return OVERLAYS.filter(function (x) {
+                return _ovState[x.id] && _ovState[x.id][o.side];
+            }).length;
+        };
+        host.appendChild(ov.el);
+
+        if (o.rasters) {
+            var ra = S.make(o.scope + 'rasters', 'Elevation & imagery', false);
+            ra.body.appendChild(o.rasters());
+            ra.el._sbCount = function () {
+                var n = Object.keys(o.side === 'right' ? _lidarActiveR : _lidarActive).length;
+                if (o.side === 'left' && _traceActive && typeof _traceActive === 'object')
+                    n += Object.keys(_traceActive).length;
+                return n;
+            };
+            host.appendChild(ra.el);
+        }
+        S.sync();
     }
 
     function _buildSwipeUI() {
         var wrap = document.createElement('div');
-        wrap.style.cssText = 'margin-top:12px;';
-        var hdr = document.createElement('div');
-        hdr.className = 'refmaps-category'; hdr.textContent = 'Compare (wiper)';
-        wrap.appendChild(hdr);
         var hint = document.createElement('div');
         hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:5px;line-height:1.35;';
         hint.textContent = 'Split the map with a draggable divider. A panel appears on the right ' +
@@ -3182,23 +3221,9 @@
                              : 'Controls the right side of the divider. The left sidebar controls the left.';
         p.appendChild(hint);
 
-        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-            if (!inCat.length) return;
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category'; hdr.textContent = cat;
-            p.appendChild(hdr);
-            var grid = document.createElement('div');
-            grid.className = 'refmaps-grid';
-            inCat.forEach(function (bm) { grid.appendChild(_wiperBasemapCard(bm)); });
-            p.appendChild(grid);
-        });
-
-        var ovHdr = document.createElement('div');
-        ovHdr.className = 'refmaps-category'; ovHdr.textContent = 'Overlays';
-        p.appendChild(ovHdr);
-        _ovRenderGrouped(p, 'right', null, an);
-        p.appendChild(_buildRasterUIRight());
+        _paneSections(p, { scope: 'r:', side: 'right', card: _wiperBasemapCard,
+                           axesOnly: an, rasters: _buildRasterUIRight,
+                           openOverlays: an });
     }
     function _wiperPanelShow() {
         _wiperPanelEnsure().style.display = '';
@@ -3242,7 +3267,7 @@
         title.textContent = 'Left pane · x axis';
         var x = document.createElement('button');
         x.type = 'button'; x.textContent = '✕';
-        x.title = 'Hide this panel (the sidebar’s Reference maps tab controls the left pane too)';
+        x.title = 'Hide this panel (the sidebar’s Layers tab controls the left pane too)';
         x.style.cssText = 'border:none;background:none;font-size:15px;color:#888;cursor:pointer;padding:0 2px;';
         x.addEventListener('click', function () { _leftPanelHidden = true; _leftPanelHide(); });
         head.appendChild(title); head.appendChild(x);
@@ -3252,22 +3277,8 @@
         hint.textContent = 'Controls the left side of the divider. Its one overlay is the plot’s x axis; choosing another replaces it.';
         p.appendChild(hint);
 
-        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-            if (!inCat.length) return;
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category'; hdr.textContent = cat;
-            p.appendChild(hdr);
-            var grid = document.createElement('div');
-            grid.className = 'refmaps-grid';
-            inCat.forEach(function (bm) { grid.appendChild(_buildBasemapCard(bm)); });
-            p.appendChild(grid);
-        });
-
-        var ovHdr = document.createElement('div');
-        ovHdr.className = 'refmaps-category'; ovHdr.textContent = 'Overlays';
-        p.appendChild(ovHdr);
-        _ovRenderGrouped(p, 'left', 'lpanel', true);
+        _paneSections(p, { scope: 'l:', side: 'left', ovScope: 'lpanel',
+                           card: _buildBasemapCard, axesOnly: true, openOverlays: true });
     }
     // Hidden by its own ✕ until the analysis panel is next opened. Called on
     // every analysis-panel state change, so it rebuilds the DOM only when the
@@ -3380,6 +3391,9 @@
         writeUrlState: function () { writeUrlState(); }
     });
 
+
+    // Folding sidebar sections and their "what is on" notes: sb_sections.js.
+    window.LSSections.init({ map: map });
 
     // Sidebar tab switching: one panel visible at a time. Shared by the tab
     // buttons and the URL hash (`tab=` restore); unknown keys are ignored.

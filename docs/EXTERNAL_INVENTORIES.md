@@ -17,6 +17,7 @@ block in `map.js`.
 |---|---|---|
 | `ak_dggs_dds23` | Alaska DGGS DDS 23 (Nicolazzo & Larsen 2025, doi:10.14509/31697) — 5 layers: points, deposits, flanks, scarps, toes | DGGS: name the source, describe modifications |
 | `canada_pcld` | Preliminary Canadian Landslide Database (Brideau and others 2026, doi:10.5281/zenodo.20371365) — points, from a CSV | CC BY 4.0, credit required |
+| `usgs_belair2026` | Large slope instabilities, central and eastern Prince William Sound (Belair, Lahusen, Higman, Staley 2026, USGS data release doi:10.5066/P13FCEHC) — 206 hand-mapped outlines + the study-area outline (a `context` layer), two shapefiles in one zip on ScienceBase, NAD83 / UTM 6N. Added in dev 2026-12-15 | CC0; cite release |
 | `usgs_schaefer2026` | Deforming bedrock landslides in southern Alaska (Schaefer and others 2026, USGS data release doi:10.5066/P1B64SZT; paper npj Nat. Hazards doi:10.1038/s44304-026-00296-3) — 239 PSInSAR polygons, from a zipped shapefile on ScienceBase. Added 2026-11-24. Not the older `insar_schaefer` (Prince William Sound) work | CC0; cite release + paper |
 
 **One table per source layer, columns from the publisher** (`ext_<sid>__<layer>`).
@@ -54,13 +55,34 @@ inventory is a registry entry plus a fetch rather than a schema negotiation.
   the layer's `labels` (short forms of their data dictionary) become the
   column comments. Integer ids stored as Real are written as `1`, not `1.0`.
   ScienceBase often answers 502; the download retries five times.
-- **Per-source `style`** (optional, polygon layers): `fill_opacity`,
-  `line_width`, `casing` (a darker line under the outline), `ink` (heading
-  text colour where `colour` is unreadable on white). Schaefer 2026 (Hig,
-  2026-11-25): hard yellow `#ffd000` outline, no visible fill (0.01, still
-  clickable), dark casing — yellow = subtle like our InSAR/subtle-creep class,
-  but an outline so it is never mistaken for our yellow-filled polygons; its
-  layer-list swatch is an outline too.
+- **Zipped shapefiles, 2026-12-15**: a layer's `shp` names the shapefile
+  when the zip holds several; a projected file is brought to lon/lat with
+  `rasterio.warp.transform_geom` (no pyproj in the image). Checked on Belair
+  by a different route: PostGIS back-transform of the stored outlines gives
+  their `utm_x/utm_y` centroids to 5 mm.
+- **Symbol kinds replace the per-source colour and `style`** (Hig,
+  2026-12-15: converge the symbology; which dataset a feature is from is
+  found by switching it off and on). `external.symbol_kind` gives every
+  feature a `_kind` (`obvious` / `subtle` / `geomorph` / `cat` / `other`) from
+  the source's `symbol` rule (`when` field tests, then `family` by the
+  explore type field, then `default`); the block comment SYMBOL KINDS in
+  `external.py` is the specification and `LSColors.EXT_KINDS` the look.
+  Polygons: outline over a dark casing, fill 0.01 (clickable, never visible:
+  a filled polygon is ours). Points: our dot colour of that kind, smaller,
+  dark edge; `other` fainter. Schaefer = `subtle`, which is exactly its
+  earlier hard-yellow look; Belair = `geomorph` (green). Canada and DGGS
+  rules are a first proposal (methods page lists them). `colour` is still in
+  the registry for the promote bar and nothing else. The Inventory-tab
+  explorer still colours by process family; not converged yet.
+- **Any zoom** (Hig, 2026-12-15): below `EXT_DETAIL_ZOOM` (7) a layer is
+  drawn from `api/external/<sid>/<layer>/overview/`: the whole layer once, as
+  parallel arrays (their id, a point on the feature, kind index), gzipped and
+  cached per worker on `max(fetched_at)` (Canada 262 kB, DGGS points 528 kB).
+  A polygon layer's overview points are rings. A click on an overview
+  feature (`_ov`) fetches `record/`. From zoom 7 the bbox fetch is unchanged.
+  A layer with `overview: False` (DGGS flanks, scarps, toes: parts with no
+  type) still says "zoom in to load". A `context` layer (Belair's study
+  area) is always its simplified outline, a dashed line that takes no click.
 - **Polygon sources**: `record/` and `explore/` locate a polygon by
   `ST_PointOnSurface`; `nearby/` measures from their outline (0 m = ours sits
   inside). 78 of the 239 Schaefer outlines already hold one of our centroids.
