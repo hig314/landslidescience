@@ -1993,15 +1993,15 @@
             _paneSections(rm, {
                 scope: '', side: 'left', card: _buildBasemapCard,
                 qms: !!window._isInventoryEditor,
+                // The wiper is one button between base maps and overlays,
+                // not a section to unfold first (Hig, 2026-12-17).
+                wiper: _buildSwipeUI,
                 // Lidar DEMs + editor GeoTIFF uploads share one zoom-gated
                 // section; _buildRasterUI nests the upload UI inside itself.
                 rasters: _buildRasterUI,
                 hint: 'Semi-transparent rasters over the basemap. With a wiper added, these ' +
                       'control the LEFT side; the wiper’s own panel controls the right.'
             });
-            var cmp = document.getElementById('sec-compare');
-            if (cmp) { cmp.innerHTML = ''; cmp.appendChild(_buildSwipeUI()); }
-            else rm.appendChild(_buildSwipeUI());
             _lidarFetch();
             _extEnsureRegistry();
         }
@@ -3074,6 +3074,7 @@
     //   o.qms        show the editor's QuickMapServices search
     //   o.axesOnly   list only overlays that can be an analysis axis
     //   o.rasters    builder of the elevation & imagery list, or none
+    //   o.wiper      builder of the add/remove-wiper button (sidebar only)
     //   o.hint       a line above the overlay groups
     //   o.openOverlays  overlays unfolded and base maps folded by default
     //                   (the analysis panels, where the overlay is the point)
@@ -3093,6 +3094,7 @@
             base.body.appendChild(grid);
         });
         host.appendChild(base.el);
+        if (o.wiper) host.appendChild(o.wiper());
 
         var ov = S.make(o.scope + 'overlays', 'Overlays', !!o.openOverlays);
         if (o.hint) {
@@ -3127,14 +3129,12 @@
 
     function _buildSwipeUI() {
         var wrap = document.createElement('div');
-        var hint = document.createElement('div');
-        hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:5px;line-height:1.35;';
-        hint.textContent = 'Split the map with a draggable divider. A panel appears on the right ' +
-                           'to control the right side (basemap + overlays); this sidebar controls the left.';
-        wrap.appendChild(hint);
+        wrap.className = 'sb-wiper';
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'wiper-toggle-btn';
+        btn.title = 'Split the map with a draggable divider to compare two base maps or overlays. ' +
+                    'A panel appears on the right to control the right side; this sidebar controls the left.';
         btn.textContent = _swipe.on ? '✕ Remove wiper' : '＋ Add wiper';
         btn.style.cssText = 'width:100%;font-size:12px;padding:5px 8px;border:1px solid #5D4037;' +
                             'border-radius:3px;background:#fff;color:#5D4037;cursor:pointer;font-weight:600;';

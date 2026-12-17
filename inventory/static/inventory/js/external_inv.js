@@ -483,9 +483,12 @@
         // -----------------------------------------------------------------------
         // Review (editors only; inventory/external.py REVIEW). One category per
         // record from a shared list the editor grows with `+`, and an optional
-        // note. No category = unreviewed. "Promoted" is not a category: the
-        // server reads it from our own records and sends it as _promoted, so it
-        // is shown here as a fact, not offered as a choice.
+        // note. No category = unreviewed. "In our inventory" (promoted from,
+        // or linked to, a record of ours) is not a category: the server reads
+        // it from our own records and sends it as _promoted, so it is shown
+        // here as a fact, not offered as a choice -- and a linked record with
+        // no category reads "In our inventory", never "Unreviewed" (Hig,
+        // 2026-12-17: linking IS a review outcome).
         // -----------------------------------------------------------------------
         var _revCats = null;          // [{id, label, count}], shared by every source
         var _revCatsWait = null;
@@ -539,10 +542,10 @@
                 promoted += (promoted ? ', ' : '') + '<a href="#id=' + pr[0] + '">' + esc(pr[1] || ('#' + pr[0])) + '</a>';
             });
             box.innerHTML =
-                (promoted ? '<div style="margin-bottom:4px;color:#2e7d32;"><b>Promoted</b> as ' + promoted + '</div>' : '') +
+                (promoted ? '<div style="margin-bottom:4px;color:#2e7d32;"><b>In our inventory</b> as ' + promoted + '</div>' : '') +
                 '<div style="display:flex;gap:4px;align-items:center;">' +
                   '<span style="color:#666;flex:none;">Review</span>' +
-                  '<select class="rv-cat" style="flex:1;min-width:0;font-size:11px;"><option value="">Unreviewed</option></select>' +
+                  '<select class="rv-cat" style="flex:1;min-width:0;font-size:11px;"><option value="">' + (promoted ? 'In our inventory' : 'Unreviewed') + '</option></select>' +
                   '<button type="button" class="rv-add" title="Add a review category" ' +
                   'style="flex:none;font-size:11px;padding:1px 6px;cursor:pointer;">+</button>' +
                 '</div>' +

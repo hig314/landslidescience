@@ -65,11 +65,6 @@
             var t = c && (c.getAttribute('title') || c.textContent || '');
             return { text: t ? t.split('\n')[0] : '', on: false };
         }
-        if (k === 'compare') {
-            var b = d.querySelector('#wiper-toggle-btn');
-            var on = !!(b && /Remove/.test(b.textContent));
-            return { text: on ? 'on' : '', on: on };
-        }
         // A section may count for itself (d._sbCount, set by its builder);
         // otherwise its ticked boxes are the count.
         var n = typeof d._sbCount === 'function' ? d._sbCount()

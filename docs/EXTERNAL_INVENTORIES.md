@@ -205,6 +205,9 @@ Hig (2026-11-16): a categorical field on every mirrored record, default
   category + optional note per record, keyed by **source, layer and the
   publisher's id**, so it survives a refetch, which replaces the mirror), and
   `ext_review_log` (every change, append-only). No row = unreviewed.
+- **A linked record never reads "Unreviewed"** (2026-12-17): with a link
+  (promotion or Link) and no category, the popup's status and the explorer's
+  Review filter say *In our inventory*.
 - **"Promoted" is never stored**: it is read live from
   `landslides.external_source/external_id`, so it cannot disagree with what
   was actually promoted.
@@ -218,7 +221,7 @@ Hig (2026-11-16): a categorical field on every mirrored record, default
   until the tables exist, so the code can deploy before the migrate command.
 - **UI**: a *Review* box at the top of an editor's popup on a mirrored
   feature: category drop-down, `+` (adding a category files the record under
-  it), note (saved on change), who and when, and a *Promoted as …* line
+  it), note (saved on change), who and when, and an *In our inventory as …* line
   linking our record(s).
 - The review hangs on the layer the editor clicked: a DGGS deposit and the
   DGGS point for the same landslide carry different publisher ids (only 1,687

@@ -361,7 +361,7 @@
                 panel.appendChild(el('div', 'nav-class-header', 'Your review'));
                 var rc = {};
                 for (var k = 0; k < d.n; k++) if (visible(k) && passes(k, 'rv')) rc[d.rv[k]] = (rc[d.rv[k]] || 0) + 1;
-                var opts = [['u', 'Unreviewed'], ['p', 'Promoted']].concat(d.cats.map(function (c) { return ['c' + c.id, c.label]; }));
+                var opts = [['u', 'Unreviewed'], ['p', 'In our inventory']].concat(d.cats.map(function (c) { return ['c' + c.id, c.label]; }));
                 opts.forEach(function (o) {
                     var row = el('label', 'nav-filter-label' + ((rc[o[0]] || 0) ? '' : ' xex-dim'));
                     var c = el('input'); c.type = 'checkbox'; c.checked = !S.rv || S.rv.indexOf(o[0]) >= 0;

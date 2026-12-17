@@ -102,12 +102,14 @@ There is no on-map legend or floating basemap-picker — those got removed in fa
 
 The middle tab is labelled **Layers** (was *Reference maps*; its key, `tab=refmaps`,
 the `refmaps` control id and the `refmaps-*` class names are unchanged). It is
-six `<details class="sb-sec">` sections: Base maps, Overlays, Elevation &
-imagery, Other inventories, Reference layers, Compare (wiper). **The first
-three are per pane and come from one builder, `_paneSections(host, o)` in
+five `<details class="sb-sec">` sections: Base maps, Overlays, Elevation &
+imagery, Other inventories, Reference layers; the **＋ Add wiper** button is a
+row of its own between Base maps and Overlays (`o.wiper`, sidebar only; it
+was a sixth section until 2026-12-17, and unfolding it first was a wasted
+click). **The first three are per pane and come from one builder, `_paneSections(host, o)` in
 map.js**, used by the sidebar (into `#refmaps-content`), the wiper's
 right-pane panel and the analysis left-pane panel, so the three cannot drift
-(Hig, 2026-12-15); `LSSections.make()` makes the section. The last three
+(Hig, 2026-12-15); `LSSections.make()` makes the section. The last two
 apply to both panes and are written in `home.html`. Each summary's
 `.sb-status` says what is on inside: the basemap's name, or "N on" from the
 section's `_sbCount` (overlay and lidar state, per pane) or, without one,

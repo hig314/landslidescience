@@ -1195,3 +1195,6 @@ details[open] > .ov-cat-summary::before { content: '▾ '; }
 .inv-nav > li[data-fold]::before { content: '\25BE\00a0'; font-size: 9px; color: #8d6e63; }
 .inv-nav > li[data-fold].folded::before { content: '\25B8\00a0'; }
 .inv-nav > li.sb-folded-item { display: none !important; }
+
+/* The add/remove-wiper button: a row of its own between Base maps and Overlays. */
+.sb-wiper { padding: 7px 14px; border-bottom: 1px solid #e4e0d8; }

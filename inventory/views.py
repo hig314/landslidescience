@@ -3641,7 +3641,8 @@ def _draw_geom_to_multi(geom):
 def _provisional_rows(cur, editor_id):
     """This editor's staged components, geometry as GeoJSON."""
     cur.execute("""
-        SELECT id, unique_name, role, ST_AsGeoJSON(geom)::json AS geom, created_at
+        SELECT id, unique_name, role, ST_AsGeoJSON(geom)::json AS geom, created_at,
+               promote
         FROM provisional_polygons WHERE editor_id = %s
         ORDER BY unique_name, created_at
     """, (editor_id,))
@@ -3661,6 +3662,60 @@ def _provisional_fcs(rows):
     } for r in rows]
     return ({'type': 'FeatureCollection', 'features': []},
             {'type': 'FeatureCollection', 'features': poly_feats})
+
+
+def _draw_promote_of(payload):
+    """The outside record a staged polygon is being promoted from, as the
+    {sid, layer, ext_id} stored on its provisional_polygons row, or None.
+
+    It is stored with the polygon because the browser page is not a safe
+    place for it: held there, a reload, a closed draw tool or a pressed
+    Cancel between staging and commit dropped the provenance without a word,
+    and the record was committed as if the editor had found it (Hig,
+    2026-12-17). Anything not in the registry is dropped, not stored."""
+    from . import external
+    p = payload.get('promote')
+    if not isinstance(p, dict):
+        return None
+    sid, layer, ext_id = p.get('sid'), p.get('layer'), str(p.get('ext_id') or '').strip()
+    S = external.SOURCES.get(sid)
+    if not S or layer not in S['fetch']['layers'] or not ext_id:
+        return None
+    return {'sid': sid, 'layer': layer, 'ext_id': ext_id}
+
+
+def _draw_promote_label(p):
+    """'USGS Schaefer 2026 · their id 2' for the queue, or None."""
+    from . import external
+    if not p or p.get('sid') not in external.SOURCES:
+        return None
+    return f"{external.SOURCES[p['sid']]['short']} · their id {p['ext_id']}"
+
+
+def _draw_apply_promotions(cur, rows, id_of, fresh_names, who):
+    """Apply the promotion each staged row carries to the landslide its name
+    became (id_of: lower(name) -> id), inside the commit's transaction. A new
+    record is a fresh promotion (noted_by is theirs); polygons added to an
+    existing record link it (noted_by kept). Each runs in a savepoint: a rule
+    that fails must not lose the polygons, so it is reported instead.
+    Returns the list of failures as text."""
+    from . import external
+    failed, seen = [], set()
+    for r in rows:
+        p = r.get('promote')
+        lid = id_of.get(r['unique_name'].lower())
+        if not p or lid is None or (lid, p['sid'], p['ext_id']) in seen:
+            continue
+        seen.add((lid, p['sid'], p['ext_id']))
+        cur.execute('SAVEPOINT draw_promote')
+        try:
+            external.apply_promotion(cur, lid, p['sid'], p['layer'], p['ext_id'],
+                                     fresh=r['unique_name'].lower() in fresh_names, who=who)
+            cur.execute('RELEASE SAVEPOINT draw_promote')
+        except Exception as exc:
+            cur.execute('ROLLBACK TO SAVEPOINT draw_promote')
+            failed.append(f'{r["unique_name"]}: {exc}')
+    return failed
 
 
 def _draw_existing_landslides(cur, names):
@@ -3708,15 +3763,17 @@ def manage_draw_stage(request):
         return JsonResponse({'ok': False, 'error': 'Role must be source / body / deposit.'}, status=400)
     if multi is None:
         return JsonResponse({'ok': False, 'error': 'Polygon geometry required.'}, status=400)
+    promote = _draw_promote_of(payload)
 
     conn = _get_conn()
     try:
         cur = conn.cursor()
         cur.execute(f"""
-            INSERT INTO provisional_polygons (editor_id, unique_name, role, geom)
-            VALUES (%s, %s, %s, {_GEOM_WRITE_EXPR})
+            INSERT INTO provisional_polygons (editor_id, unique_name, role, geom, promote)
+            VALUES (%s, %s, %s, {_GEOM_WRITE_EXPR}, %s)
             RETURNING id, ST_AsGeoJSON(geom)::json
-        """, (request.user.id, name, role, json.dumps(multi)))
+        """, (request.user.id, name, role, json.dumps(multi),
+              json.dumps(promote) if promote else None))
         new_id, geom = cur.fetchone()
         # Warn if the name already belongs to an active landslide.
         cur.execute("SELECT 1 FROM landslides WHERE lower(unique_name) = lower(%s) "
@@ -3730,7 +3787,8 @@ def manage_draw_stage(request):
         _put_conn(conn)
 
     return JsonResponse({'ok': True, 'name_in_db': name_in_db, 'component': {
-        'id': new_id, 'unique_name': name, 'role': role, 'geometry': geom}})
+        'id': new_id, 'unique_name': name, 'role': role, 'geometry': geom,
+        'promoted_from': _draw_promote_label(promote)}})
 
 
 @inventory_editor_required
@@ -3746,7 +3804,8 @@ def manage_draw_list(request):
         _put_conn(conn)
     return JsonResponse({'ok': True, 'components': [
         {'id': r['id'], 'unique_name': r['unique_name'], 'role': r['role'],
-         'geometry': r['geom']} for r in rows]})
+         'geometry': r['geom'],
+         'promoted_from': _draw_promote_label(r.get('promote'))} for r in rows]})
 
 
 @inventory_editor_required
@@ -3914,7 +3973,21 @@ def manage_draw_preview(request):
             if any(c.get('resolution') == 'block' for c in cols):
                 warnings.append('NAME ALREADY EXISTS — will block commit; rename')
             elif cols:
-                warnings.append('overlaps an existing landslide — possible duplicate')
+                # Say WHICH record and whether the name or the outline is the
+                # match: the bare "possible duplicate" read as a name collision
+                # on a correctly distinct name (Hig, 2026-12-17, Humpy Creek 2).
+                sm = [m for c in cols for m in c.get('spatial_matches', [])]
+                nmm = [m for c in cols for m in c.get('name_matches', [])]
+                if sm:
+                    m = max(sm, key=lambda x: x['iou'])
+                    warnings.append(
+                        f'outline overlaps #{m["id"]} "{m["unique_name"]}" '
+                        f'({m["iou"] * 100:.0f}% shared area) — the same landslide? '
+                        'The name is fine.')
+                if nmm:
+                    warnings.append(
+                        f'name differs only in case or spacing from #{nmm[0]["id"]} '
+                        f'"{nmm[0]["stored_name"]}"')
         if len(roles) > 4:
             warnings.append(f'{len(roles)} polygons under one name')
         dup = {x for x in roles if roles.count(x) > 1}
@@ -4069,6 +4142,16 @@ def manage_draw_commit(request):
                 SELECT %s, %s, geom FROM provisional_polygons WHERE id = %s
             """, (ex_id, r['role'], r['id']))
             affected_ids.add(ex_id)
+        # Promotions the staged rows carry (see _draw_promote_of): after the
+        # identity stamp above, because a fresh promotion replaces noted_by.
+        id_of = {nm.lower(): v[0] for nm, v in existing.items()}
+        if created_names:
+            cur.execute("SELECT unique_name, id FROM landslides WHERE unique_name = ANY(%s)",
+                        (created_names,))
+            id_of.update({nm.lower(): lid for nm, lid in cur.fetchall()})
+        promote_failed = _draw_apply_promotions(
+            cur, rows, id_of, {n.lower() for n in created_names},
+            request.user.get_username())
         # Normalise is_primary to the role convention (catastrophic→ONE source,
         # deposits never primary; slow→body) on every touched record — both
         # freshly created and attached-to — so adding e.g. a source to a
@@ -4097,6 +4180,7 @@ def manage_draw_commit(request):
                     if next_id else reverse('inventory:manage_list'))
     return JsonResponse({'ok': True, 'created': created_names,
                          'attached': sorted({r['unique_name'] for r in attach_rows}),
+                         'promote_failed': promote_failed,
                          'redirect': redirect_url})
 
 
