@@ -2405,7 +2405,10 @@ def manage_edit(request, landslide_id, review_mode=False):
                     next_id = _first_pending_landslide()
                     if next_id is not None:
                         return redirect('inventory:manage_review', landslide_id=next_id)
-                    return redirect('inventory:manage_list')
+                    # Queue empty: back to the map (it restores the view the
+                    # editor left, which is where they were drawing), not
+                    # the records list (Hig, 2026-12-17).
+                    return redirect('inventory:home')
                 return redirect('inventory:manage_edit', landslide_id=landslide_id)
     else:
         form = LandslideEditForm(initial=initial)
