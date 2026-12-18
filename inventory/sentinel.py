@@ -61,9 +61,20 @@ def _http(href):
     """s3://bucket/key -> the bucket's anonymous HTTPS endpoint. Anything
     that is already a URL passes through, which is what lets a row recorded
     against L2A rebuild unchanged."""
+    # Earth Search lists many L1C scenes (about two in three around 2021-22)
+    # with their JP2s in `sentinel-s2-l2a`, where they are not; the same key
+    # in `sentinel-s2-l1c` is the file. Unmapped, that bucket fell to
+    # us-west-2 and the bake failed with "HTTP response code: 301"
+    # (2026-12-17). The second form is that wrong address as rows already
+    # recorded hold it, so a retry of a failed row works.
+    wrong = "https://sentinel-s2-l2a.s3.us-west-2.amazonaws.com/"
+    if href.startswith(wrong):
+        href = "s3://sentinel-s2-l1c/" + href[len(wrong):]
     if not href.startswith("s3://"):
         return href
     bucket, _, key = href[5:].partition("/")
+    if bucket == "sentinel-s2-l2a":
+        bucket = "sentinel-s2-l1c"
     region = S3_REGIONS.get(bucket, "us-west-2")
     return f"https://{bucket}.s3.{region}.amazonaws.com/{key}"
 # R, G, B, NIR. bake_trace reads red/green/blue from the colour interpretation
