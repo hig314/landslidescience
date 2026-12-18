@@ -184,6 +184,7 @@ by curl, by API or not at all.
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-17 · ArcticDEM − 3DEP elevation difference, statewide, horizontal misfit removed: baked value tiles on R2 (`overlays/dem_diff_adem_3dep.pmtiles`, 22 GB), row `dem-diff-adem-3dep`, coloured in the page by `dem_diff.js`; the two live prototype rows stay on dev · OVERLAYS.md, methods page
 - 2026-12-17 · Promotion travels with the staged polygon (`provisional_polygons.promote`, applied server-side at commit); draw-queue overlap warning names the record; linked outside records read *In our inventory*; *Add wiper* is a button under Base maps (f8155f2) · RECORDS.md, EXTERNAL_INVENTORIES.md, MAP_UI.md
 - 2026-12-17 · Saving the last record in the review queue returns to the map (fcc1426) · RECORDS.md
 - 2026-12-15 · Outside inventories: USGS Belair 2026 (Prince William Sound), one colour language by symbol kind, visible at any zoom; *Layers* tab in folding sections from one per-pane builder (56b3f37) · EXTERNAL_INVENTORIES.md, MAP_UI.md

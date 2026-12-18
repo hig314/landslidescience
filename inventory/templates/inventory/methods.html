@@ -441,6 +441,39 @@
   surveys and the other overlays. Zoomed out they mainly show where there
   is data; ArcticDEM's coarse levels shade faintly.
 </p>
+<p>
+  A fifth row, <strong>ArcticDEM &minus; 3DEP</strong>, maps the height
+  difference between the two models across Alaska: the Polar Geospatial
+  Center's 10&nbsp;m ArcticDEM mosaic (v4.1, satellite stereo from 2007 to
+  2022, a surface model that includes trees and buildings) minus USGS 3DEP as
+  Mapterhorn serves it (in Alaska mostly IfSAR flown about 2010 to 2020), on a
+  grid of about 10&nbsp;m. ArcticDEM's ellipsoidal heights are first moved to
+  NAVD88 (GEOID12B). Green means ArcticDEM is higher (forest canopy, deposits,
+  thickening or advancing ice); purple means it is lower (thinning ice, scars,
+  erosion). The colour saturates at 20&nbsp;m on a square-root scale and fades
+  toward zero, so agreement leaves the map clear. This layer is hosted here
+  (computed once by <code>tools/terrain/demdiff/bake_demdiff.py</code>), and
+  every zoom level is the average of the full-resolution values.
+</p>
+<p>
+  The two models are not in register: they sit a few metres apart horizontally
+  (median about 4&nbsp;m across the state, a tenth of the fitted blocks over 10&nbsp;m), which by itself would colour every slope by the
+  direction it faces. That offset is measured and removed before subtracting.
+  In blocks about 1.2&nbsp;km across, on ground steeper than 12&deg; and off
+  glaciers, the difference is fitted as a horizontal shift of the 3DEP surface
+  plus a constant; the block estimates are filtered, smoothed into one
+  continuous field, and 3DEP is resampled at the shifted positions. Vertical
+  differences are kept. Where lidar surveys hosted here could be used as a
+  third reference, both models were off, ArcticDEM by a median of 2.5&nbsp;m
+  and 3DEP by 3.8&nbsp;m, so the correction is to the pair, not to either one.
+  Limits to keep in mind: each pixel compares two different years that the
+  layer does not state; bands along the edges of ArcticDEM's image strips and
+  errors of either model near sharp ridges remain; on glaciers and flat ground
+  the shift is carried in from neighbouring blocks; grey marks land where
+  ArcticDEM has no real data (its filled areas, lakes included); and within a
+  few kilometres past the Alaska border the reference is whatever Mapterhorn
+  carries there.
+</p>
 
 <h4>DEM statistics overlays</h4>
 <p>

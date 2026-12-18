@@ -261,7 +261,7 @@
             { key: 'landform', label: 'Landform statistics (exploratory)',
               ids: ['lf-ridge-r500', 'lf-ridge-n500', 'lf-valley-f'] },
             { key: 'relief', label: 'DEM visualizations',
-              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-adem-hs', 'relief-adem-pre', 'sp-contours'] },
+              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-adem-hs', 'relief-adem-pre', 'dem-diff-adem-3dep', 'dem-diff-adem', 'dem-diff-adem-fit', 'sp-contours'] },
         ] },
         // 'dist-alert' stays listed although it is retired: absent ids are
         // skipped, so this needs no edit if DIST_ALERT_ACTIVE is flipped back on.

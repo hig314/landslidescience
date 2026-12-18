@@ -834,6 +834,7 @@
         // raster panel degrades to "no lidar" rather than throwing if absent.
         if (window.DemShade) DemShade.register(maplibregl);
         if (window.LSSlope) LSSlope.register(maplibregl);
+        if (window.LSDemDiff) LSDemDiff.register(maplibregl);
     }
 
     function _operaSourceDef(track) {
@@ -942,6 +943,61 @@
           sub: 'the lidar Preset on ArcticDEM · bands follow ellipsoidal heights, so they are not NAVD88 contours',
           keyNote: 'The lidar viewer\u2019s Preset shading of ArcticDEM, read live from the Polar Geospatial Center\u2019s image service. Heights are WGS84 ellipsoidal.',
           underlay: true, sourceDef: function () { return _reliefSourceDef('arcticdem', 'preset'); }, defOpacity: 1 },
+        // The same difference baked for all of Alaska with the horizontal
+        // misfit removed (tools/terrain/demdiff/bake_demdiff.py): value tiles
+        // in /overlays/dem_diff_adem_3dep.pmtiles, coloured by dem_diff.js.
+        // No `bounds`: the western Aleutians are past the antimeridian.
+        { id: 'dem-diff-adem-3dep', layerId: 'ov-dem-diff-adem-3dep', sourceId: 'ov-dem-diff-adem-3dep-src',
+          label: 'ArcticDEM − 3DEP (elevation difference)',
+          sub: 'green: ArcticDEM higher · purple: lower · ±20 m, square-root scale · horizontal offset between the two removed · grey: no ArcticDEM data',
+          keyNote: 'ArcticDEM (Polar Geospatial Center 10 m mosaic v4.1, satellite stereo 2007–2022, a surface model) ' +
+                   'minus USGS 3DEP as Mapterhorn serves it (IfSAR in Alaska, about 2010–2020), both as NAVD88 ' +
+                   'heights on a ~10 m grid. Green: ArcticDEM is higher (trees, deposits, thickening or advancing ' +
+                   'ice). Purple: lower (thinning ice, scars, erosion). Colour saturates at 20 m on a square-root ' +
+                   'scale and fades out toward zero. The two DEMs sit a few metres apart horizontally (median about ' +
+                   '4 m), which on its own paints every slope by its aspect; that offset was measured in 1.2 km ' +
+                   'blocks (off glaciers, on ground steeper than 12\u00b0), smoothed into one field, and removed ' +
+                   'before subtracting. Vertical differences are kept. Every zoom is the average of the ' +
+                   'full-resolution values. Grey: land where ArcticDEM has no real data (its filled areas, lakes ' +
+                   'included). Each pixel compares two different, unstated years. Bands along the edges of ' +
+                   'ArcticDEM\u2019s image strips, and errors of either DEM near sharp ridges, are left as they are.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://bake/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 3, maxzoom: 12,
+                       attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85 },
+        // ArcticDEM minus 3DEP (2026-12-17, prototype): subtracted in the
+        // browser by dem_diff.js from the two DEMs the profile tool reads.
+        // Not an underlay: it is a quantity, drawn with the other overlays.
+        { id: 'dem-diff-adem', layerId: 'ov-dem-diff-adem', sourceId: 'ov-dem-diff-adem-src',
+          label: 'ArcticDEM − 3DEP, live (dev prototype)',
+          sub: 'height difference, live from both services · green: ArcticDEM higher · purple: lower · ±50 m, square-root scale · zoom 11 and closer',
+          keyNote: 'ArcticDEM (PGC mosaic, satellite stereo 2007–2022, a surface model) minus USGS 3DEP as Mapterhorn ' +
+                   'serves it (IfSAR bare earth in Alaska), both as NAVD88 heights. Green: ArcticDEM is higher ' +
+                   '(trees, deposits, advancing or thickening ice). Purple: lower (thinning ice, scars, erosion). ' +
+                   'Colour saturates at 50 m on a square-root scale and fades out toward zero; grey is land where ' +
+                   'ArcticDEM has no data. Drawn from zoom 11: every tile is the full-resolution difference averaged, ' +
+                   'which a live read can only afford that far out. Each pixel compares ' +
+                   'two different, unstated years; steep ground shows false bands where the two DEMs are a few ' +
+                   'metres out of register; ArcticDEM\u2019s fill over lakes is not masked. Outside Alaska the ' +
+                   'reference is Copernicus 30 m, not 3DEP.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://adem-mt/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 11, maxzoom: 13, attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85, zoomFrom: 11 },
+        { id: 'dem-diff-adem-fit', layerId: 'ov-dem-diff-adem-fit', sourceId: 'ov-dem-diff-adem-fit-src',
+          label: 'ArcticDEM − 3DEP, live, shift removed (dev prototype)',
+          sub: 'the same after sliding one DEM onto the other · ±20 m, square-root scale · zoom 11 and closer',
+          keyNote: 'As the row above, but first the horizontal offset between the two DEMs (typically 5 to 9 m) is ' +
+                   'measured within each tile from how the difference follows slope direction, and removed. ' +
+                   'Vertical differences are kept. Colour saturates at 20 m, not 50. The fit is made in blocks ' +
+                   'about 1.2 km across, each on its own, so small steps at block edges are the fit, not the ' +
+                   'ground; a block with too little sloping ground is left uncorrected. Bands along the edges ' +
+                   'of ArcticDEM\u2019s image strips are left as they are.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://adem-mt-fit/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 11, maxzoom: 13, attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85, zoomFrom: 11 },
         { id: 'sp-contours', layerId: 'ov-sp-contours', sourceId: 'ov-sp-contours-src',
           label: 'Contours', sub: 'interval by zoom: 1000 m (z≤6) · 500 · 200 · 100 (z10) · 50 · 20 · 10 m (z≥14) · labels every 5th line',
           keyNote: 'Elevation contours from USGS 3DEP (Mapterhorn), drawn as you zoom: 1000 m lines at state scale, 10 m lines at site scale, with the heavier line labelled.',
@@ -1125,6 +1181,13 @@
     // archive is: the dev machine (with the archive under data/overlays/). The
     // category is skipped while its only id is absent.
     var CREQ_ACTIVE = /^(127\.0\.0\.1|localhost)$/.test(window.location.hostname);
+    // The two live ArcticDEM − 3DEP rows (dem_diff.js, read from both
+    // services and subtracted in the page) are the prototypes the baked row
+    // came from: slow, zoom 11 inward only. Kept on the dev machine, for
+    // looking at the uncorrected difference and at zoom 13.
+    if (!CREQ_ACTIVE) {
+        OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'dem-diff-adem' && ov.id !== 'dem-diff-adem-fit'; });
+    }
     if (!CREQ_ACTIVE) {
         OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'sp-creq-20-200'; });
     }
@@ -2730,6 +2793,27 @@
         line2.appendChild(opLbl);
         line2.appendChild(op);
         row.appendChild(line2);
+
+        // A row that only draws from some zoom inward (`zoomFrom`, the live
+        // DEM difference) says so while it is on and the map is further out;
+        // otherwise a ticked row over an empty map reads as broken.
+        if (ov.zoomFrom) {
+            var zHint = document.createElement('div');
+            zHint.style.cssText = 'display:none;margin-top:4px;padding:3px 5px;border-radius:3px;' +
+                                  'background:#fff4d6;color:#6b4e00;font-size:10px;line-height:1.3;';
+            row.appendChild(zHint);
+            var zHooked = false;
+            var zUpd = function () {
+                var m = window.__lsMap;
+                if (m && !zHooked) { zHooked = true; m.on('zoomend', zUpd); }
+                var out = cb.checked && m && m.getZoom() < ov.zoomFrom;
+                zHint.style.display = out ? 'block' : 'none';
+                if (out) zHint.textContent = 'Not drawn at this zoom (' + m.getZoom().toFixed(1) + '). Zoom in to ' +
+                                             ov.zoomFrom + ' or closer.';
+            };
+            cb.addEventListener('change', zUpd);
+            setTimeout(zUpd, 1500);
+        }
 
         // Optional data-variant checkbox (e.g. thinning's smoothed build).
         // Global, not per-pane: both panes' rows show the same state, and

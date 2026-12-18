@@ -32,6 +32,7 @@ LSAnalysis
 LSBasemaps
 LSCharts
 LSColors
+LSDemDiff
 LSDist
 LSDrawUI
 LSExport
