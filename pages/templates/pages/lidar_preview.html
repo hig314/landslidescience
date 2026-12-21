@@ -2193,7 +2193,7 @@ vanish depending on which way you light them.
         host.innerHTML = '';
         // Grouped by region (a manifest field), newest first within a group,
         // each group a <details> so the list stays scannable as it grows.
-        var REGION_ORDER = ['Anchorage', 'Mat-Su', 'Kenai Peninsula',
+        var REGION_ORDER = ['Anchorage', 'Mat-Su', 'Kenai Peninsula', 'Kodiak',
                             'Turnagain Arm and Prince William Sound', 'Southeast', 'Other'];
         var feats = fc.features.slice().sort(function (a, b) {
           var ra = REGION_ORDER.indexOf(a.properties.region || 'Other');

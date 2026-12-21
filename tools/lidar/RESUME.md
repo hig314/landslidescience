@@ -763,3 +763,24 @@ was on `main`, R2 or the prod catalogue). Title "KBay Topobathy v01" (Hig); the 
 - **QGIS 4.0.1 (Mac) has no ZSTD.** Its GDAL 3.12 refuses our ZSTD COGs ("missing codec ZSTD"); build_lidar's archives are ZSTD
   (homer_2019 is; kbay_2023_reclass_v2 is DEFLATE), so *Download DTM* fails there for most surveys, including the topobathy's 2 m and
   8 m files. Not fixed: re-encoding as DEFLATE is Hig's call (most local COGs were deleted after upload).
+
+## 2026-12-21: kodiak_2009 built, on dev only (`dev_only`), waiting for Hig's look
+
+Hig asked for the 2009 Kodiak lidar that DGGS distributes. It is project "Kodiak 2009" (id 22) on
+elevation.alaska.gov: DTM dataset 737 (one 2 m GeoTIFF, 47 MB), DSM 736, points 72 (122 files, 531 MB),
+metadata 190. Flown October 2009 by Aero-Metric; USDA NRCS bought a public-domain licence. The DTM and
+metadata zips came down whole in seconds through `download?geojson=…&ids=737` (no throttle this time);
+they are in `/Volumes/Nunatak/lidar_src/kodiak_2009/{download,dtm,metadata}/`.
+
+- Source NAD83 / UTM 5N tagged generic NAD83, so re-tagged (no NADCON5 shift); GEOID99 heights per the
+  eleven-line metadata, left as they are. The metadata says "5 meter bare earth DEM"; the file is 2 m and
+  has detail at that spacing. Metres against 3DEP (ratio 0.995, median -0.11 m).
+- Built: COG 45 MB (Nunatak), pyramid 7.4 MB and slope 7.0 MB (z8-15), 53.5 km2, 1 to 451 m.
+  `check_web_heights.py`: 200 points, median +0.01 m, ratio 1.000.
+- Dev catalogue rebuilt with `--include-dev` and installed (53 surveys; backup
+  `data/lidar/catalog.geojson.bak.20261221-pre-kodiak`). A new region, "Kodiak", is in the `/lidar/`
+  list order (`lidar_preview.html` `REGION_ORDER`).
+- **To publish, after Hig's OK:** drop `dev_only` from the manifest entry and its last notes sentence;
+  `r2_put.sh kodiak_2009` (59 MB in all); push + deploy; prod catalogue by the recipe above
+  (`--verify-r2`, `LIDAR_TILES_PUBLIC_BASE`), diffed against the live one before install.
+- Not done: the points (linked or copied), the DSM, a GEOID99 -> GEOID12B conversion.
