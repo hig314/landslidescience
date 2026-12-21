@@ -1219,11 +1219,10 @@
       "product": "DTM (bare earth)",
       "archive_mode": "warp",
       "vertical_datum": "NAVD88 (GEOID99)",
-      "notes": "City of Kodiak and the road system nearby, flown October 2009 by Aero-Metric; USDA NRCS bought a public-domain licence. 2 m bare-earth DTM as the Alaska DGGS elevation portal distributes it (project \"Kodiak 2009\", DTM dataset 737, file kodiac_2009_drcs_usda_dtm_2m.tif, fetched 2026-12-21; raw zip and the portal's metadata kept beside the source). The delivery metadata is eleven lines: 15 cm vertical accuracy, NAD83 UTM zone 5, GEOID99, and a \"5 meter bare earth DEM\", though the file served is 2 m and holds detail at that spacing (0.3 % of neighbouring cells equal). NAD83 / UTM 5N (EPSG:26905) tagged generic NAD83 -> re-tagged NAD83(2011) by build_lidar (no NADCON5 shift). No vertical CRS in the file; heights are GEOID99 orthometric per the metadata, not converted to a later geoid model. 7471x7200, 24.9 % valid (about 54 km2), 1.0 to 450.6 m, nodata -3.4e38. Units confirmed metres against USGS 3DEP (ratio 0.995, median -0.11 m, 2026-12-21). The portal also serves a DSM (736) and the points (72, 122 files, 531 MB), not fetched. dev_only until reviewed.",
+      "notes": "City of Kodiak and the road system nearby, flown October 2009 by Aero-Metric; USDA NRCS bought a public-domain licence. 2 m bare-earth DTM as the Alaska DGGS elevation portal distributes it (project \"Kodiak 2009\", DTM dataset 737, file kodiac_2009_drcs_usda_dtm_2m.tif, fetched 2026-12-21; raw zip and the portal's metadata kept beside the source). The delivery metadata is eleven lines: 15 cm vertical accuracy, NAD83 UTM zone 5, GEOID99, and a \"5 meter bare earth DEM\", though the file served is 2 m and holds detail at that spacing (0.3 % of neighbouring cells equal). NAD83 / UTM 5N (EPSG:26905) tagged generic NAD83 -> re-tagged NAD83(2011) by build_lidar (no NADCON5 shift). No vertical CRS in the file; heights are GEOID99 orthometric per the metadata, not converted to a later geoid model. 7471x7200, 24.9 % valid (about 54 km2), 1.0 to 450.6 m, nodata -3.4e38. Units confirmed metres against USGS 3DEP (ratio 0.995, median -0.11 m, 2026-12-21). The portal also serves a DSM (736) and the points (72, 122 files, 531 MB), not fetched.",
       "region": "Kodiak",
       "source": "USDA Natural Resources Conservation Service (public-domain licence; flown by Aero-Metric, October 2009), distributed by the Alaska DGGS elevation portal",
-      "source_url": "https://elevation.alaska.gov/",
-      "dev_only": true
+      "source_url": "https://elevation.alaska.gov/"
     }
   ]
 }
