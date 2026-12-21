@@ -79,6 +79,35 @@
           ]
         }
       ]
+    },
+    {
+      "id": "kodiak_2009",
+      "title": "Kodiak 2009 lidar",
+      "citation": "USDA Natural Resources Conservation Service: Kodiak lidar, October 2009 (Aero-Metric), public-domain licence; distributed by the Alaska Division of Geological & Geophysical Surveys elevation portal (elevation.alaska.gov, project \"Kodiak 2009\"). Public domain.",
+      "revisions": [
+        {
+          "rev": "r0",
+          "label": "As delivered",
+          "kind": "original",
+          "hosted": true,
+          "local": "/Volumes/Nunatak/lidar_src/kodiak_2009/points",
+          "pattern": "*.laz",
+          "format": "LAZ (LAS 1.2, point format 1), 800 m tiles numbered 001 to 122 as the portal names them",
+          "crs": "EPSG:26905",
+          "crs_name": "NAD83 / UTM zone 5N, metres",
+          "vertical_datum": "NAVD88 by GEOID99 per the delivery metadata, metres (not declared in the tile headers)",
+          "upstream": [
+            {
+              "label": "Alaska DGGS elevation portal (project Kodiak 2009, dataset All Points)",
+              "url": "https://elevation.alaska.gov/"
+            }
+          ],
+          "notes": "The tiles exactly as the Alaska DGGS elevation portal served them on 2026-12-21, unchanged. Mirrored here because the portal hands them out only as a zip assembled on request, which cannot be linked to or read tile by tile. Classes are the surveyor's (TerraScan).",
+          "products": [
+            "kodiak_2009"
+          ]
+        }
+      ]
     }
   ]
 }

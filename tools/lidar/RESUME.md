@@ -788,3 +788,21 @@ they are in `/Volumes/Nunatak/lidar_src/kodiak_2009/{download,dtm,metadata}/`.
 - Points: only the DGGS portal has them (dataset 72); no Kodiak project on USGS's `usgs-lidar-public`
   bucket, and NOAA's Data Access Viewer search returned no lidar over the footprint.
 - Not done: the points (linked or copied), the DSM, a GEOID99 -> GEOID12B conversion.
+
+### kodiak_2009 point cloud: r0 hosted (2026-12-21), and what it could support
+
+Hig: worth hosting ourselves. `points/kodiak_2009/r0/` is the portal's 122 LAZ tiles unchanged (dataset 72;
+800 m tiles, LAS 1.2 format 1, TerraScan, NAD83 / UTM 5N, 531 MB, 136,151,754 points); a HOSTED r0, since the
+portal only streams zips. `points_publish.py` index / upload / verify (122 of 122, size and md5) / survey
+--upload; prod catalogue rebuilt and installed with only `points_url` of this survey changed (droplet backup
+`catalog.geojson.bak.20261221-pre-kodiak-points`); dev catalogue rebuilt too. Source tiles:
+`lidar_src/kodiak_2009/points/`.
+
+Density, over the DTM's 53.6 km2 (`lidar_build/kodiak_2009/pc_density/`, PDAL count rasters and stats):
+all returns 2.5 /m2 (82 % first returns); classes 1 unclassified 78.3 M, 2 ground 40.8 M (30 %), 9 water
+17.1 M, 7 noise 4; 12 flight lines. Ground 0.76 /m2 on average; by 20 m block the median is about 0.9 /m2 and
+a tenth of the area exceeds 1.3 /m2. Cells holding at least one ground point: 1 m 48 to 63 % (the two
+brackets of a circle-count; exact binning was not run), 2 m 70 to 73 %, 4 m about 79 %. So a fifth of the
+DTM's area has no ground return within 4 m (water and closed canopy; the delivered DTM is interpolated
+there). Reading: a 1 m grid is supportable on open ground and would be interpolation under forest; 0.5 m is
+not. Not built; if it is, it is a new revision/product, gridded from r0 (or from our own classification, r1).
