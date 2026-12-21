@@ -14,8 +14,8 @@ than about two months can go; git has them.
 ## Restart here (2026-12-21)
 
 **Inventory stream: everything shipped; nothing in flight.** main =
-origin/main = droplet = 31fa152 plus one docs-only commit (this block) that
-is local until the next push. Three deploys since the block below, each on
+origin/main = droplet = a9d97e9, plus a docs-only correction to this block
+that is local until the next push. Three deploys since the block below, each on
 Hig's go-ahead:
 
 - **Sentinel-2 fetch fix** (af13e36, 2026-12-17): Earth Search lists many L1C
@@ -35,8 +35,7 @@ Hig's go-ahead:
   `data/opera_tiles_old_mosaic_backup_2026-12-21/` (dev machine, ~520 MB;
   meant for Nunatak). The daily probe has a check for the next
   replacement (`opera_freshness`, "Daily: ..." rows on `/traffic/services/`):
-  tested in dev and committed locally on 2026-12-21, NOT yet pushed or
-  deployed, so production does not run it yet.
+  deployed 2026-12-21 (a9d97e9), both rows green on production's first run.
 
 **Machine state to know about:**
 
@@ -227,6 +226,7 @@ by curl, by API or not at all.
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-21 · Daily probe checks whether ASF has replaced an OPERA mosaic since we cached it (a9d97e9) · `tools/ops/probe_services.py`, OVERLAYS.md
 - 2026-12-21 · OPERA velocity tiles follow ASF's mosaic of 2026-11-05: proxy cache purged, `OPERA_TILE_V` 2 (31fa152) · OVERLAYS.md
 - 2026-12-17 · Sentinel-2 fetch reads L1C scenes the catalogue lists in the wrong bucket (af13e36) · `inventory/sentinel.py`
 - 2026-12-17 · ArcticDEM − 3DEP elevation difference, statewide, horizontal misfit removed: baked value tiles on R2 (`overlays/dem_diff_adem_3dep.pmtiles`, 22 GB), row `dem-diff-adem-3dep`, coloured in the page by `dem_diff.js`; the two live prototype rows stay on dev · OVERLAYS.md, methods page
