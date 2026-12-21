@@ -25,6 +25,9 @@ USGS withdrew the service behind "USGS Imagery" and nothing noticed
 (2026-11-23). Its rows are named "Basemap: <label>" and are kept in the state
 file between the runs that make them.
 
+The --basemaps run also checks whether ASF has replaced an OPERA velocity
+mosaic since we cached tiles of it (`opera_freshness`, the "Daily: ..." rows).
+
 Cron on the droplet: tools/ops/probe_cron.sh (every 30 minutes), and
 tools/ops/probe_daily_cron.sh (once a day, with --basemaps).
 Adding a service: one row in PROBES. Keep one request per service per run;
@@ -164,6 +167,52 @@ def basemap_probes(path=BASEMAPS_JS):
     return rows
 
 
+OPERA_UP = 'https://d3g9emy65n853h.cloudfront.net/main/{track}/vel/' + ZXY + '.png'
+OPERA_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'opera_tiles')
+
+
+def opera_freshness():
+    """Has ASF replaced a velocity mosaic since we cached tiles of it?
+
+    inventory/opera.py keeps every tile it has fetched for good, so after ASF
+    replaces a mosaic the cache is a mix of the two and coverage changes with
+    zoom. That happened on 2026-11-05 and was noticed six weeks later by eye.
+    One tile per track: if ASF's copy is dated after the oldest tile in our
+    cache, the cache predates the mosaic. Empty cache: nothing to be stale.
+    Watches one tile, so a change confined to another region is not seen.
+    """
+    from email.utils import parsedate_to_datetime
+    out = []
+    for track in ('asc', 'desc'):
+        name = 'Daily: ASF OPERA mosaic not newer than our cache (%s)' % track
+        row = {'name': name, 'used_by': 'OPERA InSAR overlays: mixed old and new tiles', 'ok': True,
+               'detail': '', 'ms': 0, 'failed_tries': 0, 'tries': 1}
+        out.append(row)
+        oldest = None
+        for d, _, files in os.walk(os.path.join(OPERA_CACHE, track)):
+            for f in files:
+                if f.endswith('.png'):
+                    m = os.path.getmtime(os.path.join(d, f))
+                    oldest = m if oldest is None or m < oldest else oldest
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(xyz(OPERA_UP.replace('{track}', track), ANCH, 6),
+                                         headers={'User-Agent': UA}, method='HEAD')
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                theirs = parsedate_to_datetime(r.headers['Last-Modified']).timestamp()
+        except Exception as e:           # the 30-minute row already says whether ASF answers
+            row['ms'] = int((time.time() - t0) * 1000)
+            row['detail'] = 'not checked (%s)' % (f'{type(e).__name__}: {e}'[:100])
+            continue
+        row['ms'] = int((time.time() - t0) * 1000)
+        day = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%d')
+        if oldest is not None and theirs > oldest:
+            row['ok'] = False
+            row['detail'] = ('ASF tile dated %s, our oldest cached tile %s: run purge_opera_tiles and bump '
+                             'OPERA_TILE_V in map.js (docs/OVERLAYS.md)' % (day(theirs), day(oldest)))
+    return out
+
+
 def probe(url, ctype, min_bytes):
     hdrs = {'User-Agent': UA}
     if ctype == 'RANGE':
@@ -213,6 +262,8 @@ def main():
     a = ap.parse_args()
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     results = run(basemap_probes() if a.basemaps else ())
+    if a.basemaps:
+        results += opera_freshness()
     for r in results:
         print('%-4s %6d ms  %-48s %s' % ('ok' if r['ok'] else 'DOWN', r['ms'], r['name'],
                                          r['detail'] or ('%d of %d tries failed' % (r['failed_tries'], r['tries'])
@@ -232,7 +283,7 @@ def main():
                 r['since'] = prev.get('since', now)
             state['services'][r['name']] = r
         for gone in set(state['services']) - {r['name'] for r in results}:
-            if gone.startswith('Basemap: ') and not a.basemaps:
+            if gone.startswith(('Basemap: ', 'Daily: ')) and not a.basemaps:
                 continue                                # the daily run's rows
             del state['services'][gone]
         state['changes'] = state['changes'][-200:]

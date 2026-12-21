@@ -20,21 +20,23 @@ Hig's go-ahead:
 
 - **Sentinel-2 fetch fix** (af13e36, 2026-12-17): Earth Search lists many L1C
   scenes in the wrong bucket; `inventory/sentinel.py` reads them from
-  `sentinel-s2-l1c`. Hig's retry of the failed 2021-09-24 row on prod is
-  unconfirmed.
+  `sentinel-s2-l1c`. Hig's retry of the failed 2021-09-24 row on prod
+  worked.
 - **ArcticDEM − 3DEP difference, statewide** (b8edbe5, deployed 2026-12-18):
   row `dem-diff-adem-3dep`, 22 GB archive on R2. Detail and numbers:
   docs/OVERLAYS.md. The bake's scratch was deleted at Hig's word (a refit is
   a fresh 3 h 40 run); the archive is also on Nunatak
-  `terrain_build/pmtiles/`. Open, none asked for: the straight-edged band in
-  the northern Brooks Range foothills (unexamined), first/last-date layers,
-  an analysis axis.
+  `terrain_build/pmtiles/`. The straight-edged band in the northern Brooks
+  Range foothills is accepted as it is (Hig, 2026-12-21). Not asked for:
+  first/last-date layers, an analysis axis.
 - **OPERA tiles follow ASF's 2026-11-05 mosaic** (31fa152, 2026-12-21): cache
   purged, `OPERA_TILE_V` 2. Descending is now absent around Katmai, the upper
   Alaska Peninsula and Kodiak. Old tiles kept in
   `data/opera_tiles_old_mosaic_backup_2026-12-21/` (dev machine, ~520 MB;
-  meant for Nunatak). Offered, not built: a nightly-probe check that
-  compares ASF's tile date with the cache.
+  meant for Nunatak). The daily probe has a check for the next
+  replacement (`opera_freshness`, "Daily: ..." rows on `/traffic/services/`):
+  tested in dev and committed locally on 2026-12-21, NOT yet pushed or
+  deployed, so production does not run it yet.
 
 **Machine state to know about:**
 
