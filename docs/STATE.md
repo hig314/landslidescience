@@ -1,6 +1,6 @@
 # State of play
 
-*Last revised 2026-12-17 (restart block, inventory lines; terrain comparison lines 2026-12-15; glaciers entries 2026-11-24; the rest 2026-11-21).* The one dated snapshot in the project notes: what
+*Last revised 2026-12-21 (restart block; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; glaciers entries 2026-11-24; the rest 2026-11-21).* The one dated snapshot in the project notes: what
 is waiting to be confirmed on production, what is open, and a short log of
 what shipped. **It rots**; correct or delete an entry rather than working
 around it. For lidar publishing state do not trust any number written down
@@ -11,7 +11,48 @@ here. When something ships it gets one line in the log and, if part of it has
 not been exercised on production, one line in the checklist. Log lines older
 than about two months can go; git has them.
 
-## Restart here (2026-12-17)
+## Restart here (2026-12-21)
+
+**Inventory stream: everything shipped; nothing in flight.** main =
+origin/main = droplet = 31fa152 plus one docs-only commit (this block) that
+is local until the next push. Three deploys since the block below, each on
+Hig's go-ahead:
+
+- **Sentinel-2 fetch fix** (af13e36, 2026-12-17): Earth Search lists many L1C
+  scenes in the wrong bucket; `inventory/sentinel.py` reads them from
+  `sentinel-s2-l1c`. Hig's retry of the failed 2021-09-24 row on prod is
+  unconfirmed.
+- **ArcticDEM − 3DEP difference, statewide** (b8edbe5, deployed 2026-12-18):
+  row `dem-diff-adem-3dep`, 22 GB archive on R2. Detail and numbers:
+  docs/OVERLAYS.md. The bake's scratch was deleted at Hig's word (a refit is
+  a fresh 3 h 40 run); the archive is also on Nunatak
+  `terrain_build/pmtiles/`. Open, none asked for: the straight-edged band in
+  the northern Brooks Range foothills (unexamined), first/last-date layers,
+  an analysis axis.
+- **OPERA tiles follow ASF's 2026-11-05 mosaic** (31fa152, 2026-12-21): cache
+  purged, `OPERA_TILE_V` 2. Descending is now absent around Katmai, the upper
+  Alaska Peninsula and Kodiak. Old tiles kept in
+  `data/opera_tiles_old_mosaic_backup_2026-12-21/` (dev machine, ~520 MB;
+  meant for Nunatak). Offered, not built: a nightly-probe check that
+  compares ASF's tile date with the cache.
+
+**Machine state to know about:**
+
+- **Dev runs without its Nunatak mount.** The drive was detached on
+  2026-12-21 and the container would not restart, so it was brought up with
+  `docker compose -f docker-compose.yml -f docker-compose.nonunatak.tmp.yml
+  up -d` (the override minus its two Nunatak lines; untracked, delete it
+  later). With Nunatak attached, plain `docker compose up -d` restores the
+  mount. Until then the slope and difference archives come from R2: use
+  `localhost:8001`, not `127.0.0.1`, if a layer is blank.
+- **Droplet disk:** 6.2 GB free after `docker builder prune -f` on
+  2026-12-21 (2.9 GB of build cache; images untouched). Each deploy's build
+  eats into it again.
+- Uncommitted and not this stream's to commit: `CLAUDE.md`,
+  `docker-compose.override.yml`, `docs/OPERATIONS.md`, three files under
+  `landslidescience/decks_rt/lib/`.
+
+## Restart here (2026-12-17), superseded where the block above differs
 
 **Inventory stream: everything shipped; nothing in flight.** main =
 origin/main = droplet = f8155f2. Three deploys on 2026-12-15/17, each on
@@ -184,6 +225,8 @@ by curl, by API or not at all.
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-21 · OPERA velocity tiles follow ASF's mosaic of 2026-11-05: proxy cache purged, `OPERA_TILE_V` 2 (31fa152) · OVERLAYS.md
+- 2026-12-17 · Sentinel-2 fetch reads L1C scenes the catalogue lists in the wrong bucket (af13e36) · `inventory/sentinel.py`
 - 2026-12-17 · ArcticDEM − 3DEP elevation difference, statewide, horizontal misfit removed: baked value tiles on R2 (`overlays/dem_diff_adem_3dep.pmtiles`, 22 GB), row `dem-diff-adem-3dep`, coloured in the page by `dem_diff.js`; the two live prototype rows stay on dev · OVERLAYS.md, methods page
 - 2026-12-17 · Promotion travels with the staged polygon (`provisional_polygons.promote`, applied server-side at commit); draw-queue overlap warning names the record; linked outside records read *In our inventory*; *Add wiper* is a button under Base maps (f8155f2) · RECORDS.md, EXTERNAL_INVENTORIES.md, MAP_UI.md
 - 2026-12-17 · Saving the last record in the review queue returns to the map (fcc1426) · RECORDS.md
