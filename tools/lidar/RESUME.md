@@ -764,7 +764,7 @@ was on `main`, R2 or the prod catalogue). Title "KBay Topobathy v01" (Hig); the 
   (homer_2019 is; kbay_2023_reclass_v2 is DEFLATE), so *Download DTM* fails there for most surveys, including the topobathy's 2 m and
   8 m files. Not fixed: re-encoding as DEFLATE is Hig's call (most local COGs were deleted after upload).
 
-## 2026-12-21: kodiak_2009 built, on dev only (`dev_only`), waiting for Hig's look
+## 2026-12-21: kodiak_2009 published -- 53 public, 7 gated
 
 Hig asked for the 2009 Kodiak lidar that DGGS distributes. It is project "Kodiak 2009" (id 22) on
 elevation.alaska.gov: DTM dataset 737 (one 2 m GeoTIFF, 47 MB), DSM 736, points 72 (122 files, 531 MB),
@@ -780,7 +780,11 @@ they are in `/Volumes/Nunatak/lidar_src/kodiak_2009/{download,dtm,metadata}/`.
 - Dev catalogue rebuilt with `--include-dev` and installed (53 surveys; backup
   `data/lidar/catalog.geojson.bak.20261221-pre-kodiak`). A new region, "Kodiak", is in the `/lidar/`
   list order (`lidar_preview.html` `REGION_ORDER`).
-- **To publish, after Hig's OK:** drop `dev_only` from the manifest entry and its last notes sentence;
-  `r2_put.sh kodiak_2009` (59 MB in all); push + deploy; prod catalogue by the recipe above
-  (`--verify-r2`, `LIDAR_TILES_PUBLIC_BASE`), diffed against the live one before install.
+- **Published 2026-12-21 15:40 AKST** on Hig's "looks good on dev": `dev_only` dropped, `r2_put.sh kodiak_2009`
+  (three files, sizes checked by ranged GET, 206 / DYNAMIC), 9793313 pushed and deployed, prod catalogue
+  `--verify-r2` + `LIDAR_TILES_PUBLIC_BASE` diffed against the live one (one id added, no other field
+  changed) and installed (droplet backup `catalog.geojson.bak.20261221-pre-kodiak`); gated catalogue untouched.
+  Checked: pages 200, gated 403 to anonymous, Worker tiles 200 for both pyramids, `publish_audit.py` clean.
+- Points: only the DGGS portal has them (dataset 72); no Kodiak project on USGS's `usgs-lidar-public`
+  bucket, and NOAA's Data Access Viewer search returned no lidar over the footprint.
 - Not done: the points (linked or copied), the DSM, a GEOID99 -> GEOID12B conversion.
