@@ -740,7 +740,9 @@
     // pixel-for-pixel. Bump OPERA_TILE_V whenever the proxy cache is purged
     // for a refreshed mosaic.
     // ---------------------------------------------------------------------------
-    var OPERA_TILE_V = '1';
+    // '2' (2026-12-21): ASF replaced both mosaics on 2026-11-05; the cache was
+    // a mix of the two, so coverage changed with zoom (Katmai, descending).
+    var OPERA_TILE_V = '2';
     // ColorBrewer PRGn diverging (5-class), replacing ASF's blue-red (which
     // is what their portal shows, kept in git history at b1ec96d^ if a
     // match-the-portal mode is ever wanted). Red is semantically ambiguous
