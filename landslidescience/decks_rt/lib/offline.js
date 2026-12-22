@@ -18,17 +18,20 @@
   var last = "Not saved for offline yet";
   function full() { return !!document.fullscreenElement || (window.innerHeight >= screen.height && window.innerWidth >= screen.width); }
   document.addEventListener("fullscreenchange", function () { if (full()) mark.style.opacity = 0; });
-  function show(text, stay) {
+  function show(text, stay, ms) {
     last = text; mark.textContent = text; mark.style.opacity = full() ? 0 : 1;
     clearTimeout(hide);
-    if (!stay) hide = setTimeout(function () { mark.style.opacity = 0; }, 4000);
+    if (!stay) hide = setTimeout(function () { mark.style.opacity = 0; }, ms || 4000);
   }
   navigator.serviceWorker.addEventListener("message", function (ev) {
     var d = ev.data || {};
     if (d.type !== "deck:offline") return;
     if (d.error) show("Not all saved for offline yet (" + d.error + "). Trying again…", true);   // the server restarting, the connection dropping: the next deck:fill goes on from what is saved
     else if (d.done < d.total) show("Saving for offline " + Math.floor(100 * d.done / d.total) + "%", true);
-    else if ((finished = true)) scan().then(function () { show((d.fresh ? "Ready offline. A newer version was saved: reload to see it" : "Ready offline") + needs(), d.fresh); });
+    else if ((finished = true)) scan().then(function () {
+      var n = needs();                      // maps that need a connection: said for longer, it is easy to take "Ready offline" for the whole talk
+      show((d.fresh ? "Ready offline. A newer version was saved: reload to see it" : "Ready offline") + n, d.fresh, /connection/.test(n) ? 15000 : 0);
+    });
   });
   // The fill starts when the slides near the one showing have their pictures (deck.js calls
   // RT.whenIdle), and is told the order the talk will want the files in: from the slide
@@ -78,7 +81,8 @@
     });
     function on(at) { return (at.length > 1 ? "s on slides " : " on slide ") + at.join(", "); }
     return (some.length ? ". The live map" + on(some) + (some.length > 1 ? " show" : " shows") + " the views a practice run saved" : "") +
-           (bare.length ? ". The live map" + on(bare) + (bare.length > 1 ? " need" : " needs") + " a connection" : "");
+           (bare.length ? ". The live map" + on(bare) + (bare.length > 1 ? " need" : " needs") + " a connection" +
+             (window.DECK_PRACTICE ? " (\u2630 \u25B8 Practice for offline maps\u2026 saves the views you go through)" : "") : "");
   }
   navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; }).then(function () {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();   // ask the browser not to evict it

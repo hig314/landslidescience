@@ -28,6 +28,8 @@
  *   the limit nothing more is kept for it, and the record says so (full).
  * A request for part of a file (PMTiles, a COG) is kept under its address plus the range,
  * and answered again as a 206. The compare page's per-pane "pk" is left out of the key.
+ * One thing is kept without Practice: a /static/ file of this site that a saved figure's page
+ * asks for and that is not saved yet (a deploy renamed it): see follow().
  * Not kept: answers the browser will not show a worker (a host without CORS headers, after
  * asking again with CORS has failed: counted
  * in the record, by host), anything over BIG, anything but a 200 or 206.
@@ -166,6 +168,38 @@ async function refresh(ev, hit, key, r) {  // this site's file came fresh: the s
   })().catch(() => {}));
 }
 
+// A saved page's program files follow it. The site's files have their version in their names
+// (/static/…<hash>.js): after a deploy the page, fetched fresh, names files that no run saved,
+// and the fresh page then replaces the saved one (refresh). Without this the map would be
+// blank offline after the first online visit that followed a deploy. So a /static/ file that
+// a figure's page asks for and that is not saved goes into the cache its page is in, practising
+// or not. (Not counted against the limits: a few files a deploy. Data and tiles are never
+// kept this way: only a practice run, reviewed, keeps those.)
+const homes = new Map();         // client id → the cache its page is saved in (null: not saved)
+async function homeOf(id) {
+  if (!id) return null;
+  if (homes.has(id)) return homes.get(id);
+  const c = await self.clients.get(id), fig = (w) => w.frameType === "nested" && embed(w.url);
+  // (a worker of the page is not found by id in Chrome: the figure that is open stands in, as in judge)
+  const w = c && c.type === "window" ? c : (await self.clients.matchAll({ type: "window" })).find(fig);
+  if (!w || !fig(w)) return null;
+  const u = new URL(w.url); u.hash = "";
+  const hit = await lookup(u.href, true);
+  if (hit) homes.set(id, hit.name);
+  return hit ? hit.name : null;
+}
+function follow(ev, req, key, r) {
+  if (r.status !== 200 || !new URL(req.url).pathname.startsWith("/static/")) return;
+  const copy = r.clone();
+  ev.waitUntil((async () => {
+    const name = await homeOf(ev.clientId);
+    if (!name) return;
+    const blob = await copy.blob();
+    if (blob.size > BIG) return;
+    await (await caches.open(name)).put(key, plain(copy, blob));
+  })().catch(() => {}));
+}
+
 // ---- answering ----
 async function answer(ev, req) {
   const key = keyOf(req), own = new URL(req.url).origin === self.location.origin;
@@ -189,7 +223,9 @@ async function answer(ev, req) {
   try {
     const r = await fetch(req, { signal: ctl.signal });
     clearTimeout(t);
-    if (hit) refresh(ev, hit, key, r); else keep(ev, req, key, r);
+    if (hit) refresh(ev, hit, key, r);
+    else if (recording()) keep(ev, req, key, r);
+    else follow(ev, req, key, r);
     return r;
   } catch (e) {
     clearTimeout(t);

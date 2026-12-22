@@ -201,7 +201,12 @@
       canTime = true;
     }
   } catch (e) {}
-  function timed(im) { if (canTime) im.setAttribute("elementtiming", "kn"); return im; }
+  // (3) Every picture is marked decoding="sync": the browser then holds a frame back until the
+  // pictures in it are decoded, instead of drawing the frame without them and adding them later.
+  // That also covers what (1) and (2) cannot see: a slide come back to long after its first visit
+  // (its decoded pictures long since dropped; seen at the talk, 2026-12), the copy that fades out
+  // in a dissolve, a picture a build brings in.
+  function timed(im) { im.decoding = "sync"; if (canTime) im.setAttribute("elementtiming", "kn"); return im; }
   function ahead(sec) {                  // decode a slide's pictures before it is shown
     if (!sec) return;
     Array.prototype.forEach.call(sec.querySelectorAll("img"), function (n) {
@@ -351,7 +356,7 @@
     } else if (e.type === "live") {
       n = el("iframe", "kn-el kn-live", stack);
       n.setAttribute("data-kn-live", e.src); n.allow = "fullscreen";      // started by lives(), not by reveal
-      n.addEventListener("load", function () { n.knLoaded = !!n.getAttribute("src"); if (n.knLoaded && RT.liveLoaded) RT.liveLoaded(n); });   // knLoaded: lib/pdf.js waits for it
+      n.addEventListener("load", function () { n.knLoaded = !!n.getAttribute("src"); try { if (n.knLoaded && RT.esc) n.contentWindow.addEventListener("keydown", RT.esc, true); } catch (e) {} if (n.knLoaded && RT.liveLoaded) RT.liveLoaded(n); });   // knLoaded: lib/pdf.js waits for it
       if (e.fallback) {                 // shown until the page reports ready (no network, slow tiles)
         var fb = timed(frame(el("img", "kn-el kn-fallback", stack), e));
         fb.setAttribute("data-kn-src", e.fallback); fb.alt = "";
@@ -616,6 +621,7 @@
         var d = ev.data, fr = d && frameOf(ev.source);
         if (!fr || typeof d.type !== "string") return;
         if (d.type === "deck-key" || d.type === "deck:key") {
+          if (RT.fullAgain) RT.fullAgain();
           if (RT.editing) return;                  // while editing, keys in a figure do not turn the slide
           if (d.key === "e" || d.key === "E") {    // E pressed inside the figure: the deck's, like E anywhere else
             release();
@@ -724,6 +730,47 @@
         if (to) ask({ screen: to }, function () { ask(undefined, refused); });      // the other screen; failing that, this one
         else ask(undefined, refused);
       };
+      // ---- Esc while something on a slide is full screen itself ----
+      // A movie in a map's record (or any figure's own full-screen control) goes full screen on top
+      // of the slides. The browser's Esc then leaves every layer at once, the slides' too (seen at
+      // the talk, 2026-12). So while the slides are full screen Esc is asked for as an ordinary key
+      // (Keyboard Lock: Chrome and Edge; leaving full screen is then F, or Esc held down), and an
+      // Esc with something on top takes off that layer only. RT.esc also listens inside a figure of
+      // this site (set where its frame is made): the key goes to the page that has the focus.
+      // Where Esc cannot be had (other browsers) and it has taken the slides out with the layer on
+      // top, the next key or click puts the slides back.
+      var fsLocked = false, fsNested = false, fsAgain = false, d0 = document;
+      function fsNow() { return d0.fullscreenElement || d0.webkitFullscreenElement || null; }
+      RT.esc = function (ev) {
+        if (ev.key !== "Escape") return;
+        var d = ev.currentTarget.document || d0, f = d.fullscreenElement;
+        if (!f || f === d0.documentElement) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        try { d.exitFullscreen(); } catch (e) {}
+      };
+      window.addEventListener("keydown", RT.esc, true);
+      function fsChange() {
+        var f = fsNow(), kb = navigator.keyboard;
+        if (f) {
+          fsNested = f !== d0.documentElement;
+          if (!fsNested && kb && kb.lock) kb.lock(["Escape"]).then(function () { fsLocked = true; }, function () { fsLocked = false; });
+        } else {
+          if (fsNested && !fsLocked) fsAgain = true;
+          fsNested = false; fsLocked = false;
+          if (kb && kb.unlock) kb.unlock();
+        }
+      }
+      d0.addEventListener("fullscreenchange", fsChange);
+      d0.addEventListener("webkitfullscreenchange", fsChange);
+      RT.fullAgain = function (ev) {         // a key or a click (also a key a figure passes on) after Esc took the slides out too
+        if (!fsAgain || (ev && (ev.key === "Escape" || /^f$/i.test(ev.key || "")))) return;
+        fsAgain = false;
+        if (fsNow()) return;
+        var root = d0.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen, p;
+        try { p = req && req.call(root); if (p && p.then) p.then(null, function () {}); } catch (e) {}
+      };
+      window.addEventListener("keydown", RT.fullAgain, true);
+      window.addEventListener("pointerdown", RT.fullAgain, true);
       // ?keys in the address: every key press is reported in a line at the bottom, as the window gets it
       // and again if it reaches the document, to find what keeps a key from the deck.
       if (/[?&]keys\b/.test(location.search)) {
