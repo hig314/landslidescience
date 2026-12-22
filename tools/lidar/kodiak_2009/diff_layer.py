@@ -6,9 +6,10 @@
 
 Ours (1 m) minus the delivered 2 m DTM (the archive COG of kodiak_2009, bilinear to
 our 1 m lattice), coloured in bands and tiled as RGBA PNG PMTiles into
-data/lidar_dev/pmtiles/. The catalogue entry is a copy of --over's with `veg_url`
-set, so the viewer draws it over that surface with its coloured-overlay control
-(the slot tools/lidar/topobathy/noaa_diff.py's render uses). Dev only: nothing
+data/lidar_dev/pmtiles/. --over's own catalogue entry gets `veg_url`, so the viewer
+draws the bands over that surface with its coloured-overlay control (the slot
+tools/lidar/topobathy/noaa_diff.py's render uses), and the delivered DTM is added to
+the dev catalogue as kodiak_2009 so the viewer's Difference control has it to offer. Dev only: nothing
 here is under data/lidar/. Also writes the float difference beside the surface.
 """
 import argparse, json, os, shutil, sys
@@ -85,18 +86,24 @@ def main():
     pm = REPO / "data" / "lidar_dev" / "pmtiles" / f"{did}_veg.pmtiles"
     BL.run([BL.PMTILES, "convert", str(mb), str(pm)]); mb.unlink(missing_ok=True); shutil.rmtree(tiles, ignore_errors=True)
 
-    f = json.loads(json.dumps(base)); p = f["properties"]
+    # The overlay rides on --over's OWN entry, and the delivered DTM gets an entry beside it. A separate "_diff" entry
+    # (first version, 2026-12-21) shared --over's elevation pyramid, so the viewer's Difference control offered it and
+    # drew zero everywhere (Hig).
     legend = [[c, l] for _, _, c, l in BANDS] + [list(ONLY_OURS), list(ONLY_THEIRS)]
-    p.update(id=did, title=title, region="Kodiak", veg_url=f"/lidar/dev/pmtiles/{pm.name}", veg_legend=legend,
-             published=datetime.now().astimezone().isoformat(timespec="seconds"),
-             notes=(f"{a.over} (1 m) minus the delivered 2 m bare-earth DTM (kodiak_2009, bilinear to the 1 m lattice). Red: ours is HIGHER; blue: ours is "
-                    f"LOWER; clear within 0.25 m ({within / n_both * 100:.0f} % of the {n_both / 1e6:.1f} km2 both cover). Yellow: only ours has a value "
-                    f"({n_ours / 1e6:.2f} km2); grey: only the delivered DTM has one ({n_theirs / 1e6:.2f} km2, mostly water it fills and ours leaves empty). "
-                    f"Drawn over the surface of {a.over} with the viewer's coloured-overlay control (headed 'Vegetation height' -- here it is this layer). "
-                    f"On steep ground a 2 m grid and a 1 m grid differ by decimetres without either being wrong. Float difference: {dif_p}. "
-                    "tools/lidar/kodiak_2009/diff_layer.py."))
-    base["properties"]["region"] = "Kodiak"
-    cat["features"] = [g for g in cat["features"] if g["properties"]["id"] != did] + [f]
+    mark = " || Banded overlay: "
+    props.update(region="Kodiak", veg_url=f"/lidar/dev/pmtiles/{pm.name}", veg_legend=legend,
+                 notes=props.get("notes", "").split(mark)[0] + mark + (
+                     f"this surface minus the delivered 2 m DTM (bilinear to the 1 m lattice), under the control headed 'Vegetation height'. Red: ours is "
+                     f"HIGHER; blue: LOWER; clear within 0.25 m ({within / n_both * 100:.0f} % of the {n_both / 1e6:.1f} km2 both cover). Yellow: only ours has "
+                     f"a value ({n_ours / 1e6:.2f} km2); grey: only the delivered DTM ({n_theirs / 1e6:.2f} km2, mostly water it fills). For a continuous "
+                     f"ramp use Difference against kodiak_2009 (heights in the tiles are stored to 0.1 m, so that view steps in decimetres). Float "
+                     f"difference: {dif_p}. tools/lidar/kodiak_2009/diff_layer.py."))
+    pub = json.load(open(REPO / "data" / "lidar" / "catalog.geojson"))
+    ref = json.loads(json.dumps(next(g for g in pub["features"] if g["properties"]["id"] == "kodiak_2009")))
+    ref["properties"].update(title="kodiak_2009 — delivered 2 m DTM (as published; here to difference against)",
+                             pmtiles_url="/lidar/pmtiles/kodiak_2009.pmtiles", slope_url="/lidar/pmtiles/kodiak_2009_slope.pmtiles",
+                             tiles_url=None, slope_tiles_url=None, published=datetime.now().astimezone().isoformat(timespec="seconds"))
+    cat["features"] = [g for g in cat["features"] if g["properties"]["id"] not in (did, "kodiak_2009")] + [ref]
     shutil.copy(cat_p, cat_p.with_name(f"catalog.geojson.bak_{datetime.now():%Y%m%d%H%M}"))
     tmp = cat_p.with_suffix(".tmp"); json.dump(cat, open(tmp, "w")); tmp.replace(cat_p)
     print(f"{did}: {pm} ({pm.stat().st_size / 1e6:.1f} MB); catalogue {cat_p} ({len(cat['features'])} surveys)")
