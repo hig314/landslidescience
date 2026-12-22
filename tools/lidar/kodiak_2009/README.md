@@ -118,3 +118,56 @@ published revision; 71,660 returns), whose cells are gaps in the grid like water
   unclassified is removed too. The 34 patches were judged by numbers, not by eye.
 - Dev layer `kodiak_2009_reclass_s10obd` (+ banded overlay). Against the
   delivered DTM: 90.6 % within 0.25 m, over 1 m higher 0.58 %.
+
+## Fourth pass, 2026-12-22: `s10o+b+e`
+
+Hig's leftovers in s10obd, and what each turned out to be:
+
+- 57.78027 -152.41081: 8 returns failed the open-sky test (rigging: multi-return
+  share 0.3 to 0.4) with vendor ground 60 m away. The sky test is now not asked
+  beyond `OVER_OPEN` = 25 m from vendor ground.
+- 57.77682 -152.41282 and 57.78653 -152.41110: no vendor water return within 20 m
+  (packed boats), so no water level. The rule now repeats (`OVER_ROUNDS` = 4),
+  each round taking its level from the water found so far.
+- 57.78641 -152.40872, beside the raised dock: NOT fixed. The vendor has ground
+  on that dock (183 returns in a 30 m box; delivered DTM to 5.75 m), so our
+  returns are within 8 m of vendor ground and the rule cannot act.
+- The high bridge at 57.78809 -152.39661: the deck is out (class 6 by the
+  structures stage), but the benches each side are VENDOR ground (delivered DTM
+  to 16.8 m there). Abutment fill or pier footings; not separable from the
+  points alone. Left.
+- The rock Hig wants kept (near 57.77543 -152.42157; the nearest ground is 40 to
+  80 m from that point, 1,174 vendor ground returns to 6.4 m) is vendor ground,
+  which none of the over-water rules can touch.
+
+Totals: 147,406 brush, 122,313 to water, 76,193 objects. Dev: `kodiak_2009_reclass_s10obe`.
+
+### Imagery as a guide to man-made and transient things (quick look, 2026-12-22)
+
+Hig's idea: boats come and go between images, docks and ground do not. A light
+look only; files in `$W/imagery_look/` (`wb.py`, `sheet_z17.png`).
+
+- Esri World Imagery "Wayback" serves every dated release of the basemap
+  (config: `s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json`,
+  200 releases 2014-02 to 2026-12; tile URL per release in `itemURL`). One z17
+  tile over St Paul harbour differs in 10 releases; by eye about seven are
+  separate acquisitions (2014, 2016, 2017, 2020, 2021 = 2022 = 2023 = 2024
+  reprocessed, 2025, 2026). Release date is not acquisition date.
+- What it shows: floats and piers are in the same place in every image; the
+  boats differ in every one. So "bright in every image" = fixed structure,
+  "water in at least one image" = not ground. The second is the useful rule for
+  us: no image is from 2009, so the boats the lidar saw are in none of them,
+  but the water they sat on shows as water whenever the slip is empty.
+- What stands in the way: (1) the images are offset from one another by several
+  metres (floats visibly shift between 2014, 2016 and 2025), so they need
+  co-registering to the lidar first, e.g. on the float outlines; (2) telling
+  water from shadow, dark roofs and wet tarmac in RGB; (3) the terms of use of
+  the imagery for deriving a classification have not been read; Google's are
+  stricter still; (4) it only helps where we already do well. The cases still
+  wrong (a dock the vendor called ground, bridge abutments) are fixed structures
+  that look the same in every image, so change between images says nothing
+  about them; a per-image "this is a deck over water" judgement would be needed.
+- Cheaper first step if this is picked up: OpenStreetMap `man_made=pier` and
+  `bridge=*` ways (we already hold the buildings and 26 bridges in
+  `lidar_src/kodiak_2009/osm/`), used as the buildings were, to score and to
+  flag, before any imagery work.

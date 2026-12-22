@@ -250,6 +250,8 @@ OVER_FAR = 8.0     # m from the nearest vendor ground return for the over-water 
 OVER_REACH = 20.0  # m from the nearest water return within which a water level is defined
 OVER_LEVEL = 0.3   # m over that level: below it the return is the water surface, above it an object on the water
 OVER_UP = 6.0      # m over that level: nothing higher is touched
+OVER_OPEN = 25.0   # m from vendor ground beyond which the open-sky test is not asked
+OVER_ROUNDS = 4    # passes; each takes its water level from the water found so far
 OVER_WATER = 64    # internal code for an object over water (dock, float, boat); class 1 in a published revision
 
 
@@ -323,25 +325,33 @@ def clean_one(job):
     # is not ground, and is taken. At or near the level it is water surface the vendor left unclassified (a lake at
     # 537237, 6408058 was half "ground" at +-0.03 m); above it, an object. Under canopy (multi-return share over
     # MULTI_MAX) nothing is touched: there the vendor's ground is missing for another reason.
+    # Repeated (OVER_ROUNDS): among packed boats the vendor has few water returns, so the level is first known only at
+    # the edge of a marina and the float decks found there carry it inward (57.77682 -152.41282, 57.78653 -152.41110).
+    # Beyond OVER_OPEN from any vendor ground the open-sky test is dropped: rigging gives multi-return pulses
+    # (57.78027 -152.41081: share 0.3 to 0.4, vendor ground 60 m away).
     nobj = 0
     if w9.any():
-        w9 = w9 | (final == 9)
-        L = grid_median(ix[w9], iy[w9], z[w9], n)
-        okw = np.isfinite(L)
-        dw, idx = ndi.distance_transform_edt(~okw, return_indices=True)
-        Ls = ndi.uniform_filter(np.where(okw, L, 0), 15) / np.maximum(ndi.uniform_filter(okw.astype(np.float32), 15), 1e-9)
-        hw = z - np.where(dw <= OVER_REACH, Ls[tuple(idx)], np.nan)[iy, ix]
         vgc = np.zeros((n, n), bool); vgc[iy[vg], ix[vg]] = True
+        dv = ndi.distance_transform_edt(~vgc)[iy, ix]
         keep = cls != 7
         ca = np.zeros((n, n), np.float32); np.add.at(ca, (iy[keep], ix[keep]), 1)
         cm = np.zeros((n, n), np.float32); np.add.at(cm, (iy[keep & (nr > 1)], ix[keep & (nr > 1)]), 1)
-        ms = ndi.uniform_filter(cm, 15) / np.maximum(ndi.uniform_filter(ca, 15), 1e-9)
-        over = ((final == 2) & (ndi.distance_transform_edt(~vgc)[iy, ix] > OVER_FAR) & np.isfinite(hw) & (hw < OVER_UP)
-                & (ms[iy, ix] < MULTI_MAX))
-        final[over & (hw < OVER_LEVEL)] = 9
-        final[over & (hw >= OVER_LEVEL)] = OVER_WATER
-        nwat += int((over & (hw < OVER_LEVEL)).sum())
-        nobj = int((over & (hw >= OVER_LEVEL)).sum())
+        ms = (ndi.uniform_filter(cm, 15) / np.maximum(ndi.uniform_filter(ca, 15), 1e-9))[iy, ix]
+        cand = (dv > OVER_FAR) & ((ms < MULTI_MAX) | (dv > OVER_OPEN))
+        for _ in range(OVER_ROUNDS):
+            wr = w9 | (final == 9)
+            L = grid_median(ix[wr], iy[wr], z[wr], n)
+            okw = np.isfinite(L)
+            dw, idx = ndi.distance_transform_edt(~okw, return_indices=True)
+            Ls = ndi.uniform_filter(np.where(okw, L, 0), 15) / np.maximum(ndi.uniform_filter(okw.astype(np.float32), 15), 1e-9)
+            hw = z - np.where(dw <= OVER_REACH, Ls[tuple(idx)], np.nan)[iy, ix]
+            over = (final == 2) & cand & np.isfinite(hw) & (hw < OVER_UP)
+            if not over.any():
+                break
+            final[over & (hw < OVER_LEVEL)] = 9
+            final[over & (hw >= OVER_LEVEL)] = OVER_WATER
+            nwat += int((over & (hw < OVER_LEVEL)).sum())
+            nobj += int((over & (hw >= OVER_LEVEL)).sum())
     os.makedirs(os.path.dirname(out), exist_ok=True)
     np.save(out, final)
     return uid, nveg, nwat, "ok", nobj
@@ -543,7 +553,8 @@ def main():
         tag = sys.argv[2]
         os.makedirs(f"{W}/{tag}{CLEAN_SUFFIX}", exist_ok=True)
         json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP,
-                   "OVER_FAR": OVER_FAR, "OVER_REACH": OVER_REACH, "OVER_LEVEL": OVER_LEVEL, "OVER_UP": OVER_UP},
+                   "OVER_FAR": OVER_FAR, "OVER_REACH": OVER_REACH, "OVER_LEVEL": OVER_LEVEL, "OVER_UP": OVER_UP,
+                   "OVER_OPEN": OVER_OPEN, "OVER_ROUNDS": OVER_ROUNDS},
                   open(f"{W}/{tag}{CLEAN_SUFFIX}/params.json", "w"))
         t0 = time.time()
         with ProcessPoolExecutor(JOBS) as ex:
