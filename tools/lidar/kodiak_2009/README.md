@@ -92,3 +92,29 @@ brush or objects gridded as ground (example 57.75973, -152.50990).
   from `diff_layer.py`), and `kodiak_2009` (the delivered DTM) for the viewer's
   Difference control. Against the delivered DTM: 90.4 % within 0.25 m; over 1 m
   higher 0.65 % (was 1.1 %).
+
+## Third pass, 2026-12-22: docks, boats, water surface (`s10o+b+d`)
+
+Hig: boats at docks (57.77884, -152.41258) and the docks themselves are ground
+in s10obc; worth fixing only if nothing else is degraded. Kachemak Bay had no
+dock rule to borrow: `kbay_reclass/model/water.py` removes floating strays and
+leaves "boats, docks, rafts" by design.
+
+`clean` gained the over-water rules (`KODIAK_CLEAN_SUFFIX=+d reclass.py clean s10o+b`;
+`+c` is the second pass, kept for comparison). A ground return goes when it has
+no vendor ground return within 8 m, water returns within 20 m, is under 6 m
+above their level, and stands under open sky (multi-return share of the 15 m
+window under `MULTI_MAX`). Under 0.3 m above the level it becomes water (68,101
+returns beyond the second pass's 52,873: e.g. a lake at 537237, 6408058 that was
+half "ground" at +-0.03 m); above, an object (internal code 64, class 1 in a
+published revision; 71,660 returns), whose cells are gaps in the grid like water.
+
+- All 34 object patches over 150 m2 (3.1 ha) lie where the delivered DTM is at
+  sea level and ours stood 0.3 to 4 m over it: town harbours, Womens Bay piers.
+- Against s10obc: 0.163 km2 more is empty; 0.030 km2 changed by over 0.1 m. Four
+  open-sea edge units (99 % water returns, no vendor ground) lost their few
+  hundred returns and have no tile.
+- Not ruled out: an open low rock or spit beside water that the vendor left
+  unclassified is removed too. The 34 patches were judged by numbers, not by eye.
+- Dev layer `kodiak_2009_reclass_s10obd` (+ banded overlay). Against the
+  delivered DTM: 90.6 % within 0.25 m, over 1 m higher 0.58 %.

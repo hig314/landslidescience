@@ -4,8 +4,8 @@
     reclass.py extract                      r0 tiles -> buffered 1 km units, uncompressed LAS
     reclass.py classify TAG [ptd args...]   ground flags per unit for one parameter set
     reclass.py structures TAG               TAG's ground minus roofs, and a building class -> TAG+b
-    reclass.py clean TAG+b                  drop new ground standing over the vendor's ground beside it, and
-                                            new ground at water level among water returns -> TAG+b+c
+    reclass.py clean TAG+b                  drop new ground standing over the vendor's ground beside it, water-surface
+                                            returns, and docks / floats / boats -> TAG+b+c ($KODIAK_CLEAN_SUFFIX)
     reclass.py score TAG [TAG...]           roofs and ground retained, against the vendor's classes
     reclass.py grid TAG                     1 m bare-earth tiles from TAG's ground (TAG ends +b) + mosaic VRT
 
@@ -246,6 +246,11 @@ VEG_TOL = 0.4      # m a new ground return may stand over the vendor's ground su
 VEG_NEAR = 5.0     # m: the test applies only this close to a vendor ground return (beyond it the vendor says nothing)
 WATER_FRAC = 0.5   # share of the returns in a 15 m window that are water for the place to count as water
 WATER_UP = 0.5     # m over the local water level for a return there to be water, not ground
+OVER_FAR = 8.0     # m from the nearest vendor ground return for the over-water rules to act
+OVER_REACH = 20.0  # m from the nearest water return within which a water level is defined
+OVER_LEVEL = 0.3   # m over that level: below it the return is the water surface, above it an object on the water
+OVER_UP = 6.0      # m over that level: nothing higher is touched
+OVER_WATER = 64    # internal code for an object over water (dock, float, boat); class 1 in a published revision
 
 
 def water_share(ix, iy, is_w, keep, n):
@@ -255,6 +260,9 @@ def water_share(ix, iy, is_w, keep, n):
     c9 = np.zeros((n, n), np.float32); np.add.at(c9, (iy[is_w], ix[is_w]), 1)
     sa = ndi.uniform_filter(call, 15); s9 = ndi.uniform_filter(c9, 15)
     return np.where(sa > 0, s9 / np.maximum(sa, 1e-9), 0), call, c9
+
+
+CLEAN_SUFFIX = os.environ.get("KODIAK_CLEAN_SUFFIX", "+c")   # +c = brush and water (39ac4d6); +d adds the over-water rules
 
 
 def clean_one(job):
@@ -270,9 +278,9 @@ def clean_one(job):
     Water: a return the classifier added, among mostly-water returns, no more
     than WATER_UP over the local water level -> class 9."""
     uid, x0, y0, tag = job
-    out = f"{W}/{tag}+c/{uid}.npy"
+    out = f"{W}/{tag}{CLEAN_SUFFIX}/{uid}.npy"
     if os.path.exists(out) or not os.path.exists(f"{W}/{tag}/{uid}.npy"):
-        return uid, 0, 0, "skip"
+        return uid, 0, 0, "skip", 0
     from scipy import ndimage as ndi
     from scipy.interpolate import griddata
     xyz, cls, rn, nr, _ = fields(uid)
@@ -309,9 +317,34 @@ def clean_one(job):
         wat = (final == 2) & ~vg & (wfrac[iy, ix] > WATER_FRAC) & (z < lev[iy, ix] + WATER_UP)
         final[wat] = 9
         nwat = int(wat.sum())
+    # Over water (Hig, 2026-12-22: boats and docks gridded as ground, e.g. 57.77884 -152.41258). The vendor put no
+    # ground on docks, floats or boats, and in the open the vendor's ground is dense, so open-sky ground with no
+    # vendor ground within OVER_FAR, beside water and within OVER_UP of its level, is the vendor's judgement that it
+    # is not ground, and is taken. At or near the level it is water surface the vendor left unclassified (a lake at
+    # 537237, 6408058 was half "ground" at +-0.03 m); above it, an object. Under canopy (multi-return share over
+    # MULTI_MAX) nothing is touched: there the vendor's ground is missing for another reason.
+    nobj = 0
+    if w9.any():
+        w9 = w9 | (final == 9)
+        L = grid_median(ix[w9], iy[w9], z[w9], n)
+        okw = np.isfinite(L)
+        dw, idx = ndi.distance_transform_edt(~okw, return_indices=True)
+        Ls = ndi.uniform_filter(np.where(okw, L, 0), 15) / np.maximum(ndi.uniform_filter(okw.astype(np.float32), 15), 1e-9)
+        hw = z - np.where(dw <= OVER_REACH, Ls[tuple(idx)], np.nan)[iy, ix]
+        vgc = np.zeros((n, n), bool); vgc[iy[vg], ix[vg]] = True
+        keep = cls != 7
+        ca = np.zeros((n, n), np.float32); np.add.at(ca, (iy[keep], ix[keep]), 1)
+        cm = np.zeros((n, n), np.float32); np.add.at(cm, (iy[keep & (nr > 1)], ix[keep & (nr > 1)]), 1)
+        ms = ndi.uniform_filter(cm, 15) / np.maximum(ndi.uniform_filter(ca, 15), 1e-9)
+        over = ((final == 2) & (ndi.distance_transform_edt(~vgc)[iy, ix] > OVER_FAR) & np.isfinite(hw) & (hw < OVER_UP)
+                & (ms[iy, ix] < MULTI_MAX))
+        final[over & (hw < OVER_LEVEL)] = 9
+        final[over & (hw >= OVER_LEVEL)] = OVER_WATER
+        nwat += int((over & (hw < OVER_LEVEL)).sum())
+        nobj = int((over & (hw >= OVER_LEVEL)).sum())
     os.makedirs(os.path.dirname(out), exist_ok=True)
     np.save(out, final)
-    return uid, nveg, nwat, "ok"
+    return uid, nveg, nwat, "ok", nobj
 
 
 # ---- gridding --------------------------------------------------------------
@@ -355,7 +388,7 @@ def grid_one(job):
     # only caught cells that hold a water return; smooth water returns nothing at all, and anything under 60 m wide
     # was inside REACH from both banks. The TIN may span only where there are returns that are not water (canopy,
     # buildings): away from ground, a place that is mostly water returns or has no return near it is left empty.
-    is_w = (cls == 9) | (f == 9)
+    is_w = (cls == 9) | (f == 9) | (f == OVER_WATER)     # a dock or a boat stands on water: its cells are gaps too
     wfrac, call, _ = water_share(ix, iy, is_w, cls != 7, n)
     gap = (dg > GAP_NEAR) & ((wfrac > WATER_FRAC) | (ndi.distance_transform_edt(call == 0) > GAP_VOID))
     lab, k = ndi.label(gap)
@@ -508,14 +541,15 @@ def main():
               f"{sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
     elif cmd == "clean":
         tag = sys.argv[2]
-        os.makedirs(f"{W}/{tag}+c", exist_ok=True)
-        json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP},
-                  open(f"{W}/{tag}+c/params.json", "w"))
+        os.makedirs(f"{W}/{tag}{CLEAN_SUFFIX}", exist_ok=True)
+        json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP,
+                   "OVER_FAR": OVER_FAR, "OVER_REACH": OVER_REACH, "OVER_LEVEL": OVER_LEVEL, "OVER_UP": OVER_UP},
+                  open(f"{W}/{tag}{CLEAN_SUFFIX}/params.json", "w"))
         t0 = time.time()
         with ProcessPoolExecutor(JOBS) as ex:
             st = list(ex.map(clean_one, [(u[0], u[1], u[2], tag) for u in us]))
-        print(f"clean {tag}: {sum(s[1] for s in st):,} returns off ground as brush, {sum(s[2] for s in st):,} to water, "
-              f"{sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
+        print(f"clean {tag} -> {tag}{CLEAN_SUFFIX}: {sum(s[1] for s in st):,} returns off ground as brush, {sum(s[2] for s in st):,} to water, "
+              f"{sum(s[4] for s in st):,} objects over water, {sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
     elif cmd == "grid":
         tag = sys.argv[2]
         t0 = time.time()
