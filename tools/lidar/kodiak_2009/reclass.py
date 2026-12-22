@@ -4,6 +4,8 @@
     reclass.py extract                      r0 tiles -> buffered 1 km units, uncompressed LAS
     reclass.py classify TAG [ptd args...]   ground flags per unit for one parameter set
     reclass.py structures TAG               TAG's ground minus roofs, and a building class -> TAG+b
+    reclass.py clean TAG+b                  drop new ground standing over the vendor's ground beside it, and
+                                            new ground at water level among water returns -> TAG+b+c
     reclass.py score TAG [TAG...]           roofs and ground retained, against the vendor's classes
     reclass.py grid TAG                     1 m bare-earth tiles from TAG's ground (TAG ends +b) + mosaic VRT
 
@@ -239,8 +241,84 @@ def structures_one(job):
     return uid, nb, int(up.sum()), "ok"
 
 
+# ---- clean: brush beside known ground, and returns off the water ------------
+VEG_TOL = 0.4      # m a new ground return may stand over the vendor's ground surface on level ground
+VEG_NEAR = 5.0     # m: the test applies only this close to a vendor ground return (beyond it the vendor says nothing)
+WATER_FRAC = 0.5   # share of the returns in a 15 m window that are water for the place to count as water
+WATER_UP = 0.5     # m over the local water level for a return there to be water, not ground
+
+
+def water_share(ix, iy, is_w, keep, n):
+    """Share of the returns (keep) in a 15 x 15 m window that are water; also the per-cell counts."""
+    from scipy import ndimage as ndi
+    call = np.zeros((n, n), np.float32); np.add.at(call, (iy[keep], ix[keep]), 1)
+    c9 = np.zeros((n, n), np.float32); np.add.at(c9, (iy[is_w], ix[is_w]), 1)
+    sa = ndi.uniform_filter(call, 15); s9 = ndi.uniform_filter(c9, 15)
+    return np.where(sa > 0, s9 / np.maximum(sa, 1e-9), 0), call, c9
+
+
+def clean_one(job):
+    """Two corrections to TAG+b's ground, both read off the vendor's own classes.
+
+    Brush: a return the classifier added that stands over the vendor's ground
+    surface by more than the ground could rise in the distance to the nearest
+    vendor ground return (VEG_TOL + steepest slope within 5 m x (distance + 1 m)).
+    Hig's example, 57.75973 -152.50990: level ground, vendor ground 1 m away,
+    new "ground" 1 to 2.4 m up. A crest the vendor cut passes, because the slope
+    beside it is steep and its vendor ground is farther off.
+
+    Water: a return the classifier added, among mostly-water returns, no more
+    than WATER_UP over the local water level -> class 9."""
+    uid, x0, y0, tag = job
+    out = f"{W}/{tag}+c/{uid}.npy"
+    if os.path.exists(out) or not os.path.exists(f"{W}/{tag}/{uid}.npy"):
+        return uid, 0, 0, "skip"
+    from scipy import ndimage as ndi
+    from scipy.interpolate import griddata
+    xyz, cls, rn, nr, _ = fields(uid)
+    final = np.load(f"{W}/{tag}/{uid}.npy").copy()
+    n = int(UNIT + 2 * BUF)
+    ox, oy = x0 - BUF, y0 + UNIT + BUF
+    ix = (xyz[:, 0] - ox).astype(int).clip(0, n - 1)
+    iy = (oy - xyz[:, 1]).astype(int).clip(0, n - 1)
+    z = xyz[:, 2].astype(np.float32)
+    vg = cls == 2
+    new = (final == 2) & ~vg
+    nveg = nwat = 0
+    if vg.sum() >= 10 and new.any():
+        B = grid_median(ix[vg], iy[vg], z[vg], n)
+        ok = np.isfinite(B)
+        yy, xx = np.nonzero(ok)
+        gy, gx = np.mgrid[0:n, 0:n]
+        Bf = fill_nearest(griddata((yy, xx), B[ok], (gy, gx), method="linear").astype(np.float32))
+        d = ndi.distance_transform_edt(~ok)
+        sy, sx = np.gradient(ndi.gaussian_filter(Bf, 1.5))
+        smax = ndi.maximum_filter(np.hypot(sx, sy), size=11)
+        dh = z - Bf[iy, ix]
+        dd = d[iy, ix]
+        veg = new & (dd <= VEG_NEAR) & (dh > VEG_TOL + smax[iy, ix] * (dd + 1.0))
+        final[veg] = 1
+        nveg = int(veg.sum())
+    w9 = cls == 9
+    if w9.any():
+        wfrac, _, _ = water_share(ix, iy, w9, cls != 7, n)
+        L = grid_median(ix[w9], iy[w9], z[w9], n)
+        m = np.isfinite(L).astype(np.float32)
+        den = ndi.uniform_filter(m, 15)
+        lev = np.where(den > 0, ndi.uniform_filter(np.where(m > 0, L, 0), 15) / np.maximum(den, 1e-9), np.nan)
+        wat = (final == 2) & ~vg & (wfrac[iy, ix] > WATER_FRAC) & (z < lev[iy, ix] + WATER_UP)
+        final[wat] = 9
+        nwat = int(wat.sum())
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    np.save(out, final)
+    return uid, nveg, nwat, "ok"
+
+
 # ---- gridding --------------------------------------------------------------
 REACH = 30.0       # m: a cell farther than this from any ground return is left empty
+GAP_NEAR = 3.0     # m from a ground return within which a cell is always gridded
+GAP_VOID = 3.0     # m: no return of any class this near = nothing was measured here
+GAP_MIN = 100      # m2: smaller water / no-return gaps are spanned
 LONG_EDGE = 150.0  # m: a TIN facet with a longer edge is left empty
 
 
@@ -271,7 +349,19 @@ def grid_one(job):
     wat = np.zeros((n, n), bool); wat[iy[cls == 9], ix[cls == 9]] = True
     wat = ndi.binary_closing(wat, np.ones((5, 5), bool)) & ~ndi.binary_dilation(has_g, np.ones((3, 3), bool))
     wat = ndi.binary_opening(wat, np.ones((3, 3), bool))
-    far = ndi.distance_transform_edt(~has_g) > REACH
+    dg = ndi.distance_transform_edt(~has_g)
+    far = dg > REACH
+    # Water and no-return areas are gaps (Hig, 2026-12-21: the first pass ran facets across water). The rule above
+    # only caught cells that hold a water return; smooth water returns nothing at all, and anything under 60 m wide
+    # was inside REACH from both banks. The TIN may span only where there are returns that are not water (canopy,
+    # buildings): away from ground, a place that is mostly water returns or has no return near it is left empty.
+    is_w = (cls == 9) | (f == 9)
+    wfrac, call, _ = water_share(ix, iy, is_w, cls != 7, n)
+    gap = (dg > GAP_NEAR) & ((wfrac > WATER_FRAC) | (ndi.distance_transform_edt(call == 0) > GAP_VOID))
+    lab, k = ndi.label(gap)
+    if k:
+        gap &= np.r_[False, ndi.sum(gap, lab, np.arange(1, k + 1)) >= GAP_MIN][lab]
+    wat |= gap
     b = int(BUF)
     cx = x0 + np.arange(int(UNIT)) + 0.5
     cy = y0 + UNIT - np.arange(int(UNIT)) - 0.5
@@ -334,8 +424,8 @@ def score_unit(job):
     from scipy import ndimage as ndi
     xyz, cls, rn, nr, _ = fields(uid)
     raw = {t: np.load(f"{W}/{t}/{uid}.npy") for t in tags}
-    G = {t: (raw[t] == 2) if t.endswith("+b") else raw[t].astype(bool) for t in tags}
-    Bd = {t: raw[t] == 6 for t in tags if t.endswith("+b")}
+    G = {t: (raw[t] == 2) if "+b" in t else raw[t].astype(bool) for t in tags}
+    Bd = {t: raw[t] == 6 for t in tags if "+b" in t}
     inu = (xyz[:, 0] >= x0) & (xyz[:, 0] < x0 + UNIT) & (xyz[:, 1] >= y0) & (xyz[:, 1] < y0 + UNIT)
     res = {"uid": uid, "n": int(inu.sum()), "vendor_ground": int(((cls == 2) & inu).sum()),
            "water": int(((cls == 9) & inu).sum()),
@@ -416,6 +506,16 @@ def main():
             st = list(ex.map(structures_one, [(u[0], u[1], u[2], tag) for u in us]))
         print(f"structures {tag}: {sum(s[1] for s in st):,} buildings, {sum(s[2] for s in st):,} returns to class 6, "
               f"{sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
+    elif cmd == "clean":
+        tag = sys.argv[2]
+        os.makedirs(f"{W}/{tag}+c", exist_ok=True)
+        json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP},
+                  open(f"{W}/{tag}+c/params.json", "w"))
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(clean_one, [(u[0], u[1], u[2], tag) for u in us]))
+        print(f"clean {tag}: {sum(s[1] for s in st):,} returns off ground as brush, {sum(s[2] for s in st):,} to water, "
+              f"{sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
     elif cmd == "grid":
         tag = sys.argv[2]
         t0 = time.time()
@@ -450,7 +550,7 @@ def main():
             print(f"{name:10s} {g:12,d} {g / n * 100:8.1f} {both / vg * 100:13.1f}% {cells:11,d} | {leak:18,d} "
                   f"{sum(x[name] >= 5 for x in st):9d} {sum(x[name] >= 0.1 * x['roof'] for x in st):6d}")
         for t in tags:
-            if t.endswith("+b"):
+            if "+b" in t:
                 c6 = sum(r.get("c6", {}).get(t, 0) for r in rs); on = sum(x["c6"][t] for x in st)
                 print(f"{t}: class 6 {c6:,} returns; on the {len(st)} standing OSM buildings {on:,} of {sum(x['roof'] for x in st):,} roof returns "
                       f"({on / sum(x['roof'] for x in st) * 100:.0f}%); buildings found (>= 50% of roof returns): "

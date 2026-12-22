@@ -66,3 +66,29 @@ outline; on sloping lots it counts real ground too, which is the vendor's 6,450.
 3. Bridges (26 OSM ways) not looked at.
 4. If it is published: a new points revision r1 (classes 1, 2, 6, 7, 9; the vendor's
    class kept in UserData) and a new survey id for the 1 m DTM, gridded from r1.
+
+## Second pass, 2026-12-21 (after Hig's review of s10ob on dev)
+
+Hig saw two faults in `kodiak_2009_reclass_s10ob`: TIN facets across water, and
+brush or objects gridded as ground (example 57.75973, -152.50990).
+
+- **Water.** The first grid left a cell empty only if it held a vendor water
+  return and no ground was beside it. Smooth water returns nothing, and anything
+  under 60 m wide was within `REACH` of both banks. `grid` now leaves a cell
+  empty where it is more than 3 m from ground and the returns in a 15 m window
+  are mostly water, or no return of any class lies within 3 m; gaps under 100 m2
+  are spanned. The TIN spans only under canopy and buildings. 0.906 km2 of the
+  first surface became empty (83 % of it in patches over 1000 m2; 59 % where the
+  delivered DTM is under 3 m). Not checked: how much of the rest is land with no
+  returns.
+- **`clean` stage** (`s10o+b` -> `s10o+b+c`). Brush: an added ground return within
+  5 m of a vendor ground return that stands over the vendor's ground surface by
+  more than 0.4 m + (steepest slope within 5 m) x (distance + 1 m) goes back to
+  class 1: 147,406 returns. At Hig's site, added returns over 1 m above the
+  delivered DTM went from 87 to 1. Water: an added return among mostly-water
+  returns, within 0.5 m of the local water level, goes to class 9: 52,873.
+  Not checked: that a crest the vendor cut still passes the brush rule.
+- Dev layers: `kodiak_2009_reclass_s10obc` (with the banded difference overlay
+  from `diff_layer.py`), and `kodiak_2009` (the delivered DTM) for the viewer's
+  Difference control. Against the delivered DTM: 90.4 % within 0.25 m; over 1 m
+  higher 0.65 % (was 1.1 %).

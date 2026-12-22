@@ -25,7 +25,8 @@ from rasterio.windows import Window
 REPO = Path(os.environ.get("LS_REPO", "/Users/Hig/Claude_projects/landslidescience"))
 W = Path("/Volumes/Nunatak/lidar_build/kodiak_2009/reclass")
 VENDOR = "/Volumes/Nunatak/lidar_build/cog/kodiak_2009.tif"
-SURFACES = {"kodiak_2009_reclass_s10ob": W / "kodiak_2009_reclass_s10ob_1m.tif"}
+SURFACES = {"kodiak_2009_reclass_s10ob": W / "kodiak_2009_reclass_s10ob_1m.tif",
+            "kodiak_2009_reclass_s10obc": W / "kodiak_2009_reclass_s10obc_1m.tif"}
 
 # ours - delivered.  Red: ours HIGHER; blue: ours LOWER; clear within 0.25 m (the spread of the two is 0.07 m)
 BANDS = [(-1e9, -5, "#08306b", "over 5 m lower"), (-5, -2, "#2171b5", "2-5 m lower"), (-2, -1, "#6baed6", "1-2 m lower"),
