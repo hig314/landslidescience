@@ -171,3 +171,28 @@ look only; files in `$W/imagery_look/` (`wb.py`, `sheet_z17.png`).
   `bridge=*` ways (we already hold the buildings and 26 bridges in
   `lidar_src/kodiak_2009/osm/`), used as the buildings were, to score and to
   flag, before any imagery work.
+
+## Fifth pass, 2026-12-22: `s10o+b+f` (low brush on gentle ground)
+
+Hig's example, 57.75996 -152.51150 (UTM 529067.7, 6402091.1): bushes 0.2 to
+0.5 m over the vendor's ground on nearly flat ground, under the 0.4 m
+allowance (`VEG_TOL`) of the brush rule, so the fourth pass kept them.
+
+How far the allowance can drop was read from a symmetry: relief the vendor
+missed and noise put added returns both above and below the vendor surface;
+brush only above. Added returns within 5 m of vendor ground, beyond
+0.2 m + slope allowance, above / below:
+
+| | gentle (steepest slope within 5 m < 15%) | steeper |
+|---|---|---|
+| `u_529000_6402000` | 1,818 / 176 | 2,202 / 1,329 |
+| `u_535000_6405000` (town) | 2,888 / 180 | 2,403 / 1,967 |
+
+So `VEG_TOL_FLAT = 0.2` applies under `VEG_FLAT = 0.15`, and 0.4 m stays
+elsewhere. Clean: 239,021 returns off ground as brush (147,406 before).
+Against the fourth pass: valid area the same (44.186 km2), 0.220 km2 lower by
+more than 0.05 m, 0.074 km2 changed by more than 0.2 m. At the site (40 m
+box) cells more than 0.25 m over the delivered DTM 566 -> 224; mean
+|cell - 4 neighbours| 0.033 -> 0.027 m, against 0.005 m in the delivered DTM
+(a 2 m product, so smoother by construction). Not fixed: bumps of 0.15 to
+0.25 m remain, and nothing changes on ground steeper than 15%.

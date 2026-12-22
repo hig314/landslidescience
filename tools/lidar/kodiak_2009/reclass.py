@@ -243,6 +243,9 @@ def structures_one(job):
 
 # ---- clean: brush beside known ground, and returns off the water ------------
 VEG_TOL = 0.4      # m a new ground return may stand over the vendor's ground surface on level ground
+VEG_TOL_FLAT = 0.2 # m, the same on gentle ground (steepest slope within 5 m under VEG_FLAT): there, added returns over
+                   # the vendor surface outnumber those under it 10 to 1 (brush); on steeper ground it is near 1 to 1
+VEG_FLAT = 0.15    # slope (rise over run) under which VEG_TOL_FLAT applies
 VEG_NEAR = 5.0     # m: the test applies only this close to a vendor ground return (beyond it the vendor says nothing)
 WATER_FRAC = 0.5   # share of the returns in a 15 m window that are water for the place to count as water
 WATER_UP = 0.5     # m over the local water level for a return there to be water, not ground
@@ -306,7 +309,8 @@ def clean_one(job):
         smax = ndi.maximum_filter(np.hypot(sx, sy), size=11)
         dh = z - Bf[iy, ix]
         dd = d[iy, ix]
-        veg = new & (dd <= VEG_NEAR) & (dh > VEG_TOL + smax[iy, ix] * (dd + 1.0))
+        sm = smax[iy, ix]
+        veg = new & (dd <= VEG_NEAR) & (dh > np.where(sm < VEG_FLAT, VEG_TOL_FLAT, VEG_TOL) + sm * (dd + 1.0))
         final[veg] = 1
         nveg = int(veg.sum())
     w9 = cls == 9
@@ -552,7 +556,7 @@ def main():
     elif cmd == "clean":
         tag = sys.argv[2]
         os.makedirs(f"{W}/{tag}{CLEAN_SUFFIX}", exist_ok=True)
-        json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP,
+        json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_TOL_FLAT": VEG_TOL_FLAT, "VEG_FLAT": VEG_FLAT, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP,
                    "OVER_FAR": OVER_FAR, "OVER_REACH": OVER_REACH, "OVER_LEVEL": OVER_LEVEL, "OVER_UP": OVER_UP,
                    "OVER_OPEN": OVER_OPEN, "OVER_ROUNDS": OVER_ROUNDS},
                   open(f"{W}/{tag}{CLEAN_SUFFIX}/params.json", "w"))
