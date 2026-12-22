@@ -1,0 +1,461 @@
+#!/opt/anaconda3/bin/python3
+"""Re-classify the Kodiak 2009 point cloud (points/kodiak_2009/r0) and score it.
+
+    reclass.py extract                      r0 tiles -> buffered 1 km units, uncompressed LAS
+    reclass.py classify TAG [ptd args...]   ground flags per unit for one parameter set
+    reclass.py structures TAG               TAG's ground minus roofs, and a building class -> TAG+b
+    reclass.py score TAG [TAG...]           roofs and ground retained, against the vendor's classes
+    reclass.py grid TAG                     1 m bare-earth tiles from TAG's ground (TAG ends +b) + mosaic VRT
+
+Stages are separate so a parameter set costs only the classifier: the units
+are cut once, each TAG writes one byte per point beside them, and the scoring
+reads both. Nothing here writes into lidar_src.
+
+The vendor's classes in this delivery are 1 (unclassified), 2 (ground),
+7 (noise, 4 points) and 9 (water). There is no building class, so "the
+original effort" on structures is only that roofs are not in class 2.
+Classes 7 and 9 are never offered to the classifier and keep their class.
+
+Classifier: tools/lidar/kenai_ptd_run.py's (Axelsson progressive TIN
+densification, $LIDAR_BUILD/ptd/ptd_ground), whose LAS reader is reused.
+"""
+import glob, json, os, subprocess, sys, time
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from kenai_ptd_run import read_las, PDAL, PTD          # noqa: E402
+from points_publish import las_header                  # noqa: E402
+
+SRC = "/Volumes/Nunatak/lidar_src/kodiak_2009/points"
+OSM = "/Volumes/Nunatak/lidar_src/kodiak_2009/osm/buildings_osm.json"
+W = "/Volumes/Nunatak/lidar_build/kodiak_2009/reclass"
+UNIT, BUF = 1000.0, 30.0
+JOBS = int(os.environ.get("KODIAK_JOBS", "4"))
+
+
+def units():
+    tiles = [(f, las_header(f)["bounds"]) for f in sorted(glob.glob(SRC + "/*.laz"))]
+    x0 = min(b[0] for _, b in tiles) // UNIT * UNIT
+    y0 = min(b[1] for _, b in tiles) // UNIT * UNIT
+    x1 = max(b[2] for _, b in tiles)
+    y1 = max(b[3] for _, b in tiles)
+    out = []
+    x = x0
+    while x < x1:
+        y = y0
+        while y < y1:
+            bx = (x - BUF, y - BUF, x + UNIT + BUF, y + UNIT + BUF)
+            fs = [f for f, b in tiles if not (b[2] < bx[0] or b[0] > bx[2] or b[3] < bx[1] or b[1] > bx[3])]
+            if fs:
+                out.append((f"u_{int(x)}_{int(y)}", x, y, fs))
+            y += UNIT
+        x += UNIT
+    return out
+
+
+def las_path(uid):
+    return f"{W}/las/{uid}.las"
+
+
+def extract_one(u):
+    uid, x, y, fs = u
+    out = las_path(uid)
+    if os.path.exists(out):
+        return uid, "skip"
+    b = f"([{x - BUF},{x + UNIT + BUF}],[{y - BUF},{y + UNIT + BUF}])"
+    pipe = [{"type": "readers.las", "filename": f} for f in fs]
+    pipe += [{"type": "filters.crop", "bounds": b}, {"type": "filters.merge"},
+             {"type": "writers.las", "filename": out + ".tmp.las", "compression": "none",
+              "minor_version": 2, "dataformat_id": 1, "forward": "scale,offset",
+              "a_srs": "EPSG:26905"}]
+    r = subprocess.run([PDAL, "pipeline", "--stdin"], input=json.dumps(pipe), text=True, capture_output=True)
+    if r.returncode:
+        return uid, "failed: " + r.stderr.strip()[-200:]
+    if not os.path.exists(out + ".tmp.las"):
+        return uid, "empty"
+    os.replace(out + ".tmp.las", out)
+    return uid, "ok"
+
+
+def fields(uid):
+    """xyz, vendor class, return number, number of returns, flight line; all points of the unit + buffer."""
+    p = las_path(uid)
+    xyz, h = read_las(p)
+    raw = np.memmap(p, dtype=np.uint8, mode="r", offset=h["offset"], shape=(h["n"] * h["reclen"],)).reshape(h["n"], h["reclen"])
+    cls = raw[:, 15] & 0x1F
+    rn = raw[:, 14] & 0x07
+    nr = (raw[:, 14] >> 3) & 0x07
+    psid = raw[:, 18:20].copy().view("<u2")[:, 0]
+    return xyz, np.array(cls), np.array(rn), np.array(nr), psid
+
+
+def classify_one(job):
+    uid, tag, args = job
+    out = f"{W}/{tag}/{uid}.npy"
+    if os.path.exists(out) or not os.path.exists(las_path(uid)):
+        return uid, 0, "skip"
+    xyz, cls, rn, nr, _ = fields(uid)
+    cand = (cls != 7) & (cls != 9)
+    g = np.zeros(len(cls), np.uint8)
+    if cand.sum() >= 50:
+        # Outlier detection stays ON here (kenai_ptd_run switches it off for speed):
+        # without it this cloud's low strays became ground, one 120 m under the surface.
+        p = subprocess.run([PTD] + args, input=np.ascontiguousarray(xyz[cand]).tobytes(), capture_output=True)
+        if p.returncode:
+            return uid, 0, "ptd failed: " + p.stderr.decode()[-160:]
+        g[cand] = np.frombuffer(p.stdout, dtype=np.uint8) == 1
+    np.save(out, g)
+    return uid, int(cand.sum()), "ok"
+
+
+# ---- structures ------------------------------------------------------------
+H_MIN = 2.0        # m above the vendor-ground base for a cell to be a roof candidate
+SMOOTH = 0.30      # m, |cell - 5x5 median| of the last-return surface: a plane passes, a canopy does not
+AREA_MIN = 25      # m2
+STEP = 1.5         # m, drop from a roof's edge to the lowest thing beside it
+STEP_FRAC = 0.6    # share of the outline that must have that drop
+MULTI_MAX = 0.30   # share of a patch's returns that come from multi-return pulses: roofs median 0.07, canopy 0.48
+OFF_GROUND = 1.5   # m above the base for a return in a building cell to leave ground / become class 6
+
+
+def grid_median(ix, iy, z, n):
+    """Median z per cell (n x n, NaN where empty)."""
+    o = np.lexsort((z, iy * n + ix))
+    k = (iy * n + ix)[o]
+    start = np.r_[0, np.flatnonzero(np.diff(k)) + 1]
+    cnt = np.diff(np.r_[start, len(k)])
+    g = np.full(n * n, np.nan, np.float32)
+    g[k[start]] = z[o][start + cnt // 2]
+    return g.reshape(n, n)
+
+
+def fill_nearest(a):
+    from scipy import ndimage as ndi
+    m = np.isnan(a)
+    if not m.any() or m.all():
+        return a
+    idx = ndi.distance_transform_edt(m, return_distances=False, return_indices=True)
+    return a[tuple(idx)]
+
+
+def structures_one(job):
+    """Buildings in one unit, from the points alone.
+
+    Base: the vendor's ground, which almost never includes a roof (0.9 % of roof
+    returns), interpolated to 1 m. A roof is a patch of the last-return surface
+    that stands over the base, is locally planar, and DROPS at its outline. The
+    drop is what separates it from a crest the vendor cut off: that also stands
+    over the vendor's ground and is smooth, but it meets its surroundings
+    without a step. Heights are compared relative to the base, so a steep
+    hillside is not a step. Outline cells on the window's edge do not vote."""
+    uid, x0, y0, tag = job
+    out = f"{W}/{tag}+b/{uid}.npy"
+    if os.path.exists(out) or not os.path.exists(las_path(uid)):
+        return uid, 0, 0, "skip"
+    from scipy import ndimage as ndi
+    from scipy.interpolate import griddata
+    xyz, cls, rn, nr, _ = fields(uid)
+    g = np.load(f"{W}/{tag}/{uid}.npy").astype(bool)
+    final = np.where(g, 2, 1).astype(np.uint8)
+    final[cls == 9] = 9
+    final[cls == 7] = 7
+    ox, oy = x0 - BUF, y0 + UNIT + BUF
+    n = int(UNIT + 2 * BUF)
+    ix = (xyz[:, 0] - ox).astype(int).clip(0, n - 1)
+    iy = (oy - xyz[:, 1]).astype(int).clip(0, n - 1)
+    vg = cls == 2
+    if vg.sum() < 100:
+        np.save(out, final)
+        return uid, 0, 0, "ok"
+    B = grid_median(ix[vg], iy[vg], xyz[vg, 2].astype(np.float32), n)
+    have = ~np.isnan(B)
+    yy, xx = np.nonzero(have)
+    gy, gx = np.mgrid[0:n, 0:n]
+    Bf = griddata((yy, xx), B[have], (gy, gx), method="linear").astype(np.float32)
+    Bf = fill_nearest(Bf)
+    last = (rn == nr) & (cls != 9) & (cls != 7)
+    S = grid_median(ix[last], iy[last], xyz[last, 2].astype(np.float32), n)
+    data = ~np.isnan(S)
+    Sf = fill_nearest(S)
+    h = Sf - Bf
+    smooth = np.abs(Sf - ndi.median_filter(Sf, size=5)) < SMOOTH
+    cand = data & (h > H_MIN) & smooth
+    cand = ndi.binary_opening(ndi.binary_closing(cand, np.ones((3, 3), bool)), np.ones((3, 3), bool))
+    lab, k = ndi.label(cand)
+    bmask = np.zeros((n, n), bool)
+    nb = 0
+    if k:
+        area = ndi.sum(cand, lab, np.arange(1, k + 1))
+        hout = np.where(cand, np.inf, h)
+        low_beside = ndi.minimum_filter(hout, size=5)
+        edge = cand & ~ndi.binary_erosion(cand, np.ones((3, 3), bool))
+        interior = np.zeros((n, n), bool); interior[2:-2, 2:-2] = True
+        vote = edge & interior & np.isfinite(low_beside)
+        stepped = vote & (h - low_beside > STEP)
+        nv = ndi.sum(vote, lab, np.arange(1, k + 1))
+        ns = ndi.sum(stepped, lab, np.arange(1, k + 1))
+        # Canopy that happens to be level passes every test above; its pulses
+        # split, a roof's do not (measured on this survey against OSM footprints).
+        notw = (cls != 9) & (cls != 7)
+        pl = lab[iy[notw], ix[notw]]
+        npts = np.bincount(pl, minlength=k + 1)[1:]
+        nmulti = np.bincount(pl, weights=(nr[notw] > 1), minlength=k + 1)[1:]
+        ok = ((area >= AREA_MIN) & (nv > 0) & (ns >= STEP_FRAC * np.maximum(nv, 1))
+              & (nmulti < MULTI_MAX * np.maximum(npts, 1)))
+        bmask = np.r_[False, ok][lab]
+        nb = int(ok.sum())
+        # the eaves: closing/opening and the smoothness test trim a roof's rim
+        bmask = ndi.binary_dilation(bmask, np.ones((3, 3), bool)) & (h > OFF_GROUND)
+    up = bmask[iy, ix] & (xyz[:, 2] - Bf[iy, ix] > OFF_GROUND) & (cls != 9) & (cls != 7)
+    final[up] = 6
+    # Ground the classifier put on a roof the detector above did not find (a
+    # house under trees, a shed). Same idea, asked of the ground alone: a patch
+    # of new ground standing over the vendor's base that ends in a drop to the
+    # ground beside it, or has no ground beside it at all, is not ground. A cut
+    # crest meets the ground around it and stays.
+    gg = final == 2
+    if gg.any():
+        Gs = grid_median(ix[gg], iy[gg], xyz[gg, 2].astype(np.float32), n)
+        hg = Gs - Bf
+        patch = ndi.binary_closing(np.nan_to_num(hg, nan=-1) > OFF_GROUND, np.ones((3, 3), bool)) & ~np.isnan(hg)
+        lab2, k2 = ndi.label(patch, np.ones((3, 3)))
+        if k2:
+            idx = np.arange(1, k2 + 1)
+            beside = ndi.minimum_filter(np.where(patch | np.isnan(hg), np.inf, hg), size=5)
+            edge = patch & ~ndi.binary_erosion(patch, np.ones((3, 3), bool))
+            vote = edge & np.isfinite(beside)
+            nv = ndi.sum(vote, lab2, idx)
+            ns = ndi.sum(vote & (hg - beside > 1.0), lab2, idx)
+            med = ndi.median(np.where(patch, hg, 0), lab2, idx)
+            bad = np.where(nv >= 4, ns >= STEP_FRAC * nv, med > 2.5)
+            rm = np.r_[False, bad][lab2]
+            off = rm[iy, ix] & gg & (xyz[:, 2] - Bf[iy, ix] > OFF_GROUND)
+            final[off] = 1
+    np.save(out, final)
+    np.save(f"{W}/{tag}+b/{uid}.mask.npy", np.packbits(bmask[int(BUF):int(BUF + UNIT), int(BUF):int(BUF + UNIT)]))
+    return uid, nb, int(up.sum()), "ok"
+
+
+# ---- gridding --------------------------------------------------------------
+REACH = 30.0       # m: a cell farther than this from any ground return is left empty
+LONG_EDGE = 150.0  # m: a TIN facet with a longer edge is left empty
+
+
+def grid_one(job):
+    """1 m bare earth for one unit: a TIN through the ground returns of the unit
+    and its buffer, read at cell centres on a whole-metre lattice shared by every
+    unit. Empty where the vendor's water class is all there is, and beyond REACH
+    of ground. Under buildings and canopy the TIN spans the gap, as the delivered
+    DTM does."""
+    uid, x0, y0, tag = job
+    out = f"{W}/{tag}/dtm/{uid}.tif"
+    if os.path.exists(out) or not os.path.exists(las_path(uid)):
+        return uid, "skip"
+    import rasterio
+    from rasterio.transform import from_origin
+    from scipy import ndimage as ndi
+    from scipy.interpolate import LinearNDInterpolator
+    xyz, cls, rn, nr, _ = fields(uid)
+    f = np.load(f"{W}/{tag}/{uid}.npy")
+    g = f == 2
+    if g.sum() < 10:
+        return uid, "empty"
+    n = int(UNIT + 2 * BUF)
+    ox, oy = x0 - BUF, y0 + UNIT + BUF
+    ix = (xyz[:, 0] - ox).astype(int).clip(0, n - 1)
+    iy = (oy - xyz[:, 1]).astype(int).clip(0, n - 1)
+    has_g = np.zeros((n, n), bool); has_g[iy[g], ix[g]] = True
+    wat = np.zeros((n, n), bool); wat[iy[cls == 9], ix[cls == 9]] = True
+    wat = ndi.binary_closing(wat, np.ones((5, 5), bool)) & ~ndi.binary_dilation(has_g, np.ones((3, 3), bool))
+    wat = ndi.binary_opening(wat, np.ones((3, 3), bool))
+    far = ndi.distance_transform_edt(~has_g) > REACH
+    b = int(BUF)
+    cx = x0 + np.arange(int(UNIT)) + 0.5
+    cy = y0 + UNIT - np.arange(int(UNIT)) - 0.5
+    X, Y = np.meshgrid(cx, cy)
+    # Coordinates relative to the unit, and exact duplicates in plan reduced to
+    # their lowest return, to keep the triangulation well conditioned.
+    P = xyz[g] - np.array([x0, y0, 0.0])
+    o = np.lexsort((P[:, 2], P[:, 1], P[:, 0]))
+    P = P[o]
+    P = P[np.r_[True, (np.diff(P[:, 0]) != 0) | (np.diff(P[:, 1]) != 0)]]
+    from scipy.spatial import Delaunay
+    tri = Delaunay(P[:, :2])
+    z = LinearNDInterpolator(tri, P[:, 2])(X - x0, Y - y0).astype(np.float32)
+    # A facet with a very long edge is the hull bridging a notch in the survey's
+    # outline or open water, not ground: near 530615, 6404407 one ran 85 m under
+    # the points 12 m away. Left empty. (150 m still spans the largest roofs.)
+    sx = tri.find_simplex(np.column_stack([(X - x0).ravel(), (Y - y0).ravel()]))
+    pts = tri.points[tri.simplices]
+    elen = np.max([np.hypot(*(pts[:, i] - pts[:, j]).T) for i, j in ((0, 1), (1, 2), (2, 0))], axis=0)
+    long_facet = np.where(sx >= 0, elen[sx.clip(0)] > LONG_EDGE, True).reshape(z.shape)
+    z[long_facet] = np.nan
+    z[(wat | far)[b:b + int(UNIT), b:b + int(UNIT)]] = np.nan
+    if not np.isfinite(z).any():
+        return uid, "empty"
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with rasterio.open(out + ".tmp.tif", "w", driver="GTiff", width=int(UNIT), height=int(UNIT), count=1, dtype="float32",
+                       crs="EPSG:6334", transform=from_origin(x0, y0 + UNIT, 1, 1), nodata=-9999,
+                       compress="ZSTD", predictor=3, tiled=True) as d:
+        d.write(np.where(np.isfinite(z), z, -9999).astype(np.float32), 1)
+    os.replace(out + ".tmp.tif", out)
+    return uid, "ok"
+
+
+# ---- scoring ---------------------------------------------------------------
+def footprints():
+    """OSM building and bridge ways as (kind, id, xy Nx2 in EPSG:26905)."""
+    from rasterio.warp import transform as tf
+    out = []
+    for e in json.load(open(OSM))["elements"]:
+        g = e.get("geometry")
+        if not g or len(g) < 2:
+            continue
+        xs, ys = tf("EPSG:4326", "EPSG:26905", [p["lon"] for p in g], [p["lat"] for p in g])
+        out.append(("bridge" if "bridge" in e.get("tags", {}) else "building", e["id"], np.column_stack([xs, ys])))
+    return out
+
+
+def score_unit(job):
+    """Per building in this unit (centroid inside it): the points inside the
+    footprint shrunk by 1 m, the ground just outside it, and how many roof
+    returns each classification calls ground. A footprint counts as a building
+    standing in 2009 when the first returns inside it stand >= 2.5 m over the
+    surrounding ground (the vendor's ground in a 2-8 m ring; OSM is mapped from
+    imagery ten years younger)."""
+    uid, x0, y0, tags, fps = job
+    if not os.path.exists(las_path(uid)):
+        return None
+    from rasterio.features import rasterize
+    from rasterio.transform import from_origin
+    from scipy import ndimage as ndi
+    xyz, cls, rn, nr, _ = fields(uid)
+    raw = {t: np.load(f"{W}/{t}/{uid}.npy") for t in tags}
+    G = {t: (raw[t] == 2) if t.endswith("+b") else raw[t].astype(bool) for t in tags}
+    Bd = {t: raw[t] == 6 for t in tags if t.endswith("+b")}
+    inu = (xyz[:, 0] >= x0) & (xyz[:, 0] < x0 + UNIT) & (xyz[:, 1] >= y0) & (xyz[:, 1] < y0 + UNIT)
+    res = {"uid": uid, "n": int(inu.sum()), "vendor_ground": int(((cls == 2) & inu).sum()),
+           "water": int(((cls == 9) & inu).sum()),
+           "ground": {t: int((G[t] & inu).sum()) for t in tags},
+           "both": {t: int((G[t] & (cls == 2) & inu).sum()) for t in tags}, "b": []}
+    mine = [(k, i, xy) for k, i, xy in fps if k == "building"
+            and x0 <= xy[:, 0].mean() < x0 + UNIT and y0 <= xy[:, 1].mean() < y0 + UNIT]
+    # cells with ground at 1 m, per classification, inside the unit
+    c = 1.0
+    ix = ((xyz[:, 0] - x0) / c).astype(int); iy = ((xyz[:, 1] - y0) / c).astype(int)
+    n1 = int(UNIT / c)
+    for name, m in [("vendor", cls == 2)] + [(t, G[t]) for t in tags]:
+        occ = np.zeros((n1, n1), bool); s = m & inu; occ[iy[s], ix[s]] = True
+        res.setdefault("cells1m", {})[name] = int(occ.sum())
+    res["c6"] = {t: int((Bd[t] & inu).sum()) for t in Bd}
+    if not mine:
+        return res
+    r = 0.5
+    ox, oy = x0 - BUF, y0 + UNIT + BUF
+    n = int((UNIT + 2 * BUF) / r)
+    lab = rasterize([({"type": "Polygon", "coordinates": [xy.tolist()]}, j + 1) for j, (_, _, xy) in enumerate(mine)],
+                    out_shape=(n, n), transform=from_origin(ox, oy, r, r), fill=0, dtype="int32")
+    inner = np.where(ndi.binary_erosion(lab > 0, iterations=2), lab, 0)        # 1 m in from the wall
+    px = ((xyz[:, 0] - ox) / r).astype(int).clip(0, n - 1); py = ((oy - xyz[:, 1]) / r).astype(int).clip(0, n - 1)
+    pl = inner[py, px]
+    # ring ground: vendor ground 2-8 m outside each footprint
+    near = ndi.grey_dilation(lab, size=(33, 33)); ring = np.where((lab == 0) & ~ndi.binary_dilation(lab > 0, iterations=4), near, 0)
+    rl = ring[py, px]
+    vg = cls == 2
+    for j, (_, oid, xy) in enumerate(mine):
+        inside = pl == j + 1
+        rg = vg & (rl == j + 1)
+        if inside.sum() < 10 or rg.sum() < 5:
+            continue
+        base = float(np.median(xyz[rg, 2]))
+        first = inside & (rn == 1)
+        h = float(np.median(xyz[first, 2]) - base) if first.any() else 0.0
+        roof = inside & (xyz[:, 2] - base > 1.5)
+        res["b"].append({"id": oid, "pts": int(inside.sum()), "h": round(h, 2), "roof": int(roof.sum()),
+                         "x": round(float(xy[:, 0].mean()), 1), "y": round(float(xy[:, 1].mean()), 1),
+                         "vendor": int((roof & vg).sum()), **{t: int((roof & G[t]).sum()) for t in tags},
+                         "c6": {t: int((roof & Bd[t]).sum()) for t in Bd}})
+    return res
+
+
+def main():
+    cmd = sys.argv[1]
+    us = units()
+    if cmd == "extract":
+        os.makedirs(W + "/las", exist_ok=True)
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(extract_one, us))
+        bad = [s for s in st if s[1].startswith("failed")]
+        print(f"extract: {len(us)} units, {sum(s[1] == 'ok' for s in st)} written, "
+              f"{sum(s[1] == 'skip' for s in st)} there, {sum(s[1] == 'empty' for s in st)} empty, {len(bad)} failed, {time.time() - t0:.0f} s")
+        for b in bad[:5]:
+            print("  ", b)
+    elif cmd == "classify":
+        tag, args = sys.argv[2], sys.argv[3:]
+        os.makedirs(f"{W}/{tag}", exist_ok=True)
+        json.dump({"ptd_args": args}, open(f"{W}/{tag}/params.json", "w"))
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(classify_one, [(u[0], tag, args) for u in us]))
+        bad = [s for s in st if s[2] not in ("ok", "skip")]
+        print(f"classify {tag} {' '.join(args)}: {sum(s[2] == 'ok' for s in st)} units, {sum(s[1] for s in st):,} candidates, "
+              f"{len(bad)} failed, {time.time() - t0:.0f} s")
+        for b in bad[:5]:
+            print("  ", b)
+    elif cmd == "structures":
+        tag = sys.argv[2]
+        os.makedirs(f"{W}/{tag}+b", exist_ok=True)
+        json.dump({"from": tag, "H_MIN": H_MIN, "SMOOTH": SMOOTH, "AREA_MIN": AREA_MIN, "STEP": STEP,
+                   "STEP_FRAC": STEP_FRAC, "MULTI_MAX": MULTI_MAX, "OFF_GROUND": OFF_GROUND}, open(f"{W}/{tag}+b/params.json", "w"))
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(structures_one, [(u[0], u[1], u[2], tag) for u in us]))
+        print(f"structures {tag}: {sum(s[1] for s in st):,} buildings, {sum(s[2] for s in st):,} returns to class 6, "
+              f"{sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
+    elif cmd == "grid":
+        tag = sys.argv[2]
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(grid_one, [(u[0], u[1], u[2], tag) for u in us]))
+        tifs = sorted(glob.glob(f"{W}/{tag}/dtm/u_*.tif"))
+        lst = f"{W}/{tag}/dtm/tiles.txt"
+        open(lst, "w").write("\n".join(tifs) + "\n")
+        subprocess.run(["/opt/homebrew/bin/gdalbuildvrt", "-q", "-overwrite", "-input_file_list", lst, f"{W}/{tag}/dtm.vrt"], check=True)
+        print(f"grid {tag}: {sum(s[1] == 'ok' for s in st)} written, {sum(s[1] == 'skip' for s in st)} there, "
+              f"{sum(s[1] == 'empty' for s in st)} empty, {len(tifs)} tiles in {W}/{tag}/dtm.vrt, {time.time() - t0:.0f} s")
+    elif cmd == "score":
+        tags = sys.argv[2:]
+        fps = footprints()
+        with ProcessPoolExecutor(JOBS) as ex:
+            rs = [r for r in ex.map(score_unit, [(u[0], u[1], u[2], tags, fps) for u in us]) if r]
+        json.dump(rs, open(f"{W}/score_{'_'.join(tags)}.json", "w"))
+        n = sum(r["n"] for r in rs); vg = sum(r["vendor_ground"] for r in rs)
+        print(f"points {n:,}; vendor ground {vg:,} ({vg / n * 100:.1f}%); water {sum(r['water'] for r in rs):,}")
+        b = [x for r in rs for x in r["b"]]
+        st = [x for x in b if x["h"] >= 2.5 and x["roof"] >= 20]
+        print(f"OSM buildings with points: {len(b)}; standing in 2009 (first returns >= 2.5 m up, >= 20 roof returns): {len(st)}, "
+              f"{sum(x['roof'] for x in st):,} roof returns")
+        print(f"{'':10s} {'ground pts':>12s} {'% of all':>8s} {'kept of vendor':>14s} {'1 m cells':>11s} | roofs: {'returns as ground':>18s} {'bldgs >=5':>9s} {'>=10%':>6s}")
+        for name in ["vendor"] + tags:
+            if name == "vendor":
+                g, both = vg, vg
+            else:
+                g = sum(r["ground"][name] for r in rs); both = sum(r["both"][name] for r in rs)
+            cells = sum(r["cells1m"][name] for r in rs)
+            leak = sum(x[name] for x in st)
+            print(f"{name:10s} {g:12,d} {g / n * 100:8.1f} {both / vg * 100:13.1f}% {cells:11,d} | {leak:18,d} "
+                  f"{sum(x[name] >= 5 for x in st):9d} {sum(x[name] >= 0.1 * x['roof'] for x in st):6d}")
+        for t in tags:
+            if t.endswith("+b"):
+                c6 = sum(r.get("c6", {}).get(t, 0) for r in rs); on = sum(x["c6"][t] for x in st)
+                print(f"{t}: class 6 {c6:,} returns; on the {len(st)} standing OSM buildings {on:,} of {sum(x['roof'] for x in st):,} roof returns "
+                      f"({on / sum(x['roof'] for x in st) * 100:.0f}%); buildings found (>= 50% of roof returns): "
+                      f"{sum(x['c6'][t] >= 0.5 * x['roof'] for x in st)}, missed (< 10%): {sum(x['c6'][t] < 0.1 * x['roof'] for x in st)}")
+
+
+if __name__ == "__main__":
+    main()
