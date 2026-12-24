@@ -1,6 +1,6 @@
 # State of play
 
-*Last revised 2026-12-21 (restart block; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; glaciers entries 2026-11-24; the rest 2026-11-21).* The one dated snapshot in the project notes: what
+*Last revised 2026-12-24 (restart block; the 2026-12-21 block below it; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; glaciers entries 2026-11-24; the rest 2026-11-21).* The one dated snapshot in the project notes: what
 is waiting to be confirmed on production, what is open, and a short log of
 what shipped. **It rots**; correct or delete an entry rather than working
 around it. For lidar publishing state do not trust any number written down
@@ -11,7 +11,44 @@ here. When something ships it gets one line in the log and, if part of it has
 not been exercised on production, one line in the checklist. Log lines older
 than about two months can go; git has them.
 
-## Restart here (2026-12-21)
+## Restart here (2026-12-24)
+
+**Inventory + hosting stream: everything shipped; nothing in flight, no job of
+this stream running.** The droplet runs 6180589; main and origin/main are that
+plus notes-only commits (the lidar notes and this block), which need no deploy.
+
+- **Kodiak 2009, reclassified** (6180589, 2026-12-24, on Hig's go-ahead after
+  review on dev): survey `kodiak_2009_reclass` (1 m, flight lines aligned,
+  ground re-classified) beside the delivered `kodiak_2009`, and point cloud
+  revision `points/kodiak_2009/r1/` with the alignment model and parameters
+  beside its tiles. 54 public surveys. What was done and checked: last entry
+  of `tools/lidar/RESUME.md`; the work's log: `tools/lidar/kodiak_2009/README.md`.
+- Left open there, none asked for: structures the surveyor classed as ground
+  (a raised dock, the benches by the high bridge); independent control for the
+  alignment; the 106 shore-level pits the low-stray rule filled, not reviewed
+  one by one; about 3,200 cells that got lower in that pass, unexplained.
+- Housekeeping Hig may want, not done: the dev viewer still lists the trial
+  layer `kodiak_2009_reclass_a10obh` (the published survey duplicates it; too
+  many stacked 1 m layers make that viewer crawl); trial outputs under
+  Nunatak `lidar_build/kodiak_2009/reclass/` (`s10*`, `a10o+b+f`, `a10o+b+g`
+  and their COGs) can go, `a10o+b+h`, `align/`, `las/` and
+  `../points_r1{,_meta}/` are what was published.
+
+**Machine state to know about (before a restart of the Mac):**
+
+- Other streams had work running on 2026-12-24 (a topobathy run under
+  `lidar_build/composite/rock_test/`, Tethys ERA5 pulls); a restart stops them.
+- **Dev still runs without its Nunatak mount** (see the block below): after a
+  restart, with Nunatak attached, plain `docker compose up -d` restores it;
+  with it detached, use the `docker-compose.nonunatak.tmp.yml` line below.
+  The lidar tools need Nunatak for anything under `lidar_build/`.
+- The session scratchpad under `/private/tmp` is cleared at boot; nothing of
+  the Kodiak work depends on it.
+- **Droplet disk:** 6.0 GB free after the 2026-12-24 deploy.
+- Uncommitted and not this stream's to commit: `CLAUDE.md`,
+  `docker-compose.override.yml`, `docs/OPERATIONS.md`.
+
+## Restart here (2026-12-21), superseded where the block above differs
 
 **Inventory stream: everything shipped; nothing in flight.** main =
 origin/main = droplet = a9d97e9, plus a docs-only correction to this block
