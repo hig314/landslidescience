@@ -281,6 +281,10 @@ OVER_LEVEL = 0.3   # m over that level: below it the return is the water surface
 OVER_UP = 6.0      # m over that level: nothing higher is touched
 OVER_OPEN = 25.0   # m from vendor ground beyond which the open-sky test is not asked
 OVER_ROUNDS = 4    # passes; each takes its water level from the water found so far
+LOW_T = 1.0        # m under the ground around it for an added ground return to be a low stray (class 7)
+LOW_RANK = 3       # the ring's 4th-lowest cell is "the ground around it" (0 = the lowest)
+LOW_CELLS = 12     # ground cells needed in the 160-cell ring for the test to be asked (under canopy ground is sparse)
+LOW_ROUNDS = 3
 OVER_WATER = 64    # internal code for an object over water (dock, float, boat); class 1 in a published revision
 
 
@@ -311,7 +315,7 @@ def clean_one(job):
     uid, x0, y0, tag = job
     out = f"{W}/{tag}{CLEAN_SUFFIX}/{uid}.npy"
     if os.path.exists(out) or not os.path.exists(f"{W}/{tag}/{uid}.npy"):
-        return uid, 0, 0, "skip", 0
+        return uid, 0, 0, "skip", 0, 0
     from scipy import ndimage as ndi
     from scipy.interpolate import griddata
     xyz, cls, rn, nr, _ = fields(uid)
@@ -339,6 +343,26 @@ def clean_one(job):
         veg = new & (dd <= VEG_NEAR) & (dh > np.where(sm < VEG_FLAT, VEG_TOL_FLAT, VEG_TOL) + sm * (dd + 1.0))
         final[veg] = 1
         nveg = int(veg.sum())
+    # Low strays: an added ground return more than LOW_T under nearly all the ground 2 to 6 m away -> noise.
+    # The ring leaves out the return's own 3 x 3 m, so a small cluster cannot vouch for itself; taking the
+    # ring's LOW_RANK-th lowest cell, not its lowest, means a few strays together still fall. A real slope,
+    # gully or cliff foot has lower ground in the ring and passes. Vendor ground is never touched.
+    nlow = 0
+    ring = np.ones((13, 13), bool)
+    ring[5:8, 5:8] = False
+    for _ in range(LOW_ROUNDS):
+        g = final == 2
+        if g.sum() < 100:
+            break
+        M = grid_median(ix[g], iy[g], z[g], n)
+        okm = np.isfinite(M)
+        floor = ndi.rank_filter(np.where(okm, M, np.inf).astype(np.float32), rank=LOW_RANK, footprint=ring, mode="constant", cval=np.inf)
+        cnt = ndi.convolve(okm.astype(np.float32), ring.astype(np.float32), mode="constant")
+        low = g & ~vg & (cnt[iy, ix] >= LOW_CELLS) & (z < floor[iy, ix] - LOW_T)
+        if not low.any():
+            break
+        final[low] = 7
+        nlow += int(low.sum())
     w9 = cls == 9
     if w9.any():
         wfrac, _, _ = water_share(ix, iy, w9, cls != 7, n)
@@ -384,7 +408,7 @@ def clean_one(job):
             nobj += int((over & (hw >= OVER_LEVEL)).sum())
     os.makedirs(os.path.dirname(out), exist_ok=True)
     np.save(out, final)
-    return uid, nveg, nwat, "ok", nobj
+    return uid, nveg, nwat, "ok", nobj, nlow
 
 
 # ---- gridding --------------------------------------------------------------
@@ -584,13 +608,14 @@ def main():
         os.makedirs(f"{W}/{tag}{CLEAN_SUFFIX}", exist_ok=True)
         json.dump({"from": tag, "VEG_TOL": VEG_TOL, "VEG_TOL_FLAT": VEG_TOL_FLAT, "VEG_FLAT": VEG_FLAT, "VEG_NEAR": VEG_NEAR, "WATER_FRAC": WATER_FRAC, "WATER_UP": WATER_UP,
                    "OVER_FAR": OVER_FAR, "OVER_REACH": OVER_REACH, "OVER_LEVEL": OVER_LEVEL, "OVER_UP": OVER_UP,
-                   "OVER_OPEN": OVER_OPEN, "OVER_ROUNDS": OVER_ROUNDS},
+                   "OVER_OPEN": OVER_OPEN, "OVER_ROUNDS": OVER_ROUNDS,
+                   "LOW_T": LOW_T, "LOW_RANK": LOW_RANK, "LOW_CELLS": LOW_CELLS, "LOW_ROUNDS": LOW_ROUNDS, "align": ALIGN and json.load(open(ALIGN))},
                   open(f"{W}/{tag}{CLEAN_SUFFIX}/params.json", "w"))
         t0 = time.time()
         with ProcessPoolExecutor(JOBS) as ex:
             st = list(ex.map(clean_one, [(u[0], u[1], u[2], tag) for u in us]))
         print(f"clean {tag} -> {tag}{CLEAN_SUFFIX}: {sum(s[1] for s in st):,} returns off ground as brush, {sum(s[2] for s in st):,} to water, "
-              f"{sum(s[4] for s in st):,} objects over water, {sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
+              f"{sum(s[4] for s in st):,} objects over water, {sum(s[5] for s in st):,} low strays to noise, {sum(s[3] == 'ok' for s in st)} units, {time.time() - t0:.0f} s")
     elif cmd == "grid":
         tag = sys.argv[2]
         t0 = time.time()

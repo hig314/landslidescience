@@ -30,7 +30,8 @@ SURFACES = {"kodiak_2009_reclass_s10ob": W / "kodiak_2009_reclass_s10ob_1m.tif",
             "kodiak_2009_reclass_s10obd": W / "kodiak_2009_reclass_s10obd_1m.tif",
             "kodiak_2009_reclass_s10obe": W / "kodiak_2009_reclass_s10obe_1m.tif",
             "kodiak_2009_reclass_s10obf": W / "kodiak_2009_reclass_s10obf_1m.tif",
-            "kodiak_2009_reclass_a10obf": W / "kodiak_2009_reclass_a10obf_1m.tif"}
+            "kodiak_2009_reclass_a10obf": W / "kodiak_2009_reclass_a10obf_1m.tif",
+            "kodiak_2009_reclass_a10obh": W / "kodiak_2009_reclass_a10obh_1m.tif"}
 
 # ours - delivered.  Red: ours HIGHER; blue: ours LOWER; clear within 0.25 m (the spread of the two is 0.07 m)
 BANDS = [(-1e9, -5, "#08306b", "over 5 m lower"), (-5, -2, "#2171b5", "2-5 m lower"), (-2, -1, "#6baed6", "1-2 m lower"),

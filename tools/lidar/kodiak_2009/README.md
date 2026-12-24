@@ -252,3 +252,29 @@ above, not that picture.
 Not done: no check against independent control (none found for 2009); the
 model is constant along each line (per-unit pair fits vary by ~0.05 m, so
 drift is small but not zero); residual pair offsets up to ~0.1 m remain.
+
+## Seventh pass, 2026-12-23: low strays (`a10o+b+h`)
+
+Hig: isolated pits from single bad points, e.g. 57.81932 -152.38655 and
+57.81832 -152.39812, which the vendor's classes exclude.
+
+- The first is a return 20 m under the ground (vendor class 1, last of two),
+  taken as ground by PTD despite its outlier detection; a dozen more low
+  returns from two lines lie around it, unclassified by us and by the vendor.
+- The second is a pit in `s10o+b+f` only; the aligned run (`a10o+b+f`) did not
+  have it.
+
+`clean` gained the low-stray rule: an added ground return more than `LOW_T`
+(1 m) under the 4th-lowest ground cell of the ring 2 to 6 m around it becomes
+class 7. The ring leaves out the return's own 3 x 3 m (a small cluster cannot
+vouch for itself); a slope, gully or cliff foot has lower ground in the ring
+and passes; at least 12 ground cells must be in the ring (a first try with a
+2 to 4 m ring and 20 cells did not fire under canopy, where ground is sparse).
+Vendor ground is never touched: 111 vendor ground returns sit more than 1 m
+under all ground 2 to 4 m away and stay.
+
+1,023 returns to noise. Against `a10o+b+f`: 224 pits filled by more than
+0.5 m (32 by more than 2 m; 106 of the 224 at shore level, under 4 m
+elevation, not looked at one by one); 6,259 cells raised and 3,224 lowered by
+more than 0.1 m (the lowered ones not explained; 0.003 km2); 393 cells newly
+empty. First site: deepest cell against its 9 m median -7.8 -> -1.0 m.
