@@ -806,3 +806,30 @@ brackets of a circle-count; exact binning was not run), 2 m 70 to 73 %, 4 m abou
 DTM's area has no ground return within 4 m (water and closed canopy; the delivered DTM is interpolated
 there). Reading: a 1 m grid is supportable on open ground and would be interpolation under forest; 0.5 m is
 not. Not built; if it is, it is a new revision/product, gridded from r0 (or from our own classification, r1).
+
+## 2026-12-24: kodiak_2009_reclass published, and kodiak_2009 point cloud r1 -- 54 public, 7 gated
+
+Hig, after reviewing `a10o+b+h` on dev: "publish the updated DEM and associated point cloud (with detailed
+metadata describing our approach to improving it), and commit and deploy". The work's log is
+`tools/lidar/kodiak_2009/README.md` (seven passes; the flight-line alignment is the sixth).
+
+- **DTM** `kodiak_2009_reclass`: 1 m, 16000 x 14000, 44.2 km2 valid, archive translated from
+  `lidar_build/kodiak_2009/reclass/kodiak_2009_reclass_a10obh_1m.tif` (cell-for-cell identical), pyramids z8-16
+  (21 + 24 MB). `kodiak_2009` stays, retitled "(2 m, as delivered)". `r2_put.sh`, three files 206.
+- **Points** `points/kodiak_2009/r1/`: 92 tiles of 1 km, 543 MB, 136,151,754 points (r0's count exactly), written
+  by `reclass.py export`; `points_publish.py` index / upload / verify (92 of 92, size and md5) / survey --upload.
+  The page now lists r0 and r1; r1's entry in `points.json` is the reader's account of the alignment and the
+  classification, and `alignment_model.json` + `parameters.json` sit beside the tiles (registry key `extras`,
+  new in `points_publish.py`; sources in `lidar_build/kodiak_2009/points_r1_meta/`).
+- New manifest key `points_survey`: a DEM gridded from another survey's points gets that survey's
+  *Point cloud* link (`make_catalog.py`).
+- 6180589 pushed and deployed. Prod catalogue (`--verify-r2` + `LIDAR_TILES_PUBLIC_BASE`) diffed against the live
+  one: one id added, `kodiak_2009` title changed, nothing else; installed (droplet backup
+  `catalog.geojson.bak.20261224-pre-kodiak-reclass`); gated catalogue untouched. Checked: pages 200, gated 403 to
+  anonymous, Worker tiles 200 for both pyramids (z14), Methods paragraph live, `publish_audit.py` clean.
+  Dev catalogue rebuilt with `--include-dev` (same diff; backup of the same name in `data/lidar/`).
+- Dev viewer (`?catalog=dev`): the six superseded trial layers were taken out of `data/lidar_dev/catalog.geojson`
+  (eight stacked 1 m surfaces made the browser crawl); `kodiak_2009_reclass_a10obh` and its difference overlay remain.
+  Trial outputs remain under `lidar_build/kodiak_2009/reclass/` (`s10*`, `a10o+b+f`, `a10o+b+g`, their COGs).
+- Not done: structures the surveyor classed as ground; a check of the alignment against independent control;
+  the 106 shore-level pits the low-stray rule filled were not reviewed one by one; GEOID99 kept.
