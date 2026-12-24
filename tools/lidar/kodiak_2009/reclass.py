@@ -82,11 +82,37 @@ def extract_one(u):
     return uid, "ok"
 
 
+ALIGN = os.environ.get("KODIAK_ALIGN")   # align.py's model file: every stage then reads the points with the flight lines aligned
+_align = None
+
+
+def scan_tan(raw):
+    """tan(scan angle) per point (the angle is stored in whole degrees, positive to the right of the flight direction)."""
+    return np.tan(np.radians(raw[:, 16].copy().view(np.int8).astype(np.float32)))
+
+
+def displacement(ps, tau, model):
+    """(n, 3) east, north, up by which align.py's model says each return is displaced; subtract to align.
+    Per line: a constant and a part proportional to tan(scan angle); one curvature term in height for all."""
+    d = np.zeros((len(ps), 3), np.float64)
+    for line, m in model["lines"].items():
+        k = ps == int(line)
+        if k.any():
+            d[k] = np.asarray(m["s"]) + np.outer(tau[k], m["m"])
+    d[:, 2] += model.get("b", 0.0) * tau.astype(np.float64) ** 2
+    return d
+
+
 def fields(uid):
     """xyz, vendor class, return number, number of returns, flight line; all points of the unit + buffer."""
+    global _align
     p = las_path(uid)
     xyz, h = read_las(p)
     raw = np.memmap(p, dtype=np.uint8, mode="r", offset=h["offset"], shape=(h["n"] * h["reclen"],)).reshape(h["n"], h["reclen"])
+    if ALIGN:
+        if _align is None:
+            _align = json.load(open(ALIGN))
+        xyz = xyz - displacement(raw[:, 18:20].copy().view("<u2")[:, 0], scan_tan(raw), _align)
     cls = raw[:, 15] & 0x1F
     rn = raw[:, 14] & 0x07
     nr = (raw[:, 14] >> 3) & 0x07
@@ -534,7 +560,7 @@ def main():
     elif cmd == "classify":
         tag, args = sys.argv[2], sys.argv[3:]
         os.makedirs(f"{W}/{tag}", exist_ok=True)
-        json.dump({"ptd_args": args}, open(f"{W}/{tag}/params.json", "w"))
+        json.dump({"ptd_args": args, "align": ALIGN and json.load(open(ALIGN))}, open(f"{W}/{tag}/params.json", "w"))
         t0 = time.time()
         with ProcessPoolExecutor(JOBS) as ex:
             st = list(ex.map(classify_one, [(u[0], tag, args) for u in us]))

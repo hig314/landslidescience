@@ -196,3 +196,59 @@ box) cells more than 0.25 m over the delivered DTM 566 -> 224; mean
 |cell - 4 neighbours| 0.033 -> 0.027 m, against 0.005 m in the delivered DTM
 (a 2 m product, so smoother by construction). Not fixed: bumps of 0.15 to
 0.25 m remain, and nothing changes on ground steeper than 15%.
+
+## Sixth pass, 2026-12-23: flight lines aligned (`a10o+b+f`, `align.py`)
+
+Hig saw stripes in ours minus the delivered DTM. Two things, not one:
+
+- Thin +-0.1 m bands along contours in the viewer's Difference control are the
+  0.1 m height step of the terrain-RGB tiles (ours sits ~1 cm over the
+  delivered DTM on flat ground). Not in the data.
+- Broad straight bands along the flight direction are real. The vendor's
+  ground comes from ONE line per place (no 2 m cell of vendor ground holds two
+  lines; lines 14 and 50 have no vendor ground at all in an airport test box),
+  so the delivered DTM never mixes lines. Ours takes every line, and the lines
+  disagree.
+
+A first check missed the second (per-line residuals of vendor ground against
+the delivered DTM are zero by construction: that DTM was made from them).
+
+The disagreement is not a rigid shift per line: every neighbouring pair of
+parallel lines is offset about 0.15 m W, 0.45 m N whichever way each was
+flown, and the crossing lines (29, 50) are within 0.1 to 0.2 m of all of them.
+It is a displacement growing with scan angle (about 1.8 m per unit tan, 0.4 m
+at the swath edge), the same in the aircraft's frame on every line, so most
+likely a scan-angle scale error; with it a height bow of about 5 cm at the
+edge. `align.py` fits, per line, s + m tan(angle) in east, north, up, and one
+b tan^2 in height (model and method in its docstring; model in
+`$W/align/model.json`). `reclass.fields` applies it when `$KODIAK_ALIGN` names
+the file, so every stage reads aligned points; `classify` records the model
+in its `params.json`.
+
+Disagreement between overlapping lines, median |dz| over 2 m cells
+(`align.py check`, measured on the points after applying the model):
+
+| | before | after |
+|---|---|---|
+| flat (< 5%) | 0.037 | 0.025 |
+| slopes 20-60% | 0.126 | 0.057 |
+
+Without the b term the flat figure is 0.033, so the bow is supported.
+
+Run: `KODIAK_ALIGN=$W/align/model.json`, then classify `a10o` (same PTD
+arguments as `s10o`), structures, clean (`+f`), grid. 5,277 buildings;
+243,466 returns off ground as brush, 123,097 to water, 74,535 objects over
+water. Against `s10o+b+f`: valid area 44.181 km2 (44.186); mean
+|cell - 4 neighbours| 0.051 m (0.056); within 0.25 m of the delivered DTM
+90.74% (90.79%); whole-surface offset from the delivered DTM 0.00 m E,
+-0.04 m N, +0.01 m up.
+
+The difference against the delivered DTM still shows bands along the flight
+direction, and must: that DTM is built from single unaligned lines, so the
+bands are now its own line-to-line seams (up to ~0.4 m in position, ~5 cm in
+height), not ours. The test of the alignment is the line-to-line agreement
+above, not that picture.
+
+Not done: no check against independent control (none found for 2009); the
+model is constant along each line (per-unit pair fits vary by ~0.05 m, so
+drift is small but not zero); residual pair offsets up to ~0.1 m remain.
