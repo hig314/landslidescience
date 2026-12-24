@@ -153,6 +153,10 @@ def cmd_index(sid, rev):
         "classes": r.get("classes"),
         "made": r.get("made"), "tool": r.get("tool"), "why": r.get("why"),
         "changes": r.get("changes"), "products": r.get("products"),
+        # Small files that document the revision (registry "extras": local, name, label),
+        # uploaded beside the tiles: a model or parameter file a reader needs to redo or undo it.
+        "extras": [{"name": x["name"], "label": x["label"], "url": f"{PUBLIC}/{sid}/{rev}/{x['name']}"}
+                   for x in r.get("extras") or []] or None,
         "tiles": len(feats), "bytes": total_b, "points": total_n,
         "empty_tiles_left_out": len(empty),
         "bounds_wgs84": [round(min(lons), 5), round(min(lats), 5), round(max(lons), 5), round(max(lats), 5)],
@@ -201,6 +205,8 @@ def cmd_upload(sid, rev, dry):
     # Tiles first, and exactly the tiles the index names (files.txt).
     subprocess.run([RCLONE, "copy", r["local"], dest, "--files-from", str(out / "files.txt"),
                     "--checksum", *common, *extra], env=env, check=True)
+    for x in r.get("extras") or []:
+        subprocess.run([RCLONE, "copyto", x["local"], f"{dest}/{x['name']}", *common, *extra], env=env, check=True)
     for name in ("urls.txt", "tiles.geojson", "manifest.json"):
         subprocess.run([RCLONE, "copyto", str(out / name), f"{dest}/{name}", *common, *extra],
                        env=env, check=True)
@@ -221,7 +227,8 @@ def cmd_verify(sid, rev):
     md5 = [n for n in want if n in have and have[n]["Size"] == want[n]["bytes"]
            and (have[n].get("Hashes") or {}).get("md5") not in (None, want[n]["md5"])]
     nohash = sum(1 for n in want if n in have and not (have[n].get("Hashes") or {}).get("md5"))
-    index = [n for n in ("manifest.json", "tiles.geojson", "urls.txt") if n not in have]
+    index = [n for n in ["manifest.json", "tiles.geojson", "urls.txt"] + [x["name"] for x in r.get("extras") or []]
+             if n not in have]
     print(f"{sid}/{rev}: {len(want)} tiles in the index, {len(want) - len(missing)} on the bucket; "
           f"missing {len(missing)}, wrong size {len(size)}, wrong md5 {len(md5)}, "
           f"no md5 to compare {nohash}; index files missing: {index or 'none'}")
@@ -259,6 +266,8 @@ def cmd_survey(sid, upload, local):
             m = json.loads(mpath.read_text())
             e.update(manifest=url, tile_index=m["tile_index"], url_list=m["url_list"],
                      base_url=m["base_url"], tiles=m["tiles"], bytes=m["bytes"], points=m["points"])
+            if m.get("extras"):
+                e["extras"] = m["extras"]
         elif r.get("points"):
             e["points"] = r["points"]
         revs.append(e)
@@ -311,6 +320,8 @@ def cmd_survey(sid, upload, local):
                 f"<a href='{esc(e['manifest'])}'>manifest (JSON)</a>"
                 f"<pre>wget -i {esc(e['url_list'])}</pre>"
                 "Open the tile index in QGIS to pick tiles by place.</dd>")
+        for x in e.get("extras") or []:
+            parts.append(f"<dt>Documentation</dt><dd><a href='{esc(x['url'])}'>{esc(x['name'])}</a>: {esc(x['label'])}</dd>")
         for u in e.get("upstream") or []:
             parts.append(f"<dt>Source</dt><dd><a href='{esc(u['url'])}'>{esc(u['label'])}</a></dd>")
         parts.append("</dl>")

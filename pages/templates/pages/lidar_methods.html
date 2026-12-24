@@ -77,6 +77,19 @@ Anchors are load-bearing: lidar_preview.html links to them.
   plain list of tile addresses. A published revision is never altered; a
   correction is a new revision.
 </p>
+<p id="points-aligned">
+  A revision can change more than the classes. In the Kodiak 2009 survey the
+  flight lines did not agree with each other where they overlap (by up to
+  about 0.4 m horizontally at the edges of a swath), which the surveyor's own
+  surface hides by taking ground from one line at each place. Revision r1 of
+  that cloud moves each line to agree with its neighbours before classifying
+  the ground again, and the 1 m <em>reclassified</em> surface in the list is
+  gridded from it. The revision's page states the model fitted, how well the
+  lines agree before and after, and what the fit cannot show (it has no
+  independent ground control, so absolute position is the delivery's). The
+  model and every parameter are published beside the tiles, and each point
+  keeps the surveyor's class in its user-data field.
+</p>
 
 <h3 id="basemap">2. Basemap and lidar opacity</h3>
 <p>

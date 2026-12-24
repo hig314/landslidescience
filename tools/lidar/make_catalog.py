@@ -525,9 +525,12 @@ def main():
                 # The survey's point cloud page (tools/lidar/points.json,
                 # points_publish.py): its revisions, ours and the surveyor's.
                 # Listed only once the survey's index is on the bucket.
-                "points_url": (f"{R2_BASE}/points/{did}/index.html"
-                               if did in points_ids and on_r2_ok
-                               and _r2_size(f"points/{did}/index.json") else None),
+                # "points_survey" in the manifest names the survey whose
+                # page it is, for a DEM gridded from another survey's points
+                # (kodiak_2009_reclass: revision r1 of kodiak_2009).
+                "points_url": (f"{R2_BASE}/points/{ds.get('points_survey', did)}/index.html"
+                               if ds.get("points_survey", did) in points_ids and on_r2_ok
+                               and _r2_size(f"points/{ds.get('points_survey', did)}/index.json") else None),
                 "notes": ds.get("notes", ""),
             },
         })

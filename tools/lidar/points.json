@@ -106,6 +106,56 @@
           "products": [
             "kodiak_2009"
           ]
+        },
+        {
+          "rev": "r1",
+          "label": "Flight lines aligned, ground re-classified",
+          "kind": "full",
+          "hosted": true,
+          "parent": "r0",
+          "local": "/Volumes/Nunatak/lidar_build/kodiak_2009/points_r1",
+          "pattern": "t_*.laz",
+          "format": "LAZ (LAS 1.2, point format 1), 1 km tiles named by their south-west corner (t_<easting>_<northing>.laz)",
+          "crs": "EPSG:26905",
+          "crs_name": "NAD83 / UTM zone 5N, metres (the delivery's reference, unchanged)",
+          "vertical_datum": "NAVD88 by GEOID99 per the delivery metadata, metres (not declared in the tile headers)",
+          "classes": {
+            "1": "not ground (includes docks, floats and boats over water)",
+            "2": "ground",
+            "6": "building (roofs found by this classification; the surveyor had no building class)",
+            "7": "noise (the surveyor's 4 points, and 698 low strays found here)",
+            "9": "water (the surveyor's, and 104,787 water-surface returns found here)"
+          },
+          "made": "2026-12-23 to 2026-12-24",
+          "tool": "tools/lidar/kodiak_2009/align.py, tools/lidar/kodiak_2009/reclass.py",
+          "extras": [
+            {
+              "local": "/Volumes/Nunatak/lidar_build/kodiak_2009/points_r1_meta/alignment_model.json",
+              "name": "alignment_model.json",
+              "label": "the fitted displacement of each flight line, enough to redo or undo the alignment"
+            },
+            {
+              "local": "/Volumes/Nunatak/lidar_build/kodiak_2009/points_r1_meta/parameters.json",
+              "name": "parameters.json",
+              "label": "the parameters of every classification step, and the count of points moved from each of the surveyor's classes to each new class"
+            }
+          ],
+          "changes": [
+            "Every one of r0's 136,151,754 points is here exactly once; none was added or dropped. Two things changed: the coordinates and the classification. The user-data byte, a constant 32 in r0, now holds the surveyor's class for the point (1, 2, 7 or 9), so the original classification can be read from this revision. Every other attribute (intensity, return number, scan angle, flight line, GPS time) is as delivered.",
+            "COORDINATES: each flight line was moved to agree with the lines that overlap it. In r0, where two lines cover the same ground their surfaces do not coincide: adjacent parallel lines sit about 0.15 m apart east-west and 0.45 m apart north-south, the offset grows from the centre of a swath to its edge, and it reverses with the direction of flight (so in the aircraft's frame it is the same for every line: an error of scale in the scan angle). The surveyor classed ground from only one line at each place, so their own bare-earth DTM does not show it.",
+            "The correction, per return: east, north and up each moved by a constant for its flight line plus an amount proportional to the tangent of its scan angle (about 1.8 m per unit tangent horizontally, which is 0.4 m at the edge of the swath), and one further term in height, shared by all lines, proportional to the tangent squared (0.06 m at the edge). The twelve lines' 72 numbers and the shared term are in alignment_model.json. The largest move of any point is 0.73 m east, 0.64 m north and 0.17 m up.",
+            "How it was fitted: wherever two lines both have ground returns in the same 2 m cell on ground of known slope, the difference of their heights measures their relative displacement (a horizontal offset shows as a height difference proportional to the slope). A trimmed least-squares fit over 4.1 million such cells solved all lines at once. Simple per-line shifts were tried first and rejected: they do not close around the network of overlaps.",
+            "What it achieved: the median height disagreement between overlapping lines fell from 0.037 m to 0.025 m on flat ground and from 0.126 m to 0.057 m on slopes of 20 to 60 %. Residual offsets between line pairs are 0.1 m or less.",
+            "What it does not do: the fit only makes the lines agree with each other. Their weighted mean position was held fixed and there is no independent ground control, so absolute position is as good as the delivery's and no better. The model is constant along each line. Coordinates are stored to 0.01 m, as in r0.",
+            "CLASSIFICATION: replaced. Ground (2) was found on the aligned points by Axelsson progressive TIN densification (angle 40, distance 3, seed 10 m, spacing 0.25 m, outlier detection on), offered every return the surveyor had not classed noise or water. Then, in order: roofs were taken out of ground and classed building (6); added ground standing over the surveyor's ground beside it was removed as brush; returns on the water surface went to water (9); docks, floats and boats over water went to class 1; added ground returns more than 1 m below nearly all the ground 2 to 6 m around them went to noise (7). Parameters of each step are in parameters.json.",
+            "Result: 65,641,581 ground returns against the surveyor's 40,767,470. 38,935,604 of the surveyor's ground returns (95.5 %) are still ground; 1,831,866 are not, where the classifier did not accept them; 26,705,977 returns the surveyor left unclassified are ground. 2,291,489 returns are building, 17,216,440 water, 702 noise.",
+            "Cut into 1 km tiles by each point's r0 coordinates. Because points then moved by up to 0.7 m, a tile's points can lie slightly outside its nominal square. Each tile was classified with a 30 m margin of its neighbours' points."
+          ],
+          "why": "The delivered bare-earth DTM is 2 m and its ground class is sparse; the points support a 1 m surface on open ground. Using ground from every flight line exposed the misalignment between lines, which had to be removed first or it would have been built into the surface as false relief along swath edges.",
+          "notes": "Known limits: structures the surveyor classed as ground are still ground (a raised dock at 57.7864 -152.4087, the benches beside the high bridge at 57.7881 -152.3966); the building class was checked only against OpenStreetMap footprints; the brush rule acts only within 5 m of surveyor ground, and the low-stray rule never removes surveyor ground. The running log of the work, including what was tried and dropped, is tools/lidar/kodiak_2009/README.md in the site's public repository.",
+          "products": [
+            "kodiak_2009_reclass"
+          ]
         }
       ]
     }

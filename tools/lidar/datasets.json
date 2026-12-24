@@ -1208,7 +1208,7 @@
     },
     {
       "id": "kodiak_2009",
-      "title": "Kodiak 2009 bare-earth DTM",
+      "title": "Kodiak 2009 bare-earth DTM (2 m, as delivered)",
       "src": "/Volumes/Nunatak/lidar_src/kodiak_2009/dtm/kodiac_2009_drcs_usda_dtm_2m.tif",
       "target_epsg": 6334,
       "native_res_m": 2.0,
@@ -1223,6 +1223,25 @@
       "region": "Kodiak",
       "source": "USDA Natural Resources Conservation Service (public-domain licence; flown by Aero-Metric, October 2009), distributed by the Alaska DGGS elevation portal",
       "source_url": "https://elevation.alaska.gov/"
+    },
+    {
+      "id": "kodiak_2009_reclass",
+      "title": "Kodiak 2009 bare-earth DTM, reclassified (1 m, flight lines aligned)",
+      "src": "/Volumes/Nunatak/lidar_build/kodiak_2009/reclass/kodiak_2009_reclass_a10obh_1m.tif",
+      "target_epsg": 6334,
+      "native_res_m": 1.0,
+      "center_lat": 57.78,
+      "min_zoom": 8,
+      "max_zoom": 16,
+      "year": 2009,
+      "product": "DTM (bare earth, re-classified from the point cloud)",
+      "archive_mode": "translate",
+      "vertical_datum": "NAVD88 (GEOID99)",
+      "points_survey": "kodiak_2009",
+      "notes": "The same October 2009 flight as kodiak_2009 (the surveyor's own 2 m DTM, kept published beside this one), gridded here at 1 m from the point cloud after two changes to the points: the flight lines were brought into agreement with each other, and the ground was classified again. The changed point cloud is published as revision r1 (Point cloud link), with the alignment model and every rule's parameters. ALIGNMENT: the surveyor took ground from one flight line at each place, so the delivered DTM never mixes lines; a classification that uses all twelve lines shows that neighbouring lines disagree, by about 0.15 m east-west and 0.45 m north-south between adjacent parallel lines, growing from the centre of each swath to its edge and reversing with the direction of flight. Fitted per line: a constant offset plus an offset proportional to the tangent of the scan angle (about 0.4 m at the swath edge), and one term in height shared by all lines (0.06 m at the edge), by least squares on 4.1 million places where two lines both have ground (tools/lidar/kodiak_2009/align.py). Disagreement in height between overlapping lines, median: flat ground 0.037 -> 0.025 m, slopes of 20 to 60 % 0.126 -> 0.057 m. The fit only makes the lines agree with each other: their weighted mean position is held where it was, and there is no independent ground control. The surface as a whole sits within 0.05 m of the delivered DTM horizontally and 0.01 m vertically. CLASSIFICATION (tools/lidar/kodiak_2009/reclass.py; README there is the running log): Axelsson progressive TIN densification (angle 40, distance 3, seed 10 m, spacing 0.25 m, outlier detection on) over every return the surveyor had not called noise or water; then roofs out of ground (a building class, 5,277 roof patches); added ground standing over the surveyor's ground beside it removed as brush (0.2 m allowance on gentle ground, 0.4 m elsewhere, plus the local slope); water-surface returns to water; docks, floats and boats over water out of ground; added returns more than 1 m below nearly all the ground 2 to 6 m around them to noise. Ground is 65.6 million returns against the surveyor's 40.8 million; 95.5 % of the surveyor's ground is kept. GRIDDING: a TIN of the ground returns sampled at 1 m. Water and places with no return are left empty where the gap exceeds 100 m2 (the delivered DTM interpolates across them), as is anything farther than 30 m from a ground return; 44.2 km2 of surface against the delivered 53.5 km2. Against the delivered DTM, 90.7 % of cells are within 0.25 m. KNOWN LIMITS: under closed canopy ground returns are sparse and the 1 m grid is interpolation; structures the surveyor classed as ground are still ground here (a raised dock at 57.7864 -152.4087, the benches beside the high bridge at 57.7881 -152.3966); the brush rule acts only within 5 m of surveyor ground; a difference against the delivered DTM shows faint stripes along the flight lines, which are the delivered DTM's unaligned lines. Heights are GEOID99 orthometric as delivered, not converted to a later geoid model. Approved for publication by the site owner after review on 2026-12-24.",
+      "region": "Kodiak",
+      "source": "USDA Natural Resources Conservation Service lidar, October 2009 (Aero-Metric; public-domain licence; points from the Alaska DGGS elevation portal), flight lines aligned and ground re-classified by landslidescience.org",
+      "source_url": "https://lidar.landslidescience.org/points/kodiak_2009/index.html"
     }
   ]
 }

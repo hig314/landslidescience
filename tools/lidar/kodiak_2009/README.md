@@ -278,3 +278,32 @@ under all ground 2 to 4 m away and stay.
 elevation, not looked at one by one); 6,259 cells raised and 3,224 lowered by
 more than 0.1 m (the lowered ones not explained; 0.003 km2); 393 cells newly
 empty. First site: deepest cell against its 9 m median -7.8 -> -1.0 m.
+
+The 1,023 counts returns in the 30 m margins twice; in the published tiles it
+is 698 returns.
+
+## Published 2026-12-24: `kodiak_2009_reclass` and point cloud r1
+
+Hig, after review on dev: publish the DEM and the corrected point cloud with
+its metadata. `a10o+b+h` is what was published.
+
+- **DTM**: survey `kodiak_2009_reclass` in `datasets.json`, archive translated
+  from `kodiak_2009_reclass_a10obh_1m.tif` (cell-for-cell identical, 44.18 km2
+  valid), pyramids z8-16. The delivered `kodiak_2009` stays, retitled
+  "(2 m, as delivered)". `points_survey` in its manifest entry gives it the
+  *Point cloud* link of `kodiak_2009`.
+- **Points**: `reclass.py export 'a10o+b+h'` (needs `$KODIAK_ALIGN`) writes
+  revision r1 to `lidar_build/kodiak_2009/points_r1/`: 92 tiles of 1 km, cut by
+  each point's r0 coordinates so every r0 point is in exactly one tile
+  (136,151,754, the same count as r0); aligned coordinates; classes 1, 2, 6,
+  7, 9 (the internal 64 becomes 1); the surveyor's class in the user-data byte
+  (a constant 32 in r0); everything else byte-identical. Checked on one tile
+  read back from the LAZ: coordinates within 0.005 m of the aligned ones,
+  classes equal, other bytes equal.
+- Surveyor class -> new class: 1>1 49,169,676; 1>2 26,705,977; 1>6 2,291,489;
+  1>9 104,787; 1>7 698; 2>2 38,935,604; 2>1 1,831,866 (ground the classifier
+  did not accept; no rule removes it); 9>9 17,111,653; 7>7 4.
+- `points.json` r1 carries the account a reader sees; `alignment_model.json`
+  and `parameters.json` (in `points_r1_meta/`) are uploaded beside the tiles
+  through the registry's new `extras` field (`points_publish.py`).
+

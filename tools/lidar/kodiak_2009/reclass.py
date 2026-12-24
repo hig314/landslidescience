@@ -8,6 +8,7 @@
                                             returns, and docks / floats / boats -> TAG+b+c ($KODIAK_CLEAN_SUFFIX)
     reclass.py score TAG [TAG...]           roofs and ground retained, against the vendor's classes
     reclass.py grid TAG                     1 m bare-earth tiles from TAG's ground (TAG ends +b) + mosaic VRT
+    reclass.py export TAG                   the point cloud as revision r1: aligned coordinates, TAG's classes, 1 km LAZ tiles
 
 Stages are separate so a parameter set costs only the classifier: the units
 are cut once, each TAG writes one byte per point beside them, and the scoring
@@ -568,6 +569,60 @@ def score_unit(job):
     return res
 
 
+R1 = "/Volumes/Nunatak/lidar_build/kodiak_2009/points_r1"   # the published revision r1 (tools/lidar/points.json)
+
+
+def export_one(job):
+    """One 1 km tile of revision r1: the unit's own square (each r0 point lands in exactly one tile, chosen by
+    its r0 coordinates), coordinates with the flight lines aligned, classes from TAG. Everything else is r0's,
+    except the user-data byte (a constant 32 in r0), which carries the surveyor's class."""
+    uid, x0, y0, tag = job
+    out = f"{R1}/t_{int(x0)}_{int(y0)}.laz"
+    if os.path.exists(out) or not os.path.exists(f"{W}/{tag}/{uid}.npy"):
+        return uid, "skip", {}
+    p = las_path(uid)
+    xyz, h = read_las(p)
+    with open(p, "rb") as f:
+        head = bytearray(f.read(h["offset"]))
+    scale = np.frombuffer(bytes(head[131:155]), "<f8", 3)
+    orig = np.frombuffer(bytes(head[155:179]), "<f8", 3)
+    raw = np.memmap(p, dtype=np.uint8, mode="r", offset=h["offset"], shape=(h["n"] * h["reclen"],)).reshape(h["n"], h["reclen"])
+    ints = raw[:, 0:12].copy().view("<i4").reshape(-1, 3)
+    lo = np.rint((np.array([x0, y0]) - orig[:2]) / scale[:2]).astype(np.int64)
+    hi = np.rint((np.array([x0 + UNIT, y0 + UNIT]) - orig[:2]) / scale[:2]).astype(np.int64)
+    core = (ints[:, 0] >= lo[0]) & (ints[:, 0] < hi[0]) & (ints[:, 1] >= lo[1]) & (ints[:, 1] < hi[1])
+    if not core.any():
+        return uid, "empty", {}
+    final = np.load(f"{W}/{tag}/{uid}.npy")
+    model = json.load(open(ALIGN))
+    rec = np.array(raw[core])
+    vend = rec[:, 15] & 0x1F
+    assert set(np.unique(rec[:, 17]).tolist()) <= {32}, "user data is not r0's constant"
+    d = displacement(rec[:, 18:20].copy().view("<u2")[:, 0], scan_tan(rec), model)
+    rec[:, 0:12] = np.rint((xyz[core] - d - orig) / scale).astype("<i4").view(np.uint8).reshape(-1, 12)
+    c = final[core].astype(np.uint8)
+    c[c == OVER_WATER] = 1
+    rec[:, 15] = (rec[:, 15] & 0xE0) | c
+    rec[:, 17] = vend
+    head[107:111] = int(len(rec)).to_bytes(4, "little")
+    tmp = out + ".tmp.las"
+    with open(tmp, "wb") as f:
+        f.write(head)
+        f.write(rec.tobytes())
+    r = subprocess.run([PDAL, "translate", tmp, out + ".tmp.laz", "--writers.las.compression=laszip",
+                        "--writers.las.minor_version=2", "--writers.las.dataformat_id=1",
+                        "--writers.las.forward=scale,offset", "--writers.las.a_srs=EPSG:26905"], capture_output=True, text=True)
+    os.remove(tmp)
+    if r.returncode:
+        return uid, "failed: " + r.stderr.strip()[-200:], {}
+    os.replace(out + ".tmp.laz", out)
+    st = {"n": int(len(rec)), "moved_max_m": [float(v) for v in np.abs(d).max(axis=0)],
+          "classes": {str(k): int(v) for k, v in zip(*np.unique(c, return_counts=True))},
+          "from_to": {f"{a}>{b}": int(((vend == a) & (c == b)).sum()) for a in np.unique(vend) for b in np.unique(c)
+                      if ((vend == a) & (c == b)).any()}}
+    return uid, "ok", st
+
+
 def main():
     cmd = sys.argv[1]
     us = units()
@@ -627,6 +682,31 @@ def main():
         subprocess.run(["/opt/homebrew/bin/gdalbuildvrt", "-q", "-overwrite", "-input_file_list", lst, f"{W}/{tag}/dtm.vrt"], check=True)
         print(f"grid {tag}: {sum(s[1] == 'ok' for s in st)} written, {sum(s[1] == 'skip' for s in st)} there, "
               f"{sum(s[1] == 'empty' for s in st)} empty, {len(tifs)} tiles in {W}/{tag}/dtm.vrt, {time.time() - t0:.0f} s")
+    elif cmd == "export":
+        tag = sys.argv[2]
+        if not ALIGN:
+            sys.exit("export needs $KODIAK_ALIGN (the model the classes were made with)")
+        os.makedirs(R1, exist_ok=True)
+        t0 = time.time()
+        with ProcessPoolExecutor(JOBS) as ex:
+            st = list(ex.map(export_one, [(u[0], u[1], u[2], tag) for u in us]))
+        bad = [s for s in st if s[1].startswith("failed")]
+        tot, ft = {}, {}
+        for s in st:
+            for k, v in s[2].get("classes", {}).items():
+                tot[k] = tot.get(k, 0) + v
+            for k, v in s[2].get("from_to", {}).items():
+                ft[k] = ft.get(k, 0) + v
+        summ = {"tag": tag, "tiles": sum(s[1] == "ok" for s in st), "points": sum(s[2].get("n", 0) for s in st), "classes": tot,
+                "surveyor_class>new_class": ft,
+                "moved_max_m": [max((s[2]["moved_max_m"][i] for s in st if s[2]), default=0) for i in range(3)]}
+        if summ["tiles"]:
+            json.dump(summ, open(f"{R1}/../points_r1_summary.json", "w"), indent=1)
+        print(f"export {tag}: {summ['tiles']} written, {sum(s[1] == 'skip' for s in st)} there, {sum(s[1] == 'empty' for s in st)} empty, "
+              f"{len(bad)} failed, {summ['points']:,} points, {time.time() - t0:.0f} s")
+        print(json.dumps(summ))
+        for b in bad[:5]:
+            print("  ", b)
     elif cmd == "score":
         tags = sys.argv[2:]
         fps = footprints()
