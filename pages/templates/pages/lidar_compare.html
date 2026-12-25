@@ -55,7 +55,7 @@
   body.clean .strip .sp { display: none !important; }
   .strip .tol { flex: none; text-decoration: none; color: #1a5fb4; font-size: 13px; line-height: 1; padding: 0 3px; cursor: pointer; }
   .strip .tol:hover { background: #e8f0fb; border-radius: 3px; }
-  body.clean .strip .tol { display: none !important; }
+  /* Hide controls leaves the way out to the viewer (Hig, 2026-12-25): it is a link, not a control of this page. */
   /* Re-ordering: drag a pane by its handle; the others make room as it passes. */
   .strip .mv { flex: none; cursor: grab; color: #888; font-size: 14px; line-height: 1; padding: 0 2px;
                user-select: none; touch-action: none; }
