@@ -96,8 +96,8 @@ Anchors are load-bearing: lidar_preview.html links to them.
   The basemaps are the same collection as the
   <a href="/inventory/">inventory map</a>'s, plus any shared map layers you
   can see there, chosen from the same picture cards (<em>Scene</em> tab).
-  Untick <strong>Show a basemap</strong> for none at all: the surveys on
-  white, which is the inventory map's blank basemap. <strong>Lidar opacity</strong> fades the whole lidar stack
+  The switch in the <em>Basemap</em> heading turns it off altogether: the
+  surveys on white, as with the same switch on the inventory map. <strong>Lidar opacity</strong> fades the whole lidar stack
   &mdash; shading, imagery drape, vegetation height and difference &mdash; so
   the basemap shows through.
 </p>
@@ -181,7 +181,9 @@ Anchors are load-bearing: lidar_preview.html links to them.
     white across 0&ndash;10&deg; resolves near-horizontal ground (benches,
     scarp crowns, terraces); pale from 10&deg; to 32&deg;; then yellow at
     40&deg;, red at 45&deg; and purple at 50&deg;, bracketing the angle of
-    repose. <em>From the archive</em> reads slope from a pyramid pre-computed
+    repose. While the elevation bands are drawn (the Preset), the ramp fades
+    out below 10&deg; and the green is not used: the bands already show
+    where the ground is flat. <em>From the archive</em> reads slope from a pyramid pre-computed
     from the full-resolution survey, in true metres, where one has been built;
     unticked (or where none exists) slope is computed from the elevation tiles
     at the zoom shown, so zoomed out it reflects slope at that coarser
@@ -222,6 +224,24 @@ Anchors are load-bearing: lidar_preview.html links to them.
   the pitch. <strong>Keep overlapping DEMs warm</strong> preloads every survey
   covering the view so switching between them is instant; the line under it
   reports what is cached.
+</p>
+<p id="panel">
+  <strong>The panel.</strong> The controls are in three tabs: <em>Surveys</em>
+  (the list, what was flown with the selected survey, traces, soundings and
+  credits), <em>Shading</em> (the layer stack and the difference) and
+  <em>Scene</em> (basemap, 3D terrain, the ground outside the surveys, view
+  locks and a few advanced settings). Each heading folds, and says what is on
+  inside while folded. The tab and the folds are remembered in your browser;
+  they are not part of a link.
+</p>
+<p id="resolution">
+  <strong>Full screen resolution</strong> (<em>Scene</em>, Advanced). On a
+  high-density display the map's lines and labels are already drawn at the
+  screen's own pixels, but each picture tile is stretched over four. Ticked,
+  the shading, imagery and basemap load one zoom level deeper, so they are as
+  sharp as a saved image. It loads and shades about four times the tiles, so
+  the map moves more slowly, and it gains nothing once a layer is at its
+  deepest zoom. Remembered in your browser, not in links.
 </p>
 <p>
   <strong>Go to a location.</strong> The &#8982; button under the zoom

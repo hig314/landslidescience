@@ -252,10 +252,10 @@ activity, like the audit log; migration `0008`, auto-applied).
 - Not yet: floating panels covering the map are ignored; reviewer
   and since are not in the URL; no pause switch.
 
-## Full resolution switch (`ls_hires.js`, 2026-12-25, dev)
+## Full resolution switch (`ls_hires.js`, 2026-12-25)
 
-A checkbox in the `/inventory/` header ("Full resolution") and near the top of
-the `/lidar/` panel. MapLibre's canvas is already at the device pixel ratio,
+A checkbox in the `/inventory/` header ("Full resolution") and in the
+`/lidar/` panel's Scene tab, under Advanced. MapLibre's canvas is already at the device pixel ratio,
 but raster tile zoom follows CSS pixels, so on a 2x screen each tile pixel
 covers four. With the box ticked `LSHiRes` halves the declared `tileSize` of
 every raster source, which asks for one zoom deeper (the move `ls_export.js`
@@ -269,7 +269,7 @@ constructor and `LSHiRes.attach(map)`, which wraps that map's `addSource` and
 `LSHiRes.restore()` on `getStyle()` first so its own deepening starts from the
 sizes as written.
 
-## Basemap on/off switch (2026-12-25, dev)
+## Basemap on/off switch (2026-12-25)
 
 Blank White is no longer a card. Each pane's Base maps section starts with a
 on/off switch in its header (`_bmOnBox` in `map.js`, visible folded or not; off folds the section); off selects the `blank`

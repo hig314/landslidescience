@@ -433,7 +433,9 @@
   layer, but computed for the whole planet from Mapterhorn's terrain on a
   grid of 38&nbsp;m or finer and kept at about 40&nbsp;m a pixel at
   60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
-  hillshade over both. Ground at or below 0&nbsp;m is treated as water.
+  hillshade over both. In both presets flat ground carries no slope colour
+  (it fades out below 10&deg;), since the bands already show where the
+  ground is flat. Ground at or below 0&nbsp;m is treated as water.
   Zoomed out, a pixel's slope colour is an average of the colours under it
   that leans toward the steep ones. A first version (December 2026). Neither model is hosted
   here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP
@@ -482,6 +484,19 @@
   ArcticDEM has no real data (its filled areas, lakes included); and within a
   few kilometres past the Alaska border the reference is whatever Mapterhorn
   carries there.
+</p>
+
+<p id="display-resolution">
+  <strong>Full resolution</strong> (the box in the top bar). On a
+  high-density display the map's lines and labels are already drawn at the
+  screen's own pixels, but each picture tile of a basemap or overlay is
+  stretched over four. Ticked, those layers load one zoom level deeper, so
+  they are as sharp as an exported image. It loads about four times the
+  tiles, so the map moves more slowly, and it gains nothing once a layer is
+  at its deepest zoom. Layers drawn on request by other agencies' map
+  servers are left as they are. The setting is remembered in your browser
+  and is not part of a link. The switch in the <em>Base maps</em> heading
+  turns the basemap off, leaving the map on white.
 </p>
 
 <h4>DEM statistics overlays</h4>
