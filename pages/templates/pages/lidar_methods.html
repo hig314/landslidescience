@@ -67,6 +67,19 @@ Anchors are load-bearing: lidar_preview.html links to them.
   collaborators. <em>Only surveys in view</em> limits the list to surveys
   whose footprint the map currently shows.
 </p>
+<p id="levels">
+  <strong>Levels.</strong> The ground is drawn as a stack, each level filling
+  where the one above it has nothing: a <em>Survey</em>, over a
+  <em>Compilation</em> (several surveys and soundings merged into one
+  topobathy surface, where one exists), over the <em>Base</em>, Mapterhorn's
+  global terrain (USGS 3DEP in Alaska). The three switches at the top of the
+  <em>Surveys</em> tab turn each on or off, and a level is greyed where it has
+  nothing in view. The top level that is on is the subject; the levels under
+  it are drawn the same way but paler, unless <em>Fade the ground outside the
+  survey</em> is unticked. With only the base on, the base is the subject, so
+  the viewer works anywhere on Earth. A link carries the top level as
+  <code>ds</code> and a compilation under it as <code>un</code>.
+</p>
 <p id="points">
   Where a survey's row has a <em>Point cloud</em> link, the points the surface
   was gridded from are available too. The page it opens lists the cloud's
@@ -410,9 +423,12 @@ Anchors are load-bearing: lidar_preview.html links to them.
 </p>
 <p>
   The shading is two layers over the base, each with its own opacity. Below
-  is the <em>DEM visualization</em>: <em>Preset</em> (the slope ramp and the
+  is the <em>Visualization</em>: <em>Preset</em> (the slope ramp and the
   mod&nbsp;5&nbsp;m banding of <a href="#layers">section 6</a>),
-  <em>Slope</em>, or none. Above it the optional <em>Shade overlay</em> is a
+  <em>Landscape</em> (the same retuned for broad views, 100&nbsp;m bands
+  and slope across 60&nbsp;m, as <a href="#landscape">Landscape scale</a>),
+  <em>Slope</em>, or none. Starting a comparison from the viewer carries
+  whichever of these it was showing. Above it the optional <em>Hillshade overlay</em> is a
   grey hillshade, so the colours can be left as a faint tint under the
   relief; with no visualization it is a plain hillshade over the base.
 </p>
@@ -455,7 +471,10 @@ Anchors are load-bearing: lidar_preview.html links to them.
   follow the relief like everything else in the pane; a bar's length is a
   horizontal ground distance, and on a slope it covers a longer distance along
   the ground. A bar is set square to its pane's look direction unless turned.
-  <em>Export</em> redraws every pane at two or four times the screen
+  The <em>&#8599;</em> in a pane's header opens that pane in the lidar
+  viewer at the same place, direction, scale, tilt and shading.
+  <em>&#9707;</em> splits a pane in two, side by side over the same ground.
+  <em>Save image</em> redraws every pane at two or four times the screen
   resolution, from more detailed tiles, with the titles, the shared settings
   and the credits, as a PNG (lossless) or a JPEG (quality 90, several times
   smaller). The SVG choices give the same sheet for an illustration program:

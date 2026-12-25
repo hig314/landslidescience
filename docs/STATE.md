@@ -30,6 +30,14 @@ preset and the panel work around it.** In one commit:
 - **`/lidar/` panel rebuilt**: tabs, folding sections, pinned actions, basemap
   cards; survey and outside-the-survey shading are one, with a fade box
   (`ctxfade`).
+- **Later the same day, second deploy:** terrain levels in `/lidar/`
+  (Survey over Compilation over Base, key `un`); the comparison page gets
+  Landscape (`sh=landscape`, carried over from `/lidar/`), Full resolution,
+  a regrouped bar in `/lidar/`'s words, a link back to the viewer and a Split
+  button per pane, and a pasted link to a survey it lacks no longer fails.
+  Not tested before shipping: levels in 3D by eye and with the water,
+  difference and trace tools over a compilation; a comparison export in
+  Landscape; an embedded reader's view; Together mode.
 Detail: docs/OVERLAYS.md ("Landscape preset", "Global slope", "Surface
 picker"), docs/LIDAR.md (the 2026-12-25 paragraphs), docs/MAP_UI.md. Not
 tested before shipping: the wiper's right-pane picker and basemap switch, the

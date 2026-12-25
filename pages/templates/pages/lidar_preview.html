@@ -69,6 +69,15 @@ vanish depending on which way you light them.
   #exp input[type=text] { flex: 1; min-width: 0; }
   #exp-status { font-size: 11px; color: #888; }
   .stackhint { color: #777; font-size: 11px; margin-bottom: 2px; }
+  /* Terrain levels (top of the Surveys section) */
+  #levels { border: 1px solid #e0d8ca; border-radius: 4px; margin: 2px 0 8px; }
+  #levels .lv { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-top: 1px solid #eee6da; font-size: 12px; }
+  #levels .lv:first-child { border-top: 0; }
+  #levels .lv b { flex: none; width: 76px; font-weight: 600; color: #5D4037; }
+  #levels .lv .lvn { flex: 1; min-width: 0; color: #666; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #levels .lv.top { background: #f3ede2; }
+  #levels .lv.top .lvn { color: #00695c; font-weight: 600; }
+  #levels .lv.none { opacity: .45; }
   /* Landscape scale replaces the three ramps: they are shown but out of reach. */
   .landon .vis:not(.landrow), .landon .visrow { opacity: .4; pointer-events: none; }
   .veglegend { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; margin: 4px 0; }
@@ -242,6 +251,11 @@ vanish depending on which way you light them.
   <details class="sb-sec" data-sec="ld:surveys" open>
     <summary><span class="sb-title">Surveys</span> <a class="mlink" href="{% url 'lidar_methods' %}#surveys" title="Methods: the surveys">?</a><span class="sb-status"></span></summary>
     <div class="sb-body">
+  <div id="levels" title="The ground is a stack of levels, each filling where the one above has nothing. The top level that is on is the subject; the ones under it are its setting (faded, unless Fade is unticked on the Shading tab).">
+    <div class="lv" id="lv-survey-row"><input type="checkbox" class="sb-switch" id="lv-survey" data-nocount title="The survey level on or off. Choose which survey in the list below."><b>Survey</b><span class="lvn" id="lv-survey-n"></span></div>
+    <div class="lv" id="lv-comp-row"><input type="checkbox" class="sb-switch" id="lv-comp" data-nocount title="A topobathy compilation (several surveys and soundings merged into one surface) on or off: under the survey, or as the subject when the survey level is off. Choose which under Topobathy compilations below."><b>Compilation</b><span class="lvn" id="lv-comp-n"></span></div>
+    <div class="lv" id="lv-base-row"><input type="checkbox" class="sb-switch" id="ctxshade" data-nocount checked title="The base level: Mapterhorn's global terrain (USGS 3DEP in Alaska), drawn with the same layer stack wherever nothing above it has data. On its own it is the subject, anywhere on Earth."><b>Base</b><span class="lvn">Mapterhorn global terrain</span></div>
+  </div>
   <label title="Draw every survey's footprint (outline and a faint fill). Where many surveys overlap, the fills stack up and hide the ground; untick to see it clearly."><input type="checkbox" id="fps" data-nocount checked> Show DEM footprints</label>
   <label title="List only the surveys whose footprint is on the map now."><input type="checkbox" id="inview" data-nocount> Only surveys in view</label>
   <div id="datasets">loading catalog…</div>
@@ -408,11 +422,10 @@ vanish depending on which way you light them.
     </div>
   </details>
   <details class="sb-sec" data-sec="ld:context">
-    <summary><span class="sb-title">Outside the surveys</span><span class="sb-status"></span></summary>
+    <summary><span class="sb-title">Base terrain in 3D</span><span class="sb-status"></span></summary>
     <div class="sb-body">
   <label title="Fills around a survey with USGS 3DEP up to its boundary, so it doesn't stand on a flat plane. Voids inside the survey stay voids."><input type="checkbox" id="ctx" checked> USGS 3DEP outside the survey</label>
   <label title="Beyond the pre-baked 3DEP: Mapterhorn's global terrain (the same 3DEP in Alaska, Copernicus 30 m in Canada). Untick for flat beyond."><input type="checkbox" id="ctxlive" checked> Global terrain beyond the bake (Mapterhorn)</label>
-  <label title="Draws the terrain outside the surveys with the same layer stack as the survey (Shading tab). The 3D mesh alone is too coarse to show detail."><input type="checkbox" id="ctxshade" checked> Shade the ground outside the surveys</label>
     </div>
   </details>
   <details class="sb-sec" data-sec="ld:view">
@@ -791,6 +804,18 @@ vanish depending on which way you light them.
 
   var status = document.getElementById('status');
   var active = null;          // dataset id whose DEM is currently loaded
+  // TERRAIN LEVELS (2026-12-25, Hig). The ground is a stack: a survey, over a
+  // topobathy compilation, over the base (Mapterhorn, 3DEP in Alaska), each
+  // filling where the one above has nothing. What used to be called context
+  // is simply the levels below the top one, and "no survey" is the base level
+  // being the subject. `active` stays what it always was, the TOP live level
+  // (every tool keyed to the survey follows it); `under` is a compilation
+  // drawn beneath an active survey, in the picture and in the terrain mesh.
+  // LV is what the reader chose; resolveLevels() turns it into active/under.
+  // A compilation is a catalogue entry whose product says so.
+  var under = null;
+  var LV = { survey: null, surveyOn: false, comp: null, compOn: false };
+  function isComp(p) { return !!p && /composite|compilation/i.test(p.product || ''); }
   var publicIds = {};         // ids in the PUBLIC catalogue (not the gated one)
   var catalog = null;
   var readExtra = null, readMerged = null;     // dev mode: the public surveys, for reading (profile, water level)
@@ -858,8 +883,11 @@ vanish depending on which way you light them.
   // without context), and the archive over 3DEP (terrain with context) --
   // one per context chain, made when first asked for.
   function ctxId(p) { return p.id + (ctxLive() ? '_ctxl' : '_ctx'); }
-  function ensureCtxReg(p) {
-    var id = ctxId(p);
+  function ensureCtxReg(p, alone) {
+    // With a compilation under this survey the chain is survey -> compilation
+    // -> base; `alone` is the compilation's own link in it.
+    var u = !alone && under && under !== p.id && props4[under] ? props4[under] : null;
+    var id = ctxId(p) + (u ? '~' + u.id : '');
     if (ctxRegs[id]) return id;
     ctxRegs[id] = true;
     // fillMode 'outside': the context supplies ground outside the survey's
@@ -872,7 +900,7 @@ vanish depending on which way you light them.
     // so holes inside the boundary stay holes. A manifest fill_mode
     // (e.g. 'holes' for an SfM surface) still overrides.
     DemShade.addDataset(id, p.pmtiles_url,
-                        DemShade.catalogOpts(p, { fill: ctxLive() ? ctxFillLive : ctxFill,
+                        DemShade.catalogOpts(p, { fill: u ? ensureCtxReg(u, true) : (ctxLive() ? ctxFillLive : ctxFill),
                                                   fillMode: p.fill_mode || 'outside',
                                                   footprint: outerOf[p.id] || null }));
     return id;
@@ -1018,9 +1046,9 @@ vanish depending on which way you light them.
     var defer = !!map.getTerrain();
     var deferred = false;
     Object.keys(props4).forEach(function (id) {
-      var want = (id === active) || (warm && overlapsView(id));
+      var want = (id === active) || (id === under) || (warm && overlapsView(id));
       if (want) {
-        if (defer && id !== active && !map.getLayer('shade-' + id)) { deferred = true; return; }
+        if (defer && id !== active && id !== under && !map.getLayer('shade-' + id)) { deferred = true; return; }
         ensureLayer(props4[id]);
       } else if (map.getLayer('shade-' + id)) {
         map.removeLayer('shade-' + id);
@@ -1050,6 +1078,12 @@ vanish depending on which way you light them.
 
   function applyOpacity() {
     var op = +document.getElementById('op').value / 100;
+    // The level under the survey sits at the bottom of the lidar layers, just
+    // above the base.
+    if (under && map.getLayer('shade-' + under)) {
+      var low = lowestLidarLayer();
+      if (low && low !== 'shade-' + under) map.moveLayer('shade-' + under, low);
+    }
     if (map.getLayer(CTX_SHADE)) map.setPaintProperty(CTX_SHADE, 'raster-opacity', op);
     // The drape is all-or-nothing against the shading: at full opacity the
     // photograph replaces the hillshade, which is what you want for reading
@@ -1058,7 +1092,7 @@ vanish depending on which way you light them.
     Object.keys(props4).forEach(function (id) {
       if (map.getLayer('shade-' + id)) {
         map.setPaintProperty('shade-' + id, 'raster-opacity',
-                             id === active ? op : 0);
+                             id === active || id === under ? op : 0);
       }
       // 'op' is the LIDAR stack opacity: every lidar-derived layer is scaled by it,
       // so the basemap (e.g. imagery) can be read through the whole stack.
@@ -1189,7 +1223,7 @@ vanish depending on which way you light them.
   // only way to stop drawing a survey is to draw a different one.
   function clearDataset() {
     if (!active) return;
-    active = null;
+    active = null; under = null;
     var checked = document.querySelector('#datasets input[name="ds"]:checked');
     if (checked) checked.checked = false;
     // The terrain does not go with the survey: it falls back to the context
@@ -1202,6 +1236,49 @@ vanish depending on which way you light them.
     syncUrl();
   }
 
+  // LV -> active / under, through the two functions that already knew how to
+  // put a dataset up and take it down.
+  function resolveLevels() {
+    var s = LV.surveyOn && LV.survey && props4[LV.survey] ? LV.survey : null;
+    var c = LV.compOn && LV.comp && props4[LV.comp] ? LV.comp : null;
+    var top = s || c, und = s && c ? c : null;
+    var underChanged = und !== under;
+    under = und;
+    if (top !== active) { if (top) showDataset(props4[top]); else clearDataset(); }
+    else if (underChanged) {
+      rebuildDem(active ? props4[active] : null);
+      syncLayers(); syncActiveStyling();
+      if (document.getElementById('t3d').checked) setTerrain(true);
+      syncUrl();
+    }
+    syncLevelUI();
+  }
+  function syncLevelUI() {
+    var el = function (id) { return document.getElementById(id); };
+    if (!el('lv-survey')) return;
+    [].forEach.call(document.querySelectorAll('#datasets input[name=ds]'), function (r) {
+      r.checked = LV.surveyOn && r.value === LV.survey;
+    });
+    [].forEach.call(document.querySelectorAll('#datasets input[name=cmp]'), function (r) {
+      r.checked = LV.compOn && r.value === LV.comp;
+    });
+    var ids = Object.keys(props4);
+    var nS = ids.filter(function (id) { return !isComp(props4[id]) && overlapsView(id); }).length;
+    var nC = ids.filter(function (id) { return isComp(props4[id]) && overlapsView(id); }).length;
+    var name = function (id) { return id && props4[id] ? props4[id].title : ''; };
+    el('lv-survey').checked = LV.surveyOn && !!LV.survey;
+    el('lv-comp').checked = LV.compOn && !!LV.comp;
+    el('lv-survey-n').textContent = name(LV.survey) || (nS ? nS + ' here: choose one below' : 'none here');
+    el('lv-comp-n').textContent = name(LV.comp) || (nC ? nC + ' here: choose one below' : 'none here');
+    el('lv-survey').disabled = !LV.survey && !nS;
+    el('lv-comp').disabled = !LV.comp && !nC;
+    el('lv-survey-row').classList.toggle('none', !LV.survey && !nS);
+    el('lv-comp-row').classList.toggle('none', !LV.comp && !nC);
+    ['survey', 'comp', 'base'].forEach(function (k) { el('lv-' + k + '-row').classList.remove('top'); });
+    var top = active ? (isComp(props4[active]) ? 'comp' : 'survey') : (el('ctxshade').checked ? 'base' : null);
+    if (top) el('lv-' + top + '-row').classList.add('top');
+    updateInView();
+  }
   function showDataset(p) {
     if (active === p.id) return;
     active = p.id;
@@ -1276,11 +1353,20 @@ vanish depending on which way you light them.
   var CTX_FADE = { 'raster-brightness-min': 0.35, 'raster-contrast': -0.3 };
   var CTX_FULL = { 'raster-brightness-min': 0, 'raster-contrast': 0 };
   function syncActiveStyling() {
-    if (map.getLayer('fp-fill')) map.setFilter('fp-fill', active ? ['!=', ['get', 'id'], active] : null);
+    if (map.getLayer('fp-fill')) map.setFilter('fp-fill', active
+      ? ['all', ['!=', ['get', 'id'], active], ['!=', ['get', 'id'], under || '']] : null);
+    var v = (active && document.getElementById('ctxfade').checked) ? CTX_FADE : CTX_FULL;
     if (map.getLayer(CTX_SHADE)) {
-      var v = (active && document.getElementById('ctxfade').checked) ? CTX_FADE : CTX_FULL;
       Object.keys(v).forEach(function (k) { map.setPaintProperty(CTX_SHADE, k, v[k]); });
     }
+    // Every level below the top one is setting: the compilation under a
+    // survey fades with the base. Any other survey layer is reset, since the
+    // one that was under may now be on top.
+    Object.keys(props4).forEach(function (id) {
+      if (!map.getLayer('shade-' + id)) return;
+      var w = id === under ? v : CTX_FULL;
+      Object.keys(w).forEach(function (k) { map.setPaintProperty('shade-' + id, k, w[k]); });
+    });
   }
   // The context goes UNDER every survey layer. Surveys are inserted just
   // below the footprints, so 'fp-fill' is not enough on its own: the context
@@ -1744,7 +1830,7 @@ vanish depending on which way you light them.
   // early write (a pan, a slider, the catalogue failing, Copy link pressed
   // during load) drops it from the address bar for good.
   var urlTimer = null;
-  var urlHeld = { ds: true, df: true, gp: !!Q.get('gp'), tr: true };
+  var urlHeld = { ds: true, un: true, df: true, gp: !!Q.get('gp'), tr: true };
   function release(k) { urlHeld[k] = false; }
   function heldOr(p, k, held) {
     var v = Q.get(k);
@@ -1828,6 +1914,7 @@ vanish depending on which way you light them.
       if (Q.get('catalog') === 'dev') p.set('catalog', 'dev');   // keep the dev catalogue across reloads
       if (wantBm) p.set('bm', wantBm);
       if (active) p.set('ds', active); else heldOr(p, 'ds', urlHeld.ds);
+      if (under) p.set('un', under); else heldOr(p, 'un', urlHeld.un);
       // While the link's camera is held, the link's camera is what is written.
       var lk = linkCam;
       p.set('z', (lk ? lk.zoom : map.getZoom()).toFixed(3));
@@ -1978,7 +2065,8 @@ vanish depending on which way you light them.
     var on3d = document.getElementById('t3d').checked;
     // The comparison names a style, not the sliders: bands -> Preset, a slope
     // ramp alone -> Slope, otherwise Hillshade.
-    var sh = V('md') > 0 ? 'preset' : V('sl') > 0 ? 'slope' : 'hillshade';
+    var sh = document.getElementById('land').checked ? 'landscape'
+           : V('md') > 0 ? 'preset' : V('sl') > 0 ? 'slope' : 'hillshade';
     // Its sun is fixed to the view; carry the light as it falls here.
     var azRel = ((V('az') - b) % 360 + 360) % 360;
     var q = new URLSearchParams();
@@ -2243,9 +2331,25 @@ vanish depending on which way you light them.
     document.getElementById(id).addEventListener('change', function () {
       if (id !== 'ctxshade') rebuildDem(active && props4[active] ? props4[active] : null);
       if (catalog) syncContextShade();
+      syncLevelUI();
       syncUrl();
     });
   });
+  // The level switches. On with nothing chosen: the compilation level takes
+  // the first one covering the view; the survey level waits for a choice
+  // from the list (there are usually several).
+  document.getElementById('lv-survey').addEventListener('change', function () {
+    LV.surveyOn = this.checked && !!LV.survey;
+    resolveLevels();
+  });
+  document.getElementById('lv-comp').addEventListener('change', function () {
+    if (this.checked && !LV.comp) {
+      LV.comp = Object.keys(props4).filter(function (id) { return isComp(props4[id]) && overlapsView(id); })[0] || null;
+    }
+    LV.compOn = this.checked && !!LV.comp;
+    resolveLevels();
+  });
+  map.on('moveend', function () { if (catalog) syncLevelUI(); });
   function syncLand() {
     document.querySelector('[data-sec="ld:stack"]').classList.toggle('landon', document.getElementById('land').checked);
   }
@@ -2394,8 +2498,9 @@ vanish depending on which way you light them.
           var div = document.createElement('div');
           div.className = 'ds';
           div.dataset.id = p.id;
+          var comp = isComp(p);
           div.innerHTML =
-            '<label><input type="radio" name="ds" value="' + p.id + '"> ' +
+            '<label><input type="radio" name="' + (comp ? 'cmp' : 'ds') + '" value="' + p.id + '"> ' +
             '<b>' + p.title + '</b></label>' +
             '<div class="meta">' +
             (p.published ? 'published ' + esc(String(p.published).slice(0, 16).replace('T', ' ')) + ' · ' : '') +
@@ -2425,17 +2530,25 @@ vanish depending on which way you light them.
           // `change` does not fire when the already-checked radio is clicked,
           // so the off-switch has to ride on `click` and look at what was
           // selected BEFORE the browser applied this one.
+          // A row picks WHICH survey (or compilation) its level holds and
+          // turns that level on; clicking the one already on turns the level
+          // off. resolveLevels() does the rest.
           div.querySelector('input').addEventListener('click', function (ev) {
-            if (active === p.id) { ev.preventDefault(); clearDataset(); }
+            var on = comp ? (LV.compOn && LV.comp === p.id) : (LV.surveyOn && LV.survey === p.id);
+            if (!on) return;
+            ev.preventDefault();
+            if (comp) LV.compOn = false; else LV.surveyOn = false;
+            setTimeout(resolveLevels, 0);          // after the browser has put the radio back
           });
           div.querySelector('input').addEventListener('change', function () {
-            showDataset(p);
+            if (comp) { LV.comp = p.id; LV.compOn = true; } else { LV.survey = p.id; LV.surveyOn = true; }
+            resolveLevels();
           });
           div.querySelector('.zoomto').addEventListener('click', function (ev) {
             ev.preventDefault();
             map.fitBounds(turfBounds(f.geometry), { padding: 40 });
           });
-          groupFor(p.region || 'Other').appendChild(div);
+          groupFor(comp ? 'Topobathy compilations' : (p.region || 'Other')).appendChild(div);
         });
         if (!fc.features.length) host.textContent = 'no datasets built yet';
         updateInView();
@@ -2447,13 +2560,19 @@ vanish depending on which way you light them.
         var f = want && fc.features.filter(function (x) {
           return x.properties.id === want;
         })[0];
+        // ds= is the top level, as it always was (a link to a compilation
+        // alone still opens it); un= is a compilation under that survey.
+        var wantUn = Q.get('un');
+        if (wantUn && props4[wantUn] && isComp(props4[wantUn])) { LV.comp = wantUn; LV.compOn = true; }
         if (f) {
-          var radio = host.querySelector('input[value="' + want + '"]');
-          if (radio) radio.checked = true;
-          showDataset(f.properties);
+          if (isComp(f.properties)) { LV.comp = want; LV.compOn = true; }
+          else { LV.survey = want; LV.surveyOn = true; }
+          resolveLevels();
         } else {
           rebuildDem(null);      // no survey: 3D stands on the context alone
+          resolveLevels();
         }
+        release('un');
         // Applied (or not in this catalogue -- a restricted survey for someone
         // signed out): from here the page's own state is the truth.
         release('ds'); release('df');
@@ -2913,9 +3032,8 @@ vanish depending on which way you light them.
     var optText = function (s) { var o = s.options[s.selectedIndex]; return o ? o.textContent : ''; };
     say('basemap', function () { var s = el('bm'); return s.value === BM_OFF ? '' : optText(s); });
     say('surveys', function () {
-      var r = document.querySelector('#datasets input[name=ds]:checked');
-      var b = r && r.closest('.ds') && r.closest('.ds').querySelector('b');
-      return b ? b.textContent : '';
+      if (!active || !props4[active]) return el('ctxshade').checked ? 'base terrain' : '';
+      return props4[active].title + (under && props4[under] ? ' over a compilation' : '');
     });
     say('stack', function () {
       var t = [];
@@ -2928,7 +3046,13 @@ vanish depending on which way you light them.
     });
     say('diff', function () { var s = el('df'); return s.value ? optText(s) : ''; });
     say('3d', function () { return el('t3d').checked ? 'on, \u00d7' + (V('ex') / 10).toFixed(1) : ''; });
-    say('context', function () { return el('ctxshade').checked ? 'shaded' : ''; });
+    say('context', function () { return !el('ctx').checked ? 'off' : (el('ctxlive').checked ? 'global' : '3DEP bake only'); });
+    // Traces: the kinds are only "on" while the master box is.
+    say('traces', function () {
+      if (!el('trv').checked) return '';
+      var n = document.querySelectorAll('#tr-kinds input[type=checkbox]:checked').length;
+      return n ? n + ' on' : 'on';
+    });
     say('adv', function () { return el('hires').checked ? 'full resolution' : ''; });
     LSSections.init({ map: map });
     if (el('bm').value === BM_OFF) sec('basemap').open = false;   // off starts folded

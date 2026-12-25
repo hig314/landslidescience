@@ -24,6 +24,11 @@
   #key { flex: none; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
          padding: 6px 10px; border-bottom: 1px solid #ccc; background: #f6f6f4; }
   #key .grp { display: flex; align-items: center; gap: 5px; }
+  /* Section tags (2026-12-25): the bar reads Panes, Shading, Layers, Scene,
+     Actions, the grouping and the words of the /lidar/ panel. */
+  #key .ksec { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5D4037;
+               border-left: 3px solid #5D4037; padding: 1px 0 1px 6px; cursor: default; }
+  #key .ksec.off { display: none; }
   #key label { white-space: nowrap; }
   #key input[type=range] { width: 90px; }
   #key .v { display: inline-block; min-width: 2.6em; font-variant-numeric: tabular-nums; }
@@ -45,6 +50,12 @@
   .strip .meas.bad { color: #c00; font-weight: 600; }
   .strip select { font: inherit; font-size: 11px; max-width: 150px; }
   .strip .rm { border: 0; background: none; cursor: pointer; color: #999; }
+  .strip .sp { border: 0; background: none; cursor: pointer; color: #777; font-size: 14px; line-height: 1; padding: 0 2px; }
+  .strip .sp:hover { color: #222; }
+  body.clean .strip .sp { display: none !important; }
+  .strip .tol { flex: none; text-decoration: none; color: #1a5fb4; font-size: 13px; line-height: 1; padding: 0 3px; cursor: pointer; }
+  .strip .tol:hover { background: #e8f0fb; border-radius: 3px; }
+  body.clean .strip .tol { display: none !important; }
   /* Re-ordering: drag a pane by its handle; the others make room as it passes. */
   .strip .mv { flex: none; cursor: grab; color: #888; font-size: 14px; line-height: 1; padding: 0 2px;
                user-select: none; touch-action: none; }
@@ -154,45 +165,52 @@
 <div id="wrap">
   <div id="pagehead" data-ctl="title"><span id="ptitle" spellcheck="false"></span></div>
   <div id="key">
+    <span class="ksec" data-members="mode panes addlink scale locks" title="How many panes, how they move together, and their shared ground scale">Panes</span>
     <span id="seg" data-ctl="mode"><button data-m="frame">Frame</button><button data-m="together">Together</button></span>
-    <span class="grp" data-ctl="scale" title="Ground scale at the centre of every pane (the same in all)">
-      <span id="scalebar"><span id="sbl">—</span><i id="sbi"></i></span>
-      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="scale">lock</label></span>
-    <span class="grp" data-ctl="tilt"><label>Tilt <span class="v" id="pv"></span></label><input type="range" id="pitch" min="0" max="80" step="1">
-      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="tilt">lock</label></span>
-    <span class="grp" data-ctl="locks"><label>Rotation</label>
-      <label class="lock"><input type="checkbox" data-lock="rotation">lock</label></span>
-    <span class="grp" data-ctl="locks"><label>Position</label>
-      <label class="lock"><input type="checkbox" data-lock="position">lock</label></span>
-    <span class="grp" data-ctl="ve"><label><input type="checkbox" id="t3d"> 3D</label>
-      <label>VE <span class="v" id="exv"></span></label><input type="range" id="ex" min="0" max="100" step="1" title="Terrain exaggeration, 0 to 10×. At 0 the panes are a flat map (still tilted); profiles always read true heights.">
-      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="ex">lock</label></span>
-    <span class="grp" data-ctl="shade"><label for="mode" title="How the elevation model is coloured: Preset (slope ramp and 5 m bands, with relief), Slope, or not at all">DEM visualization</label><select id="mode">
-        <option value="preset">Preset</option>
-        <option value="slope">Slope</option><option value="none">None</option></select></span>
-    <span class="grp" data-ctl="shadeop"><input type="range" id="op" min="0" max="100" step="1" title="Opacity of the DEM visualization over the base layer"><span class="v" id="opv"></span></span>
-    <span class="grp" data-ctl="shade"><label title="A grey hillshade drawn over the DEM visualization (or alone, with None). Its slider sets how much of the colours shows through."><input type="checkbox" id="hson"> Shade overlay</label></span>
-    <span class="grp" data-ctl="shadeop"><input type="range" id="hs" min="0" max="100" step="1" title="Opacity of the shade overlay"><span class="v" id="hsv"></span></span>
-    <span class="grp" data-ctl="shade"><label title="Sun fixed to the view (upper left of every pane) rather than to true north"><input type="checkbox" id="sunrel"> sun ↖ view</label>
-      <label>az <span class="v" id="azv"></span></label><input type="range" id="az" min="0" max="359" step="1">
-      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="style">lock</label></span>
-    <span class="grp" data-ctl="base"><label>Base</label><select id="bm"></select></span>
-    <span class="grp" data-ctl="landslides"><label title="The landslide inventory, styled as on /inventory/ (dots everywhere, outlines once zoomed in). Every public record, unless the link carries the inventory's class filter (c=)."><input type="checkbox" id="lson"> Landslides</label>
-      <label title="The key under the panes (landslide colours, overlay scales). Off: the link, and a slide made from it, has none; an exported image still has it."><input type="checkbox" id="lgon" checked> Key</label></span>
-    <span class="grp" data-ctl="overlays"><select id="ovadd" title="Overlays from /inventory/, shown in every pane, above the shading"></select>
-      <span id="ovlist"></span></span>
     <span class="grp" data-ctl="panes"><label>Panes</label><select id="npanes"><option>1</option><option>2</option><option>3</option><option>4</option>
         <option>6</option><option>9</option><option>12</option></select>
       <label>cols</label><select id="cols"><option value="0">auto</option><option>1</option><option>2</option><option>3</option><option>4</option></select></span>
     <span class="grp frameonly" data-ctl="addlink"><input id="addlink" placeholder="paste a /lidar/ or /inventory/ link to add a pane" size="34" title="A /lidar/ link adds its place, look direction and survey. An /inventory/ map link adds its place and turns on its landslides and the overlays this page can show."></span>
+    <span class="grp" data-ctl="scale" title="Ground scale at the centre of every pane (the same in all)">
+      <span id="scalebar"><span id="sbl">—</span><i id="sbi"></i></span>
+      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="scale">lock</label></span>
+    <span class="grp" data-ctl="locks"><label>Rotation</label>
+      <label class="lock"><input type="checkbox" data-lock="rotation">lock</label></span>
+    <span class="grp" data-ctl="locks"><label>Position</label>
+      <label class="lock"><input type="checkbox" data-lock="position">lock</label></span>
+    <span class="ksec" data-members="shade shadeop" title="How the terrain is drawn in every pane">Shading</span>
+    <span class="grp" data-ctl="shade"><label for="mode" title="How the elevation model is coloured: Preset (slope ramp and 5 m bands, with relief), Landscape (the Preset for broad views: bands every 100 m, slope measured across 60 m), Slope, or not at all">Visualization</label><select id="mode">
+        <option value="preset">Preset, 5 m bands</option>
+        <option value="landscape">Landscape, 100 m bands</option>
+        <option value="slope">Slope</option><option value="none">None</option></select></span>
+    <span class="grp" data-ctl="shadeop"><input type="range" id="op" min="0" max="100" step="1" title="Opacity of the DEM visualization over the base layer"><span class="v" id="opv"></span></span>
+    <span class="grp" data-ctl="shade"><label title="A grey hillshade drawn over the DEM visualization (or alone, with None). Its slider sets how much of the colours shows through."><input type="checkbox" id="hson"> Hillshade overlay</label></span>
+    <span class="grp" data-ctl="shadeop"><input type="range" id="hs" min="0" max="100" step="1" title="Opacity of the shade overlay"><span class="v" id="hsv"></span></span>
+    <span class="grp" data-ctl="shade"><label title="Sun fixed to the view (upper left of every pane) rather than to true north"><input type="checkbox" id="sunrel"> sun ↖ view</label>
+      <label>az <span class="v" id="azv"></span></label><input type="range" id="az" min="0" max="359" step="1">
+      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="style">lock</label></span>
+    <span class="ksec" data-members="landslides overlays annot profiles" title="What is drawn over the terrain">Layers</span>
+    <span class="grp" data-ctl="landslides"><label title="The landslide inventory, styled as on /inventory/ (dots everywhere, outlines once zoomed in). Every public record, unless the link carries the inventory's class filter (c=)."><input type="checkbox" id="lson"> Landslides</label>
+      <label title="The key under the panes (landslide colours, overlay scales). Off: the link, and a slide made from it, has none; an exported image still has it."><input type="checkbox" id="lgon" checked> Key</label></span>
+    <span class="grp" data-ctl="overlays"><select id="ovadd" title="Overlays from /inventory/, shown in every pane, above the shading"></select>
+      <span id="ovlist"></span></span>
     <span class="grp frameonly" data-ctl="annot"><button id="annbtn" title="Scale bar and north arrow on the ground in every pane: settings for all panes here, angle and position per pane">Scale bar &amp; north arrow…</button></span>
     <span class="grp frameonly" data-ctl="profiles"><button id="pfbtn" title="A profile line in every pane, each drawn in an inset at one shared scale">Profiles…</button></span>
-    <span class="grp" data-ctl="export"><label>Export <select id="expscale"><option value="2">2×</option><option value="4">4×</option></select></label>
+    <span class="ksec" data-members="base tilt ve shade" title="Basemap, tilt and 3D terrain">Scene</span>
+    <span class="grp" data-ctl="base"><label>Basemap</label><select id="bm"></select></span>
+    <span class="grp" data-ctl="tilt"><label>Tilt <span class="v" id="pv"></span></label><input type="range" id="pitch" min="0" max="80" step="1">
+      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="tilt">lock</label></span>
+    <span class="grp" data-ctl="ve"><label><input type="checkbox" id="t3d"> 3D terrain</label>
+      <label title="Terrain exaggeration">Exaggeration <span class="v" id="exv"></span></label><input type="range" id="ex" min="0" max="100" step="1" title="Terrain exaggeration, 0 to 10×. At 0 the panes are a flat map (still tilted); profiles always read true heights.">
+      <label class="lock" data-ctl="locks"><input type="checkbox" data-lock="ex">lock</label></span>
+    <span class="grp" data-ctl="shade"><label title="Draws the shading and base layer at your screen's own pixels (sharper on a high-density display). About four times the tiles, so the panes load and move more slowly. Remembered in this browser, not in the link; changing it reloads the page."><input type="checkbox" id="hires"> Full resolution</label></span>
+    <span class="ksec" data-members="export link reset hide help contact saved" title="Save, share and reset">Actions</span>
+    <span class="grp" data-ctl="export"><label>Save image <select id="expscale"><option value="2">2×</option><option value="4">4×</option></select></label>
       <select id="expfmt" title="PNG is lossless; JPEG (quality 90) is several times smaller and hard to tell apart on imagery and shading. SVG keeps the titles, labels, profiles, key and credits as editable text and lines, with each pane's picture set in as an image (PNG, or JPEG for a smaller file)."><option value="png">PNG</option><option value="jpg">JPEG</option><option value="svg">SVG</option><option value="svgj">SVG (JPEG panes)</option></select>
-      <button id="exportpng" title="The whole sheet as an image, every pane redrawn at this pixel ratio with deeper tiles">Export</button></span>
-    <span class="grp" data-ctl="hide"><button id="hidectl" title="Hide the controls; titles, panes and credits stay">Hide controls</button></span>
+      <button id="exportpng" title="The whole sheet as an image, every pane redrawn at this pixel ratio with deeper tiles">Save</button></span>
     <span class="grp" data-ctl="link"><button id="copy">Copy link</button></span>
     <span class="grp" data-ctl="reset"><button id="reset" title="Back to the view this link opened with">Reset</button></span>
+    <span class="grp" data-ctl="hide"><button id="hidectl" title="Hide the controls; titles, panes and credits stay">Hide controls</button></span>
     <span class="grp"><label id="perflbl" style="display:none"><input type="checkbox" id="perfon" checked> perf</label>
       <a data-ctl="help" href="/lidar/methods/#compare" target="_blank" rel="noopener" title="How this works">?</a></span>
     <span class="grp" data-ctl="contact"><a href="{% url 'contact' %}">Contact</a></span>
@@ -235,6 +253,9 @@
 </script>
 <script src="{% static 'inventory/js/vendor/maplibre-gl-demshade.iife.js' %}"></script>
 <script src="{% static 'inventory/js/dem_shade_bridge.js' %}"></script>
+<script src="{% static 'inventory/js/slope_scales.js' %}"></script>
+<script src="{% static 'inventory/js/landscape_shade.js' %}"></script>
+<script src="{% static 'inventory/js/ls_hires.js' %}"></script>
 <script src="{% static 'inventory/js/basemaps.js' %}"></script>
 <script src="{% static 'inventory/js/dem_datum_ak.js' %}"></script>
 <script src="{% static 'inventory/js/dem_read.js' %}"></script>
@@ -292,15 +313,16 @@
   var CTL = [
     ['title', 'Page title', 'page'],
     ['mode', 'Frame / Together', 'key'], ['scale', 'Scale readout', 'key'], ['tilt', 'Tilt', 'key'],
-    ['ve', '3D and exaggeration', 'key'], ['shade', 'DEM visualization, shade overlay and sun', 'key'],
-    ['base', 'Base layer', 'key'], ['shadeop', 'Visualization and shade opacity', 'key'],
+    ['ve', '3D terrain and exaggeration', 'key'], ['shade', 'Visualization, hillshade overlay and sun', 'key'],
+    ['base', 'Basemap', 'key'], ['shadeop', 'Visualization and shade opacity', 'key'],
     ['landslides', 'Landslides', 'key'], ['overlays', 'Overlays', 'key'],
     ['panes', 'Pane count and columns', 'key'], ['addlink', 'Add a pane from a link', 'key'],
     ['annot', 'Scale bar & north arrow', 'key'], ['profiles', 'Profiles', 'key'],
-    ['locks', 'Locks', 'key'], ['export', 'Export', 'key'], ['hide', 'Hide controls', 'key'],
+    ['locks', 'Locks', 'key'], ['export', 'Save image', 'key'], ['hide', 'Hide controls', 'key'],
     ['link', 'Copy link', 'key'], ['reset', 'Reset', 'key'], ['help', 'Help link', 'key'], ['contact', 'Contact link', 'key'], ['saved', 'Saved list', 'key'],
     ['survey', 'Survey choice', 'pane'], ['rename', 'Rename titles', 'pane'], ['reorder', 'Move a pane', 'pane'],
-    ['remove', 'Remove a pane', 'pane'], ['meas', 'Scale check', 'pane']
+    ['remove', 'Remove a pane', 'pane'], ['meas', 'Scale check', 'pane'],
+    ['tolidar', 'Open a pane in the lidar viewer', 'pane'], ['split', 'Split a pane', 'pane']
   ];
   var CTL_IDS = {}; CTL.forEach(function (c) { CTL_IDS[c[0]] = c; });
   function uiOn(id) { return !S.ui || S.ui.indexOf(id) >= 0; }
@@ -435,11 +457,44 @@
     hillshade: { hs: 1, sl: 0, md: 0, as: 0, alt: 45, ve: 1, bl: 0 },
     slope:     { hs: 1, sl: 1, md: 0, as: 0, alt: 45, ve: 1, bl: 2 }
   };
+  // A pane's view in the lidar viewer's own URL grammar: same centre, zoom
+  // (so the same ground scale), bearing, tilt, survey, basemap and sun, and
+  // the shading mapped back from the style named here to its sliders.
+  function lidarLink(p) {
+    var m = p.map, q = new URLSearchParams();
+    var c = m ? m.getCenter() : { lat: p.lat, lng: p.lon };
+    q.set('bm', S.bm || 'blank');
+    if (p.ds && props[p.ds]) q.set('ds', p.ds);
+    if (m) q.set('z', m.getZoom().toFixed(3));
+    q.set('lat', c.lat.toFixed(6)); q.set('lon', c.lng.toFixed(6));
+    q.set('b', (m ? m.getBearing() : p.b || 0).toFixed(1));
+    q.set('p', (S.t3d && m ? m.getPitch() : 0).toFixed(1));
+    q.set('t3d', S.t3d ? 1 : 0); q.set('ex', Math.round(S.ex * 10));
+    q.set('az', Math.round(sunAz(p))); q.set('alt', 45); q.set('ve', 10); q.set('bl', 2);
+    q.set('op', Math.round(S.op * 100));
+    var sh = S.shade, hs = sh === 'none' ? (S.hson ? Math.round(S.hs * 100) : 0) : 100;
+    q.set('hs', hs);
+    q.set('land', sh === 'landscape' ? 1 : 0);
+    q.set('md', sh === 'preset' ? 100 : 0);
+    q.set('sl', sh === 'preset' ? 60 : sh === 'slope' ? 100 : 0);
+    q.set('as', 0);
+    return '/lidar/?' + q.toString();
+  }
   function sunAz(p) { return S.sunRel ? ((S.az + p.b) % 360 + 360) % 360 : S.az; }
+  // sh=landscape (2026-12-25) is /lidar/'s Landscape scale: 100 m bands and a
+  // 60 m-scale slope under the hillshade, composited by landscape_shade.js.
   function shadeUrl(p, i) {
+    if (S.shade === 'landscape' && window.LSLandscape) {
+      LSLandscape.register(maplibregl);
+      return keyed(LSLandscape.url(regFor(p.ds), { az: Math.round(sunAz(p)), alt: 45, ve: 1, hs: 1 }), p.uid);
+    }
     var o = Object.assign({}, PRESETS[S.shade] || PRESETS.hillshade, { az: Math.round(sunAz(p)) });
     return keyed(DemShade.url(regFor(p.ds), o), p.uid);
   }
+  // Declared tile size of a pane's pictures: the export's deeper tiles, else
+  // half size while "Full resolution" (ls_hires.js) is on, else as they are.
+  var HIRES = !!(window.LSHiRes && LSHiRes.on());
+  function tsOf(p) { return p.exportTS || (HIRES ? 128 : 256); }
   function hillUrl(p) {
     return keyed(DemShade.url(regFor(p.ds), Object.assign({}, PRESETS.hillshade, { az: Math.round(sunAz(p)) })), p.uid);
   }
@@ -592,9 +647,17 @@
     if (p.uid === undefined) p.uid = paneSeq++;
     el.innerHTML = '<div class="strip"><span class="mv frameonly" data-ctl="reorder" title="Drag to move this pane; Esc puts it back">⠿</span><span class="ttl"></span><select class="frameonly ds" data-ctl="survey"></select>' +
                    '<span class="meas" data-ctl="meas"></span>' + northSvg() +
+                   '<a class="tol" data-ctl="tolidar" target="_blank" rel="noopener" title="Open this pane in the lidar viewer: same place, direction, scale, tilt, survey and shading">\u2197</a>' +
+                   '<button class="sp frameonly" data-ctl="split" title="Split this pane into two side by side over the same ground: each takes half of what this one shows">\u25EB</button>' +
                    '<button class="rm frameonly" data-ctl="remove" title="Remove pane">✕</button></div><div class="panebar"></div><div class="mapbox"></div>';
     grid.appendChild(el);
     p.el = el;
+    // The pane as a /lidar/ link, written when the pointer reaches the button
+    // so it is the view as it stands. The reverse of "Start comparison".
+    var tol = el.querySelector('.tol');
+    var setTol = function () { tol.href = lidarLink(p); };
+    tol.addEventListener('pointerenter', setTol); tol.addEventListener('focus', setTol);
+    tol.addEventListener('pointerdown', setTol);
     var ttl = el.querySelector('.ttl');
     editable(ttl, function () { return p.title; },
              function (v) { p.title = v; },
@@ -613,6 +676,7 @@
       rebuildSources(p, P.indexOf(p)); surveyOptions(p); credits(); syncUrl();
     });
     el.querySelector('.rm').addEventListener('click', function () { removePane(P.indexOf(p)); });
+    el.querySelector('.sp').addEventListener('click', function () { splitPane(P.indexOf(p)); });
     reorderAttach(p);
     pfAttach(p);
     annAttach(p);
@@ -671,7 +735,9 @@
     var bm = BASEMAPS.filter(function (b) { return b.id === S.bm; })[0];
     if (!bm) return;
     var st = LSBasemaps.buildRasterStyle(bm);
-    if (p.exportTS) st.sources.basemap.tileSize = (st.sources.basemap.tileSize || 256) * p.exportTS / 256;
+    // not a WMS base: each of its tiles is a rendering job for someone else's server
+    var wms = String((st.sources.basemap.tiles || [''])[0]).indexOf('{bbox-epsg-3857}') >= 0;
+    if (p.exportTS || (HIRES && !wms)) st.sources.basemap.tileSize = (st.sources.basemap.tileSize || 256) * tsOf(p) / 256;
     m.addSource('base', st.sources.basemap);
     m.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-fade-duration': 0 } },
                m.getLayer('shade') ? 'shade' : m.getLayer('hill') ? 'hill' : firstAnnLayer(m));
@@ -691,14 +757,14 @@
     if (m.getSource('dem')) m.removeSource('dem');
     var sp = props[p.ds];
     if (S.shade !== 'none') {
-      m.addSource('shade', { type: 'raster', tiles: [shadeUrl(p, i)], tileSize: p.exportTS || 256,
+      m.addSource('shade', { type: 'raster', tiles: [shadeUrl(p, i)], tileSize: tsOf(p),
                              minzoom: 0, maxzoom: sp ? sp.max_zoom : 14 });
       m.addLayer({ id: 'shade', type: 'raster', source: 'shade',
                    paint: { 'raster-opacity': S.op, 'raster-fade-duration': 0,
                             'raster-opacity-transition': { duration: 0, delay: 0 } } }, firstAnnLayer(m));
     }
     if (S.hson) {
-      m.addSource('hill', { type: 'raster', tiles: [hillUrl(p)], tileSize: p.exportTS || 256,
+      m.addSource('hill', { type: 'raster', tiles: [hillUrl(p)], tileSize: tsOf(p),
                             minzoom: 0, maxzoom: sp ? sp.max_zoom : 14 });
       m.addLayer({ id: 'hill', type: 'raster', source: 'hill',
                    paint: { 'raster-opacity': S.hs, 'raster-fade-duration': 0,
@@ -1277,6 +1343,7 @@
     });
     function reshade() { P.forEach(function (p, j) { rebuildSources(p, j); }); syncKey(); syncUrl(); }
     $('mode').addEventListener('change', function () { S.shade = this.value; reshade(); });
+    if (window.LSHiRes) LSHiRes.bind($('hires'));
     $('hson').addEventListener('change', function () { S.hson = this.checked; reshade(); });
     $('sunrel').addEventListener('change', function () { S.sunRel = this.checked; reshade(); });
     var azT = null;
@@ -1341,15 +1408,23 @@
       try {
         var u = new URL(this.value.trim(), location.href), q = u.searchParams;
         if (/^\/inventory\//.test(u.pathname)) { addInventoryLink(u); this.value = ''; return; }
-        if (!isFinite(+q.get('lat')) || !isFinite(+q.get('lon'))) throw new Error('no lat/lon');
+        if (q.get('lat') === null || q.get('lon') === null || !isFinite(+q.get('lat')) || !isFinite(+q.get('lon'))) {
+          toast('Not a /lidar/ link with lat and lon'); return;
+        }
         if (P.length >= MAXP) { toast('At most ' + MAXP + ' panes'); return; }
         // A /lidar/ link names its survey only if one was on; with none, Auto
-        // picks the survey under the centre.
-        P.push({ lat: +q.get('lat'), lon: +q.get('lon'), b: +q.get('b') || 0, ds: q.get('ds') || null, title: null,
-                 dsAuto: !q.get('ds') });
+        // picks the survey under the centre. A survey this page does not
+        // have (restricted, or from the dev catalogue: the comparison reads
+        // the public one only) is dropped the same way, and said so. Before
+        // 2026-12-25 such a link added a broken pane and was reported as
+        // "not a /lidar/ link".
+        var lds = q.get('ds') || null, unknown = !!(lds && !props[lds]);
+        if (unknown) lds = null;
+        P.push({ lat: +q.get('lat'), lon: +q.get('lon'), b: +q.get('b') || 0, ds: lds, title: null, dsAuto: !lds });
         buildPane(P.length - 1); layoutGrid(); applyAll(-1); syncKey(); credits(); syncUrl();
         this.value = '';
-      } catch (err) { toast('Not a /lidar/ link with lat and lon'); }
+        if (unknown) toast('Pane added. Its survey is not in the public catalogue, so the pane shows what is there.');
+      } catch (err) { console.error('add a pane from a link', err); toast('Could not add a pane from that link: ' + (err && err.message || err)); }
     });
     $('perfon').addEventListener('change', function () { $('perf').style.display = this.checked ? '' : 'none'; });
     $('annbtn').addEventListener('click', function () { if (editing) annClose(); else annOpen(); });
@@ -1402,6 +1477,26 @@
     P.splice(i, 1);
     if (S.pf.on) pfRenderAll();
     layoutGrid(); credits(); syncUrl(); syncKey();
+  }
+  // Split a pane in two (2026-12-25, Hig). The pane keeps the left half of
+  // what it shows and a new pane beside it takes the right half: their
+  // centres are the points a quarter of the way in from each edge, at the
+  // same scale, direction, survey and title. With one pane that is simply a
+  // divider down the middle; with several the grid re-flows around the pair.
+  function splitPane(i) {
+    var p = P[i];
+    if (!p || !p.map) return;
+    if (P.length >= MAXP) { toast('At most ' + MAXP + ' panes'); return; }
+    var m = p.map, box = m.getContainer().getBoundingClientRect();
+    // Measured from where the map puts its own centre (the pane's padding
+    // moves it off the middle of the box), so the pair straddles it exactly.
+    var c0 = m.project(m.getCenter());
+    var L = m.unproject([c0.x - box.width * 0.25, c0.y]), R = m.unproject([c0.x + box.width * 0.25, c0.y]);
+    p.lat = L.lat; p.lon = wrap180(L.lng);
+    P.push({ lat: R.lat, lon: wrap180(R.lng), b: p.b, ds: p.ds, title: p.title, dsAuto: p.dsAuto });
+    buildPane(P.length - 1);
+    movePane(P.length - 1, i + 1);
+    layoutGrid(); applyAll(-1); syncKey(); credits(); syncUrl();
   }
   // ---- re-ordering panes -----------------------------------------------------
   // Drag a pane by the ⠿ handle in its title strip (Frame mode). The grid
@@ -2331,7 +2426,7 @@
       if (V) V.els.push(svgText(pad, 10, S.title || 'Untitled comparison', { size: 18, weight: 600, fill: '#222', base: 'top' }));
       g.font = '12px system-ui, sans-serif'; g.fillStyle = '#555';
       var shadeName = [S.hson ? 'Hillshade' + (S.shade !== 'none' && S.hs < 1 ? ' (' + Math.round(S.hs * 100) + '%)' : '') : null,
-                       { preset: 'Preset shading', slope: 'Slope' }[S.shade]].filter(Boolean).join(' over ') || 'No shading';
+                       { preset: 'Preset shading (5 m bands)', landscape: 'Landscape shading (100 m bands)', slope: 'Slope' }[S.shade]].filter(Boolean).join(' over ') || 'No shading';
       var bmL = (BASEMAPS.filter(function (b) { return b.id === S.bm; })[0] || {}).label || 'no base';
       var caption = 'Same ground scale in every pane: ' + S.res.toFixed(2) + ' m per pixel at the centre (screen) · tilt ' +
                  Math.round(S.pitch) + '°' + (S.t3d && S.ex > 0 ? ' · vertical exaggeration ×' + S.ex.toFixed(1) : ' · flat map') + ' · ' + shadeName + ' over ' + bmL +
@@ -2609,6 +2704,12 @@
     // No key control left: the bar itself goes (an author keeps it, for the picker).
     var anyKey = CTL.some(function (c) { return c[2] === 'key' && uiOn(c[0]) && !(EMBED && c[0] === 'saved'); });
     document.body.classList.toggle('nokey', !anyKey && !$('uibtn'));
+    // A section tag goes when a reader has none of its controls (an author,
+    // picking, keeps them all).
+    [].forEach.call(document.querySelectorAll('#key .ksec'), function (t) {
+      var any = t.getAttribute('data-members').split(' ').some(uiOn);
+      t.classList.toggle('off', !any && !uiPicking);
+    });
     var anyPane = CTL.some(function (c) { return c[2] === 'pane' && c[0] !== 'rename' && uiOn(c[0]); });
     document.body.classList.toggle('noctl', !anyKey && !anyPane && !$('uibtn'));
     if (typeof syncKey === 'function' && P.length && P[0].el) syncKey();   // titles: editable or not
