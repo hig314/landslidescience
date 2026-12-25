@@ -74,3 +74,17 @@ select { width: 100%; font: inherit; padding: 4px; border: 1px solid var(--line)
   #card { left: 12px; width: auto; }
 }
 #card .u { color: var(--mute); font-size: 10px; }
+/* The layer menu: nested groups that open and close; one layer shown at a time. */
+.statcur { margin: 0 0 6px; color: var(--mute); }
+.statcur b { color: var(--ink); font-weight: 600; }
+.tree { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 3px 4px; }
+.tree summary { cursor: pointer; padding: 3px 2px; border-radius: 4px; }
+.tree summary:hover, .tree .lf:hover { background: #eef0f2; }
+.tree > details > summary { font-weight: 600; }
+.tree details details { margin-left: 12px; }
+.tree .cnt { color: var(--mute); font-weight: 400; font-size: 11px; margin-left: 4px; }
+.tree details.has > summary::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+                                     background: var(--accent); margin-left: 6px; vertical-align: 1px; }
+.tree .lf { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px 3px 16px; border-radius: 4px; }
+.tree > .lf { padding-left: 4px; }
+.tree .lf.on, .tree .lf.on:hover { background: var(--ink); color: #fff; }

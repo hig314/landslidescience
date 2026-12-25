@@ -10,7 +10,9 @@
   <!-- This project's own tools first; the shading panel shared with /lidar/ below them. -->
   <section>
     <h2>Statistic</h2>
-    <select id="stat"></select>
+    <!-- The layer menu: groups that open and close, to any depth (site.json layer_groups); built by app.js. -->
+    <p class="statcur">Showing: <b id="stat-cur">none</b></p>
+    <div id="stat-tree" class="tree"></div>
     <div id="stat-ui" hidden>
       <div id="legend"></div>
       <!-- The colour range: the ramp runs between the two handles. Drag them, or type below. -->

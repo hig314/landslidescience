@@ -130,7 +130,17 @@
   }
   function setStat(name) {
     S.stat = name; S.lo = S.hi = null; S.hl = null; S.ilo = S.ihi = 0;
+    markStat();
     applyStat();
+  }
+  /* The menu shows which layer is on: its row dark, a dot on each group that holds it, and those groups opened. */
+  function markStat() {
+    var L = layerEntry(S.stat);
+    $('stat-cur').textContent = L ? L.label : 'none';
+    document.querySelectorAll('#stat-tree .lf').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-n') === S.stat); });
+    document.querySelectorAll('#stat-tree details').forEach(function (d) { d.classList.remove('has'); });
+    var on = document.querySelector('#stat-tree .lf.on');
+    for (var d = on && on.parentNode; d && d.id !== 'stat-tree'; d = d.parentNode) { d.classList.add('has'); d.open = true; }
   }
 
   /* ---- histogram: terrain against the scars of the ticked ages ---- */
@@ -205,19 +215,25 @@
     if (C.sub) $('sub').textContent = C.sub;
     if (C.home) { $('crumb').hidden = false; $('crumb').innerHTML = '<a href="' + C.home.href + '">' + C.home.label + '</a>'; }
     if (C.notice) { $('notice').hidden = false; $('notice').textContent = C.notice; }
-    var statSel = $('stat');
-    // The menu in the site's groups (site.json layer_groups); a layer in no group goes under "Other".
-    var opt = function (L) { return '<option value="' + L.name + '">' + L.label + '</option>'; };
-    var grouped = {}, groups = (meta.layer_groups || []).map(function (g) {
-      g.layers.forEach(function (n) { grouped[n] = 1; });
-      return {title: g.title, layers: g.layers.map(layerEntry).filter(Boolean)};
-    });
-    groups.push({title: 'Other', layers: meta.layers.filter(function (L) { return !grouped[L.name]; })});
-    statSel.innerHTML = '<option value="none">None</option>' + groups.map(function (g) {
-      return g.layers.length ? '<optgroup label="' + g.title + '">' + g.layers.map(opt).join('') + '</optgroup>' : '';
-    }).join('');
+    // The menu, in the site's groups (site.json layer_groups). A group holds `layers`, `groups` of its own, or
+    // both, to any depth; a layer is its name or {name, short} (a short label, for inside a group whose title
+    // already says the rest). A layer in no group goes under "Other".
+    var grouped = {}, count = 0;
+    function leaf(item) {
+      var n = typeof item === 'string' ? item : item.name, L = layerEntry(n);
+      if (!L) return '';
+      grouped[n] = 1; count++;
+      return '<button type="button" class="lf" data-n="' + n + '" title="' + L.label.replace(/"/g, '&quot;') + '">' + (item.short || L.label) + '</button>';
+    }
+    function node(g) {
+      var before = count, inner = (g.groups || []).map(node).join('') + (g.layers || []).map(leaf).join('');
+      return inner ? '<details><summary>' + g.title + '<span class="cnt">' + (count - before) + '</span></summary>' + inner + '</details>' : '';
+    }
+    var tree = (meta.layer_groups || []).map(node).join('');
+    tree += node({title: 'Other', layers: meta.layers.filter(function (L) { return !grouped[L.name]; }).map(function (L) { return L.name; })});
+    $('stat-tree').innerHTML = '<button type="button" class="lf" data-n="none">None</button>' + tree;
     if (S.stat !== 'none' && !layerEntry(S.stat)) S.stat = 'none';
-    statSel.value = S.stat;
+    markStat();
     $('ages').innerHTML = AGE_ORDER.map(function (a) {
       var g = dist.groups['scars:' + a], n = inv.scars.features.filter(function (f) { return f.properties.age === a; }).length;
       return '<label class="chk"><input type="checkbox" value="' + a + '"' + (!S.ages || S.ages.indexOf(a) >= 0 ? ' checked' : '') +
@@ -258,7 +274,10 @@
     map.addLayer({id: 'scarps', type: 'line', source: 'scarps', paint: {'line-color': '#111', 'line-width': 1.4, 'line-dasharray': [3, 1.5]}});
 
     $('sop').addEventListener('input', applyStat);
-    statSel.addEventListener('change', function () { setStat(statSel.value); });
+    $('stat-tree').addEventListener('click', function (e) {
+      var b = e.target.closest('.lf');
+      if (b) setStat(b.getAttribute('data-n'));
+    });
     function rangeTyped(ev) {
       var lo = parseFloat($('lo').value), hi = parseFloat($('hi').value);
       if (locked()) { hi = Math.abs(ev.target.id === 'lo' ? lo : hi); lo = -hi; }
