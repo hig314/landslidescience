@@ -63,8 +63,12 @@
         if (/(^|:)base$/.test(k)) {
             var c = d.querySelector('.refmap-option.active');
             var t = c && (c.getAttribute('title') || c.textContent || '');
+            // No card lit: the header's switch is off, and says so itself.
             return { text: t ? t.split('\n')[0] : '', on: false };
         }
+        // A section may say it in its own words (d._sbText -> {text, on}; the
+        // /lidar/ panel's: the survey's name, the shading in force).
+        if (typeof d._sbText === 'function') return d._sbText() || { text: '', on: false };
         // A section may count for itself (d._sbCount, set by its builder);
         // otherwise its ticked boxes are the count.
         var n = typeof d._sbCount === 'function' ? d._sbCount()

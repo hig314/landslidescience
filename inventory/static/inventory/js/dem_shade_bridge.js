@@ -14,6 +14,7 @@
  *   DemShade.url(id, { az, alt, hs, bl, sl, md, as, ve });
  *   DemShade.demUrl(id, size);                // raster-dem passthrough (terrain); size 256|512
  *   DemShade.diffUrl(newerId, olderId, dmax); // PRGn difference, newer - older
+ *   DemShade.sourceSpec(id);                  // the package spec behind an id (landscape_shade.js)
  *
  * `opts.fill` names another registered source to read where this one has no
  * data (a survey over 3DEP). `bl` codes: 0 overlay, 1 plain transparency,
@@ -24,8 +25,18 @@ window.DemShade = (function () {
   'use strict';
   var P = window.MapLibreGlDemShade;
   if (!P) { console.error('dem_shade_bridge: maplibre-gl-demshade not loaded'); return null; }
-  var inst = new P.DemShade(window.DEMSHADE_OPTIONS || {});
+  // Flat ground under the banded presets (2026-12-25, Hig): the bands already
+  // mark flats, so where banding is drawn the slope ramp fades to nothing
+  // below 10 degrees instead of turning green (the package's
+  // ramps.slopeClearBelow). Slope drawn without bands keeps its green.
+  // localStorage lsland_flat = 'green' turns this off, to compare (reload).
+  var options = Object.assign({}, window.DEMSHADE_OPTIONS || {});
+  var flatGreen = false;
+  try { flatGreen = localStorage.getItem('lsland_flat') === 'green'; } catch (e) {}
+  if (!flatGreen) options.ramps = Object.assign({ slopeClearBelow: 10 }, options.ramps || {});
+  var inst = new P.DemShade(options);
   var known = {};
+  var specs = {};      // id -> the spec handed to the package, for sourceSpec()
   var last = { elevHit: 0, elevMiss: 0, tileHit: 0, tileMiss: 0, elevCached: 0, tilesCached: 0 };
 
   return {
@@ -67,6 +78,7 @@ window.DemShade = (function () {
       } else if (opts.slope) {
         spec.slope = { pmtiles: new URL(opts.slope, location.href).href, step: opts.slopeStep || 0.5 };
       }
+      specs[id] = spec;
       inst.addSource(id, spec)
           .catch(function (e) { delete known[id]; console.warn('demshade: source ' + id + ' failed', e); });
     },
@@ -87,9 +99,13 @@ window.DemShade = (function () {
       known[id] = true;
       var spec = { imageServer: url };
       if (opts && opts.maxzoom !== undefined) spec.maxzoom = opts.maxzoom;
+      specs[id] = spec;
       inst.addSource(id, spec)
           .catch(function (e) { delete known[id]; console.warn('demshade: source ' + id + ' failed', e); });
     },
+    // The spec a source was registered with, so a second instance of the
+    // package (landscape_shade.js: 100 m bands) can read the same DEM.
+    sourceSpec: function (id) { return specs[id] || null; },
     url: function (id, o) { return inst.tileUrl(id, P.toOptions(o || {})); },
     demUrl: function (id, size) { return inst.demTileUrl(id, size === 512 ? 512 : 256); },
     // Difference layer: newer minus older, ColorBrewer PRGn. Pass the pair

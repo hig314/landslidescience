@@ -68,3 +68,92 @@
 .ls-goto-mark { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff;
                 box-shadow: 0 0 0 2px #d32f2f, 0 0 6px rgba(0,0,0,.5); background: rgba(211,47,47,.25);
                 pointer-events: none; }
+
+/* ==== Shared by the /inventory/ sidebar and the /lidar/ panel (moved from
+   main.css 2026-12-25, unchanged) ==== */
+/* ---- Folding sidebar sections (sb_sections.js) ---- */
+.sb-sec { border-bottom: 1px solid #e0d8ca; }
+.sb-sec > summary {
+    display: flex; align-items: baseline; gap: 7px;
+    padding: 9px 14px; cursor: pointer; list-style: none; user-select: none;
+    font-size: 12px; font-weight: 600; color: #5D4037; background: #ece6dd;
+}
+.sb-sec > summary::-webkit-details-marker { display: none; }
+.sb-sec > summary::before { content: '\25B8'; font-size: 12px; color: #8d6e63; width: 9px; flex: none; }
+.sb-sec[open] > summary::before { content: '\25BE'; }
+.sb-sec > summary:hover { background: #e4dcd0; }
+.sb-status {
+    margin-left: auto; font-weight: 400; font-size: 11px; color: #888;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; flex: 0 1 auto; min-width: 2.6em; text-align: right;
+}
+.sb-status.on { color: #00695c; font-weight: 600; }
+.sb-body { padding: 2px 0 10px; }
+.sb-body.sb-pad { padding: 8px 14px 10px; }
+
+/* Basemap cards (basemaps.js buildCard) */
+.refmaps-category {
+    padding: 8px 14px 4px;
+    font-size: 11px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.refmaps-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 0 14px 10px;
+}
+.refmap-option {
+    cursor: pointer;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+    transition: border-color 0.12s;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+}
+.refmap-option:hover { border-color: #c5beae; }
+.refmap-option.active { border-color: #5D4037; }
+.refmap-thumb {
+    width: 100%;
+    height: 64px;
+    object-fit: cover;
+    background: linear-gradient(135deg, #e8e2d5 0%, #d4cdc0 100%);
+    display: block;
+}
+.refmap-thumb-placeholder {
+    width: 100%; height: 64px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #e8e2d5, #d4cdc0);
+    color: #888; font-size: 10px;
+}
+.refmap-label {
+    padding: 3px 4px;
+    font-size: 11px;
+    line-height: 1.2;
+    color: #333;
+    background: #f5efe2;
+}
+.refmap-option.active .refmap-label {
+    background: #5D4037;
+    color: #fff;
+    font-weight: 600;
+}
+
+
+/* An on/off switch in a section header (basemap on/off): a checkbox, so a
+   click on it does not fold the section. */
+.sb-switch {
+    -webkit-appearance: none; appearance: none; flex: none; align-self: center;
+    width: 26px; height: 14px; margin: 0; border-radius: 7px; background: #b9b0a8;
+    position: relative; cursor: pointer; transition: background .12s;
+}
+.sb-switch::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
+    border-radius: 50%; background: #fff; transition: left .12s;
+}
+.sb-switch:checked { background: #00897b; }
+.sb-switch:checked::after { left: 14px; }

@@ -95,7 +95,9 @@ Anchors are load-bearing: lidar_preview.html links to them.
 <p>
   The basemaps are the same collection as the
   <a href="/inventory/">inventory map</a>'s, plus any shared map layers you
-  can see there. <strong>Lidar opacity</strong> fades the whole lidar stack
+  can see there, chosen from the same picture cards (<em>Scene</em> tab).
+  Untick <strong>Show a basemap</strong> for none at all: the surveys on
+  white, which is the inventory map's blank basemap. <strong>Lidar opacity</strong> fades the whole lidar stack
   &mdash; shading, imagery drape, vegetation height and difference &mdash; so
   the basemap shows through.
 </p>
@@ -253,6 +255,32 @@ Anchors are load-bearing: lidar_preview.html links to them.
   CDN. Untick it for the bake alone, flat beyond.
   <strong>Shade the context</strong> hillshades that terrain beneath the
   surveys, because the 3D mesh on its own is too coarse to show detail.
+  The ground outside a survey is always drawn with the same layer stack as
+  the survey itself; around a selected survey it is paler and lower in
+  contrast so the survey reads as the subject, and unticking <strong>Faded,
+  so the survey stands out</strong> draws it at full strength.
+  <strong id="landscape">Landscape scale</strong> (in the layer stack, and
+  the <em>Landscape</em> button) shades the survey and the ground outside it
+  with the Preset retuned for a whole range seen at once, where bands
+  every 5&nbsp;m and the slope of a single 10&nbsp;m pixel are noise: the same
+  cyclic colours repeating every 100&nbsp;m of elevation, the same slope ramp
+  fed with slope measured across 60&nbsp;m (the steepest line through a
+  60&nbsp;m circle), and hillshade over both in Hard light. Flat ground carries no slope colour, in this and in
+  the Preset: the slope colour fades out below 10&deg;, where the bands
+  already show the flats. The landscape slope is
+  computed once for the whole planet from Mapterhorn's terrain (USGS 3DEP in
+  the United States, Copernicus 30&nbsp;m elsewhere) on a grid of 38&nbsp;m or
+  finer, and kept at about 40&nbsp;m a pixel at 60&deg;&nbsp;N (76&nbsp;m at
+  the equator), so it is a little gentler and softer than the <em>Slope,
+  60&nbsp;m</em> layer of the inventory map, which uses a 9&nbsp;m grid in
+  Alaska. Ground at or below 0&nbsp;m is treated as water. Zoomed out, each
+  pixel's slope colour is an average of the colours under it that leans
+  toward the steep ones. The sun, exaggeration and hillshade strength controls apply; the
+  slope ramp, mod&nbsp;5&nbsp;m and aspect tint are set aside while it is on.
+  On a survey the slope colour is measured from the survey's own surface at
+  about the same 60&nbsp;m scale, so it carries on under water where the
+  survey has bathymetry; outside the surveys it comes from the global land
+  layer and stops at the shore. A first version (December 2026).
 </p>
 <p>
   <strong>Terrain mesh.</strong> <em>Fast</em> samples the same elevations

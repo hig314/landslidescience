@@ -13,9 +13,36 @@ than about two months can go; git has them.
 
 ## Restart here (2026-12-24)
 
+**Shipped 2026-12-25 on Hig's go-ahead after his dev review: the landscape
+preset and the panel work around it.** In one commit:
+- **Landscape shading** (100 m bands, 60 m slope, hillshade): `/inventory/`
+  rows `relief-mt-land` / `relief-adem-land`, and "Landscape scale" in the
+  `/lidar/` layer stack (key `land`). Slope is the global bake
+  `sp_slope_60_global.pmtiles` (14.6 GB, z0 to z10, on R2); a survey in
+  `/lidar/` uses its own pyramid's slope so it carries under water.
+- **No green on flat ground where bands are drawn**, in the 5 m Preset too
+  (the package's `slopeClearBelow`, vendored build; the package change is
+  committed locally in `~/Claude_projects/maplibre-gl-demshade`, not pushed).
+- **Full resolution switch** (`ls_hires.js`), both pages, per browser.
+- **Surface picker** in the `/inventory/` overlay list (source / kind / type).
+- **Basemap on/off switch** in the Base maps header (Blank White card gone),
+  both pages.
+- **`/lidar/` panel rebuilt**: tabs, folding sections, pinned actions, basemap
+  cards; survey and outside-the-survey shading are one, with a fade box
+  (`ctxfade`).
+Detail: docs/OVERLAYS.md ("Landscape preset", "Global slope", "Surface
+picker"), docs/LIDAR.md (the 2026-12-25 paragraphs), docs/MAP_UI.md. Not
+tested before shipping: the wiper's right-pane picker and basemap switch, the
+`/lidar/` trace and sounding tools against the new panel. Deletable on Nunatak
+once Hig agrees: the 82 GB source extract (`terrain_src/mapterhorn_planet/`),
+23 GB of loose tiles (`terrain_build/slope_global/`) and
+`terrain_build/slope_global_pilot/`. Known and left alone: switching the
+`/inventory/` basemap twice within a couple of seconds can throw at
+`map.getSource('polygons').setData` when the polygon fetch lands after the
+style was replaced.
+
 **Inventory + hosting stream: everything shipped; nothing in flight, no job of
-this stream running.** The droplet runs 6180589; main and origin/main are that
-plus notes-only commits (the lidar notes and this block), which need no deploy.
+this stream running.**
 
 - **Kodiak 2009, reclassified** (6180589, 2026-12-24, on Hig's go-ahead after
   review on dev): survey `kodiak_2009_reclass` (1 m, flight lines aligned,

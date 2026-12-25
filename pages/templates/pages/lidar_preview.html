@@ -27,9 +27,29 @@ vanish depending on which way you light them.
   #panel {
     position: absolute; top: 10px; left: 10px; width: 290px; z-index: 2;
     background: rgba(255,255,255,.95); border: 1px solid #bbb; border-radius: 6px;
-    padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.25);
-    max-height: calc(100% - 20px); overflow-y: auto;
+    padding: 0; box-shadow: 0 2px 10px rgba(0,0,0,.25);
+    max-height: calc(100% - 20px); display: flex; flex-direction: column;
   }
+  /* The panel (2026-12-25): a fixed head, three tabs, a scrolling middle of
+     folding sections (sb_sections.js, as the inventory sidebar), and the
+     actions pinned at the foot. Control ids and URL keys are as before. */
+  #map { background: #fff; }
+  .ld-head { padding: 10px 12px 4px; flex: none; }
+  .ld-tabs { display: flex; flex: none; border-bottom: 1px solid #cfc6c0; padding: 0 8px; gap: 2px; }
+  #panel .ld-tabs button { flex: 1; margin: 0; padding: 5px 4px; font-size: 12px; border: 1px solid transparent;
+    border-bottom: 0; border-radius: 4px 4px 0 0; background: none; color: #5D4037; cursor: pointer; }
+  #panel .ld-tabs button.on { background: #ece6dd; border-color: #cfc6c0; font-weight: 600; }
+  .ld-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .ld-pane { display: none; }
+  .ld-pane.on { display: block; }
+  .ld-foot { flex: none; border-top: 1px solid #cfc6c0; padding: 4px 12px 8px; }
+  #panel .sb-sec > summary { padding: 7px 12px; }
+  #panel .sb-body { padding: 4px 12px 10px; }
+  #panel .sb-sec > summary a.mlink { font-size: 10px; font-weight: 600; color: #1a5fb4; text-decoration: none;
+    border: 1px solid #c9d6ea; border-radius: 8px; padding: 0 5px; }
+  #panel .refmaps-grid { padding: 0 0 8px; }
+  #panel .refmaps-category { padding: 6px 0 3px; }
+  #panel #srcgrp { margin: 6px 12px; }
   #panel h1 { font-size: 14px; margin: 0 0 8px; }
   #panel h2 { font-size: 12px; margin: 12px 0 4px; text-transform: uppercase;
               letter-spacing: .04em; color: #555; }
@@ -49,6 +69,8 @@ vanish depending on which way you light them.
   #exp input[type=text] { flex: 1; min-width: 0; }
   #exp-status { font-size: 11px; color: #888; }
   .stackhint { color: #777; font-size: 11px; margin-bottom: 2px; }
+  /* Landscape scale replaces the three ramps: they are shown but out of reach. */
+  .landon .vis:not(.landrow), .landon .visrow { opacity: .4; pointer-events: none; }
   .veglegend { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; margin: 4px 0; }
   .veglegend span i { display: inline-block; width: 12px; height: 10px; margin-right: 3px; vertical-align: -1px; border: 1px solid #0002; }
   /* Difference legend: the PRGn ramp itself, so the reader never has to
@@ -161,6 +183,7 @@ vanish depending on which way you light them.
 <body>
 <div id="map"></div>
 <div id="panel">
+  <div class="ld-head">
   <h1>Lidar DEM preview</h1>
   <div style="font-size:11px;margin:-6px 0 6px"><a href="{% url 'lidar_methods' %}">Methods</a> &middot; <a href="{% url 'contact' %}">Contact</a> &middot; hover a control for what it does</div>
   {% comment %}
@@ -208,36 +231,44 @@ vanish depending on which way you light them.
       to see restricted surveys.
     {% endif %}
   </div>
-
-  <h2>Basemap <a class="mlink" href="{% url 'lidar_methods' %}#basemap" title="Methods: basemap and lidar opacity">?</a></h2>
-  <select id="bm" style="width:100%" title="The same basemaps as /inventory/, plus any shared layers you can see there."></select>
-  <label>Basemap opacity <span class="val" id="bopv">0.55</span></label>
-  <input type="range" id="bop" min="0" max="100" value="55">
-  <label title="Fades the whole lidar stack (shading, imagery, vegetation height and difference) so the basemap shows through.">Lidar opacity <span class="val" id="opv">1.00</span></label>
-  <input type="range" id="op" min="0" max="100" value="100">
-
-  <h2>Datasets <a class="mlink" href="{% url 'lidar_methods' %}#surveys" title="Methods: the surveys">?</a></h2>
-  <label title="Draw every survey's footprint (outline and a faint fill). Where many surveys overlap, the fills stack up and hide the ground; untick to see it clearly."><input type="checkbox" id="fps" checked> Show DEM footprints</label>
-  <label title="List only the surveys whose footprint is on the map now."><input type="checkbox" id="inview"> Only surveys in view</label>
+  </div>
+  <div class="ld-tabs" role="tablist">
+    <button type="button" data-tab="surveys" title="The surveys, what was flown with them, and what has been mapped on them.">Surveys</button>
+    <button type="button" data-tab="shading" title="How the selected survey is drawn.">Shading</button>
+    <button type="button" data-tab="scene" title="Basemap, 3D terrain, the ground outside the surveys, and view locks.">Scene</button>
+  </div>
+  <div class="ld-scroll">
+  <div class="ld-pane" data-pane="surveys">
+  <details class="sb-sec" data-sec="ld:surveys" open>
+    <summary><span class="sb-title">Surveys</span> <a class="mlink" href="{% url 'lidar_methods' %}#surveys" title="Methods: the surveys">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label title="Draw every survey's footprint (outline and a faint fill). Where many surveys overlap, the fills stack up and hide the ground; untick to see it clearly."><input type="checkbox" id="fps" data-nocount checked> Show DEM footprints</label>
+  <label title="List only the surveys whose footprint is on the map now."><input type="checkbox" id="inview" data-nocount> Only surveys in view</label>
   <div id="datasets">loading catalog…</div>
-
-  <div id="imagery-box" style="display:none">
-    <h2>Imagery <a class="mlink" href="{% url 'lidar_methods' %}#imagery" title="Methods: imagery">?</a></h2>
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:imagery" id="imagery-box" style="display:none" open>
+    <summary><span class="sb-title">This survey: imagery</span> <a class="mlink" href="{% url 'lidar_methods' %}#imagery" title="Methods: imagery">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
     <label title="The photograph from the same flight as this surface, on top of everything else."><input type="checkbox" id="ortho"> Drape the orthomosaic</label>
     <label title="At around half, the shading gives the form and the imagery the ground cover: which boulders are bare rock and which are vegetated.">Imagery opacity <span class="val" id="oopv">1.00</span></label>
     <input type="range" id="oop" min="0" max="100" value="100">
-  </div>
+    </div>
+  </details>
 
-  <div id="veg-box" style="display:none">
-    <h2>Vegetation height <a class="mlink" href="{% url 'lidar_methods' %}#vegetation" title="Methods: vegetation height">?</a></h2>
+  <details class="sb-sec" data-sec="ld:veg" id="veg-box" style="display:none" open>
+    <summary><span class="sb-title">This survey: vegetation height</span> <a class="mlink" href="{% url 'lidar_methods' %}#vegetation" title="Methods: vegetation height">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
     <label title="Highest return in each 1 m cell minus this surface: what the classification put above the ground. Magenta = the surface sits above every return, an invented feature."><input type="checkbox" id="veg"> Show what this surface treats as vegetation</label>
     <label>Opacity <span class="val" id="vopv">0.70</span></label>
     <input type="range" id="vop" min="0" max="100" value="70">
     <div id="veglegend" class="veglegend"></div>
-  </div>
+    </div>
+  </details>
 
-  <div id="water-box" style="display:none">
-    <h2>Water <a class="mlink" href="{% url 'lidar_methods' %}#water" title="Methods: the water layer">?</a></h2>
+  <details class="sb-sec" data-sec="ld:water" id="water-box" style="display:none" open>
+    <summary><span class="sb-title">This survey: water</span> <a class="mlink" href="{% url 'lidar_methods' %}#water" title="Methods: the water layer">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
     <label title="The water as a surface of its own, drawn over the bed: lakes at their level, rivers at their surface, the sea flooded to the level below over the ground connected to it. In 3D it is a separate translucent surface at the water's height, so the bed shows through it."><input type="checkbox" id="wat"> Show the water surface</label>
     <label title="Blue hillshade: the water's own surface, lit by the sun above. Depth: shallow cyan to deep navy. Flat: one blue.">Style
       <select id="wsty"><option value="shade">Blue hillshade</option><option value="depth">Depth</option><option value="flat">Flat</option></select></label>
@@ -248,12 +279,46 @@ vanish depending on which way you light them.
     <div class="btnrow" id="wtidebtns"></div>
     <label title="How much of the bed shows through.">Water opacity <span class="val" id="wopv">0.60</span></label>
     <input type="range" id="wop" min="0" max="100" value="60">
-  </div>
+    </div>
+  </details>
 
-  <h2>Layer stack <a class="mlink" href="{% url 'lidar_methods' %}#layers" title="Methods: hillshade, slope, mod 5 m, aspect">?</a></h2>
+  <details class="sb-sec" data-sec="ld:traces">
+    <summary><span class="sb-title">Traces</span> <a class="mlink" href="{% url 'lidar_methods' %}#traces" title="Methods: landform traces">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label title="Scarps, moraine crests, trimlines, strandlines, lineaments traced on these surfaces. Working observations, not a published map; click one for its note."><input type="checkbox" id="trv"> Show landform traces</label>
+  <div class="tr-kinds" id="tr-kinds"></div>
+  <label>Show <select id="tr-gshow"><option value="">all groups</option></select></label>
+  <div id="tr-ginfo"></div>
+  {% if is_inventory_editor %}<div class="stackhint">Trace with the &#9998; button (top right).</div>{% endif %}
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:soundings">
+    <summary><span class="sb-title">Soundings</span> <a class="mlink" href="{% url 'lidar_methods' %}#soundings" title="Methods: soundings">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label title="Lake and marine depth soundings and digitised depth contours, coloured by depth (pale shallow, dark deep; a grey ring is a sounding judged wrong, kept on the record). Click one for its depth, the bed elevation it implies and its source. A lidar survey sees the water surface over a lake; these are the bed under it."><input type="checkbox" id="sdv"> Show soundings</label>
+  <div id="sd-info" class="stackhint"></div>
+    </div>
+  </details>
+  <details class="grp" id="srcgrp">
+    <summary>Sources &amp; credits <span class="cnt" id="srccount"></span></summary>
+    <div class="stackhint">Who produced each survey. Where this says "not
+      recorded" the provenance is written up in the survey's own notes but has
+      not been reduced to a credit line yet — an honest blank rather than a
+      guess at someone's attribution.</div>
+    <table class="src" id="srctable"></table>
+  </details>
+
+  </div>
+  <div class="ld-pane" data-pane="shading">
+  <details class="sb-sec" data-sec="ld:stack" open>
+    <summary><span class="sb-title">Layer stack</span> <a class="mlink" href="{% url 'lidar_methods' %}#layers" title="Methods: hillshade, slope, mod 5 m, aspect">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label title="Fades the whole lidar stack (shading, imagery, vegetation height and difference) so the basemap shows through.">Lidar opacity <span class="val" id="opv">1.00</span></label>
+  <input type="range" id="op" min="0" max="100" value="100">
   <div class="btnrow">
     <button type="button" id="preset" title="Hillshade in Hard light over the slope ramp and the mod 5 m bands.">Preset</button>
     <button type="button" id="plain" title="Hillshade alone, ramps off.">Hillshade only</button>
+    <button type="button" id="landbtn" title="The Preset retuned for broad views: colour bands every 100 m, slope measured across 60 m, hillshade.">Landscape</button>
     <button type="button" id="imgview" style="display:none">Imagery</button>
   </div>
   <div class="stackhint">hillshade (Hard light) · slope · mod&nbsp;5&nbsp;m</div>
@@ -286,6 +351,7 @@ vanish depending on which way you light them.
     No new URL key: a value of zero already means off, so the checkbox is
     derived from the value and old links keep working.
   {% endcomment %}
+  <label class="vis landrow" title="For broad views, on the survey and the ground outside it alike: the cyclic colours repeat every 100 m of elevation and the slope colour is slope measured across 60 m (from Mapterhorn's global terrain, so absent under water). Replaces the slope ramp, mod 5 m and aspect tint below; the hillshade and sun controls still apply."><input type="checkbox" id="land"> Landscape scale (100&nbsp;m bands, 60&nbsp;m slope)</label>
   <label class="vis" title="Green to white across 0-10° (benches, terraces); pale to 32°; yellow 40°, red 45°, purple 50° (the angle of repose)."><input type="checkbox" id="slon"> Slope ramp</label>
   <div class="visrow" id="slrow" hidden>
     <label>Strength <span class="val" id="slv">0.00</span></label>
@@ -304,9 +370,11 @@ vanish depending on which way you light them.
     <label>Strength <span class="val" id="asv">0.00</span></label>
     <input type="range" id="as" min="0" max="100" value="0">
   </div>
-
-
-  <h2>Difference <a class="mlink" href="{% url 'lidar_methods' %}#difference" title="Methods: difference">?</a></h2>
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:diff">
+    <summary><span class="sb-title">Difference</span> <a class="mlink" href="{% url 'lidar_methods' %}#difference" title="Methods: difference">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
   <select id="df" title="Colours the overlap with another survey: green where the ground rose, purple where it fell; as m/yr when the dates differ. One flat colour over a whole survey is a datum disagreement, not change."><option value="">— off —</option></select>
   <div id="dfpanel" hidden>
     <div class="dfbar"></div>
@@ -317,47 +385,60 @@ vanish depending on which way you light them.
     <label>Difference opacity <span class="val" id="dopv">0.75</span></label>
     <input type="range" id="dop" min="0" max="100" value="75">
   </div>
-
-  <h2>View <a class="mlink" href="{% url 'lidar_methods' %}#view" title="Methods: view">?</a></h2>
-  <label id="nuplabel"><input type="checkbox" id="nup"> North up (lock bearing)</label>
-  <label><input type="checkbox" id="nadir"> Nadir (lock pitch)</label>
-  <label title="Preloads every survey covering the view so switching between them is instant."><input type="checkbox" id="warm" checked> Keep overlapping DEMs warm</label>
-  <div class="stackhint"><span id="cachestat"></span></div>
-
-  <h2>3D <a class="mlink" href="{% url 'lidar_methods' %}#3d" title="Methods: 3D terrain and context">?</a></h2>
+    </div>
+  </details>
+  </div>
+  <div class="ld-pane" data-pane="scene">
+  <details class="sb-sec" data-sec="ld:basemap">
+    <summary><span class="sb-title">Basemap</span><input type="checkbox" class="sb-switch" id="bmon" data-nocount checked title="Basemap on or off. Off is the surveys on white, as in the inventory map."> <a class="mlink" href="{% url 'lidar_methods' %}#basemap" title="Methods: basemap and lidar opacity">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+      <div id="bmcards"></div>
+  <select id="bm" hidden style="width:100%" title="The same basemaps as /inventory/, plus any shared layers you can see there."></select>
+  <label>Basemap opacity <span class="val" id="bopv">0.55</span></label>
+  <input type="range" id="bop" min="0" max="100" value="55">
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:3d">
+    <summary><span class="sb-title">3D terrain</span> <a class="mlink" href="{% url 'lidar_methods' %}#3d" title="Methods: 3D terrain and context">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
   <label><input type="checkbox" id="t3d"> Terrain</label>
   <label>Terrain exaggeration <span class="val" id="exv">1.0</span></label>
   <input type="range" id="ex" min="0" max="40" value="10">
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:context">
+    <summary><span class="sb-title">Outside the surveys</span><span class="sb-status"></span></summary>
+    <div class="sb-body">
   <label title="Fills around a survey with USGS 3DEP up to its boundary, so it doesn't stand on a flat plane. Voids inside the survey stay voids."><input type="checkbox" id="ctx" checked> USGS 3DEP outside the survey</label>
   <label title="Beyond the pre-baked 3DEP: Mapterhorn's global terrain (the same 3DEP in Alaska, Copernicus 30 m in Canada). Untick for flat beyond."><input type="checkbox" id="ctxlive" checked> Global terrain beyond the bake (Mapterhorn)</label>
-  <label title="Hillshades the context terrain; the 3D mesh alone is too coarse to show detail."><input type="checkbox" id="ctxshade" checked> Shade the context (hillshade outside the surveys)</label>
+  <label title="Draws the terrain outside the surveys with the same layer stack as the survey (Shading tab). The 3D mesh alone is too coarse to show detail."><input type="checkbox" id="ctxshade" checked> Shade the ground outside the surveys</label>
+  <label title="Ticked: the ground outside the selected survey is drawn paler and lower in contrast, so the survey reads as the subject. Untick to draw it at the same strength as the survey and explore the base topography on equal terms. With no survey selected it is always at full strength."><input type="checkbox" id="ctxfade" checked> Faded, so the survey stands out</label>
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:view">
+    <summary><span class="sb-title">View locks</span> <a class="mlink" href="{% url 'lidar_methods' %}#view" title="Methods: view">?</a><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label id="nuplabel"><input type="checkbox" id="nup"> North up (lock bearing)</label>
+  <label><input type="checkbox" id="nadir"> Nadir (lock pitch)</label>
+    </div>
+  </details>
+  <details class="sb-sec" data-sec="ld:adv">
+    <summary><span class="sb-title">Advanced</span><span class="sb-status"></span></summary>
+    <div class="sb-body">
+  <label title="Draws the shading, imagery and basemap at your screen's own pixels (sharper on a high-density display). Loads and shades about four times the tiles, so the map moves more slowly. Remembered in this browser, not in links; changing it reloads the page."><input type="checkbox" id="hires" data-nocount> Full screen resolution (slower)</label>
+  <label title="Preloads every survey covering the view so switching between them is instant."><input type="checkbox" id="warm" data-nocount checked> Keep overlapping DEMs warm</label>
+  <div class="stackhint"><span id="cachestat"></span></div>
   <label title="Fast samples the same elevations through tiles twice the size: a quarter of the meshes to build and draw.">Terrain mesh
     <select id="tmesh">
       <option value="512">fast (512 px tiles, quarter the meshes)</option>
       <option value="256">fine (256 px tiles)</option>
     </select></label>
-  <label title="Fades distant terrain, only in pitched views. Over deep bathymetry it reads depth as distance; turn it off there."><input type="checkbox" id="fog" checked> Fade into the distance (pitched views)</label>
-
-  <h2>Traces <a class="mlink" href="{% url 'lidar_methods' %}#traces" title="Methods: landform traces">?</a></h2>
-  <label title="Scarps, moraine crests, trimlines, strandlines, lineaments traced on these surfaces. Working observations, not a published map; click one for its note."><input type="checkbox" id="trv"> Show landform traces</label>
-  <div class="tr-kinds" id="tr-kinds"></div>
-  <label>Show <select id="tr-gshow"><option value="">all groups</option></select></label>
-  <div id="tr-ginfo"></div>
-  {% if is_inventory_editor %}<div class="stackhint">Trace with the &#9998; button (top right).</div>{% endif %}
-
-  <h2>Soundings <a class="mlink" href="{% url 'lidar_methods' %}#soundings" title="Methods: lake soundings">?</a></h2>
-  <label title="Lake and nearshore depth soundings and digitised depth contours, coloured by depth (pale shallow, dark deep; a grey ring is a sounding judged wrong, kept on the record). Click one for its depth, the bed elevation it implies and its source. A lidar survey sees the water surface over a lake; these are the bed under it."><input type="checkbox" id="sdv"> Show lake soundings</label>
-  <div id="sd-info" class="stackhint"></div>
-
-  <details class="grp" id="srcgrp">
-    <summary>Sources &amp; credits <span class="cnt" id="srccount"></span></summary>
-    <div class="stackhint">Who produced each survey. Where this says "not
-      recorded" the provenance is written up in the survey's own notes but has
-      not been reduced to a credit line yet — an honest blank rather than a
-      guess at someone's attribution.</div>
-    <table class="src" id="srctable"></table>
+  <label title="Fades distant terrain, only in pitched views. Over deep bathymetry it reads depth as distance; turn it off there."><input type="checkbox" id="fog" data-nocount checked> Fade into the distance (pitched views)</label>
+    </div>
   </details>
-
+  </div>
+  </div>
+  <div class="ld-foot">
   <div id="status"></div>
   <button type="button" id="copyurl">Copy link to this view</button>
   {% if compare_start %}<button type="button" id="cmpstart" title="Open a terrain comparison with this view as its first pane: same place, direction, survey, scale, tilt, exaggeration, shading and base. Add more panes there.">Start comparison ↗</button>{% endif %}
@@ -372,6 +453,7 @@ vanish depending on which way you light them.
     </div>
     <div class="row"><button type="button" id="exp-go">Save PNG</button> <span id="exp-status"></span></div>
   </details>
+  </div>
 </div>
 
 <div id="profile-panel" class="float-panel hidden"></div>
@@ -439,7 +521,12 @@ vanish depending on which way you light them.
 </script>
 <script src="{% static 'inventory/js/vendor/maplibre-gl-demshade.iife.js' %}"></script>
 <script src="{% static 'inventory/js/dem_shade_bridge.js' %}"></script>
+{# The landscape preset on the context: 60 m slope tiles + the compositor. #}
+<script src="{% static 'inventory/js/slope_scales.js' %}"></script>
+<script src="{% static 'inventory/js/landscape_shade.js' %}"></script>
 <script src="{% static 'inventory/js/basemaps.js' %}"></script>
+<script src="{% static 'inventory/js/ls_hires.js' %}"></script>
+<script src="{% static 'inventory/js/sb_sections.js' %}"></script>
 <script src="{% static 'inventory/js/ls_tools.js' %}"></script>
 <script src="{% static 'inventory/js/ls_float.js' %}"></script>
 <script src="{% static 'inventory/js/ls_goto.js' %}"></script>
@@ -503,7 +590,7 @@ vanish depending on which way you light them.
   // shading stack and the 3D camera too — so the URL is managed by hand.
   // Written with replaceState so panning doesn't fill up the back button.
   var CONTROLS = ['az', 'alt', 'op', 've', 'hs', 'bl', 'sl', 'md', 'as', 'ex', 'dmax', 'dop', 'oop', 'vop', 'bop', 'tmesh', 'wtide', 'wop', 'wrel', 'wsty'];
-  var CHECKS = ['t3d', 'nup', 'nadir', 'warm', 'ctx', 'ctxlive', 'ctxshade', 'fog', 'inview', 'preslope', 'ortho', 'veg', 'trv', 'sdv', 'wat', 'fps'];
+  var CHECKS = ['t3d', 'nup', 'nadir', 'warm', 'ctx', 'ctxlive', 'ctxshade', 'ctxfade', 'land', 'fog', 'inview', 'preslope', 'ortho', 'veg', 'trv', 'sdv', 'wat', 'fps'];
   // [checkbox, slider, row, default-when-first-ticked] for the optional ramps.
   // Declared HERE, beside the other boot tables, because syncVisRows() runs
   // during restore: `var` hoists the name but not the value, so leaving this
@@ -528,7 +615,7 @@ vanish depending on which way you light them.
   syncVisRows();
   CHECKS.forEach(function (id) {
     // 3D on by default (Hig, 2026-09-28); a link's own t3d=0 still wins.
-    document.getElementById(id).checked = qbool(id, id === 'warm' || id === 'ctx' || id === 'ctxlive' || id === 'ctxshade' || id === 'fog' || id === 'preslope' || id === 't3d' || id === 'trv' || id === 'fps');
+    document.getElementById(id).checked = qbool(id, id === 'warm' || id === 'ctx' || id === 'ctxlive' || id === 'ctxshade' || id === 'ctxfade' || id === 'fog' || id === 'preslope' || id === 't3d' || id === 'trv' || id === 'fps');
   });
 
   var map = new maplibregl.Map({
@@ -553,6 +640,10 @@ vanish depending on which way you light them.
       layers: []
     }
   });
+  // "Full resolution" (ls_hires.js): every raster source this page adds asks
+  // for one zoom deeper when the box is ticked. The 3D mesh is left alone.
+  LSHiRes.attach(map);
+  LSHiRes.bind(document.getElementById('hires'));
   // Exposed for the browser test harness (the page's `map` is closure-local;
   // the bare global `map` is the <div id="map"> element).
   window.lidarMap = map;
@@ -562,7 +653,41 @@ vanish depending on which way you light them.
   // /inventory/ switches basemaps with map.setStyle(); here that would wipe the shading,
   // drape, vegetation, difference and terrain layers, so only the 'base' source is swapped.
   // Vector-style entries (Streets, Blank White) cannot be one raster layer and are left out.
+  // 'blank' is no basemap at all (the surveys on white): the same id and the
+  // same look as /inventory/'s Blank White, reached here by unticking "Show a
+  // basemap". It has no card; a link carries it as bm=blank.
   var BASEMAPS = LSBasemaps.DEFAULTS.filter(function (b) { return !b.style && b.tiles; });
+  var BM_OFF = 'blank', lastBm = 'usgs-topo';
+  function drawBasemapCards() {
+    var host = document.getElementById('bmcards'), sel = document.getElementById('bm'), cats = [], by = {};
+    host.innerHTML = '';
+    BASEMAPS.forEach(function (b) {
+      var c = b.category || 'Other';
+      if (!by[c]) { by[c] = []; cats.push(c); }
+      by[c].push(b);
+    });
+    cats.forEach(function (c) {
+      var h = document.createElement('div'); h.className = 'refmaps-category'; h.textContent = c; host.appendChild(h);
+      var g = document.createElement('div'); g.className = 'refmaps-grid'; host.appendChild(g);
+      by[c].forEach(function (b) {
+        g.appendChild(LSBasemaps.buildCard(b, {
+          active: b.id === sel.value,
+          thumbUrl: LSBasemaps.thumbnailUrl(b, { staticBase: '{% get_static_prefix %}' }),
+          onPick: function (bm) { sel.value = bm.id; sel.dispatchEvent(new Event('change')); }
+        }));
+      });
+    });
+    syncBasemapUI();
+  }
+  function syncBasemapUI() {
+    var v = document.getElementById('bm').value;
+    if (v && v !== BM_OFF) lastBm = v;
+    document.getElementById('bmon').checked = v !== BM_OFF;
+    [].forEach.call(document.querySelectorAll('#bmcards .refmap-option'), function (c) {
+      c.classList.toggle('active', c.dataset.id === v);
+    });
+    if (window.LSSections) LSSections.sync();
+  }
   var wantBm = Q.get('bm') || 'usgs-topo';   // requested (a shared QMS id may only exist after the fetch)
   var shownBm = null;                          // what is actually on the map
   function fillBasemaps() {
@@ -573,15 +698,18 @@ vanish depending on which way you light them.
       if (!g) { g = groups[b.category || 'Other'] = document.createElement('optgroup'); g.label = b.category || 'Other'; sel.appendChild(g); }
       var o = document.createElement('option'); o.value = b.id; o.textContent = b.label; g.appendChild(o);
     });
-    if (BASEMAPS.some(function (b) { return b.id === wantBm; })) sel.value = wantBm;
+    var off = document.createElement('option'); off.value = BM_OFF; off.textContent = 'None (white)'; sel.appendChild(off);
+    if (wantBm === BM_OFF || BASEMAPS.some(function (b) { return b.id === wantBm; })) sel.value = wantBm;
+    drawBasemapCards();
   }
   function setBasemap(id) {
     var bm = BASEMAPS.filter(function (b) { return b.id === id; })[0];
-    if (!bm) return;
+    if (!bm && id !== BM_OFF) return;
     ['base-labels', 'base'].forEach(function (k) {
       if (map.getLayer(k)) map.removeLayer(k);
       if (map.getSource(k)) map.removeSource(k);
     });
+    if (id === BM_OFF) { wantBm = shownBm = id; return; }
     var st = LSBasemaps.buildRasterStyle(bm);
     var layers = map.getStyle().layers;
     var bottom = layers.length ? layers[0].id : undefined;
@@ -613,7 +741,13 @@ vanish depending on which way you light them.
       }).catch(function () {});
   });
   document.getElementById('bm').addEventListener('change', function () {
-    setBasemap(this.value); syncUrl();
+    setBasemap(this.value); syncBasemapUI(); syncUrl();
+  });
+  document.getElementById('bmon').addEventListener('change', function () {
+    var sel = document.getElementById('bm');
+    sel.value = this.checked ? lastBm : BM_OFF;
+    sel.dispatchEvent(new Event('change'));
+    this.closest('details').open = this.checked;        // off folds the section, on unfolds it
   });
   document.getElementById('bop').addEventListener('input', function () {
     document.getElementById('bopv').textContent = (V('bop') / 100).toFixed(2);
@@ -749,6 +883,17 @@ vanish depending on which way you light them.
   function shadeId(id) {
     return document.getElementById('preslope').checked ? id : id + '_grad';
   }
+  // The shading of any DEM on this page, survey or context. Landscape scale
+  // (the `land` box) is landscape_shade.js: 100 m bands and the 60 m slope
+  // statistic in place of the slope ramp, mod 5 m and aspect, with the same
+  // sun, exaggeration and hillshade strength.
+  function shadeUrl(id, o) {
+    if (document.getElementById('land').checked && window.LSLandscape) {
+      LSLandscape.register(maplibregl);
+      return LSLandscape.url(id.replace(/_grad$/, ''), { az: o.az, alt: o.alt, ve: o.ve, hs: o.hs });
+    }
+    return DemShade.url(id, o);
+  }
   function ensureLayer(p) {
     if (map.getLayer('shade-' + p.id)) return;
     // Three registrations of the same archive: with its pre-baked slope
@@ -761,7 +906,7 @@ vanish depending on which way you light them.
     ensureCtxReg(p);
     map.addSource('shade-' + p.id, {
       type: 'raster',
-      tiles: [DemShade.url(shadeId(p.id), readOpts())],
+      tiles: [shadeUrl(shadeId(p.id), readOpts())],
       tileSize: 256,
       minzoom: p.min_zoom,
       maxzoom: p.max_zoom,
@@ -1095,7 +1240,12 @@ vanish depending on which way you light them.
   // the same place because it hillshades the same tiles (Hig, 2026-09-28).
   // Same shading stack and sliders as the surveys, drawn beneath them
   // (below the footprints), and scaled by the lidar opacity like the rest.
+  // The survey and the ground outside it are ALWAYS drawn the same way
+  // (Hig, 2026-12-25: an imperfect mirror was confusing): shadeUrl() below
+  // is the one builder for both. What differs is only the fade
+  // (syncActiveStyling).
   var CTX_SHADE = 'ctxshade', ctxShadeId = null;
+  function ctxShadeUrl(cid, o) { return shadeUrl(cid, o); }
   function syncContextShade() {
     var cid = document.getElementById('ctxshade').checked ? contextDemId() : null;
     if (cid !== ctxShadeId && map.getLayer(CTX_SHADE)) {
@@ -1104,7 +1254,7 @@ vanish depending on which way you light them.
     ctxShadeId = cid;
     if (!cid || map.getLayer(CTX_SHADE)) return;
     map.addSource(CTX_SHADE, {
-      type: 'raster', tiles: [DemShade.url(cid, readOpts())], tileSize: 256,
+      type: 'raster', tiles: [ctxShadeUrl(cid, readOpts())], tileSize: 256,
       minzoom: ctxLive() ? 0 : ctxMinZoom,
       maxzoom: 14,                         // the context's depth; MapLibre overzooms past it
       attribution: ctxLive() ? GLOBAL_ATTR : undefined
@@ -1128,7 +1278,7 @@ vanish depending on which way you light them.
   function syncActiveStyling() {
     if (map.getLayer('fp-fill')) map.setFilter('fp-fill', active ? ['!=', ['get', 'id'], active] : null);
     if (map.getLayer(CTX_SHADE)) {
-      var v = active ? CTX_FADE : CTX_FULL;
+      var v = (active && document.getElementById('ctxfade').checked) ? CTX_FADE : CTX_FULL;
       Object.keys(v).forEach(function (k) { map.setPaintProperty(CTX_SHADE, k, v[k]); });
     }
   }
@@ -1835,7 +1985,8 @@ vanish depending on which way you light them.
     q.set('m', 'frame'); q.set('res', res.toFixed(3));
     q.set('p', on3d ? Math.round(map.getPitch()) : 0); q.set('t3d', on3d ? 1 : 0);
     q.set('ex', Math.round(V('ex'))); q.set('sh', sh);
-    q.set('bm', document.getElementById('bm').value || 'esri-img');
+    var cbm = document.getElementById('bm').value || 'esri-img';
+    q.set('bm', cbm === BM_OFF ? 'none' : cbm);            // the comparison page's word for no basemap
     q.set('op', Math.round(V('op'))); q.set('sr', 1); q.set('az', Math.round(azRel));
     var ds = active && publicIds[active] ? active : '';
     q.set('pn', [c.lat.toFixed(6), c.lng.toFixed(6), (((b % 360) + 360) % 360).toFixed(1), ds].join(','));
@@ -2004,10 +2155,12 @@ vanish depending on which way you light them.
     // base. And the drape comes off -- the preset is a way of reading FORM,
     // and a photograph over the top is the other way of reading the ground.
     document.getElementById('ortho').checked = false;
+    document.getElementById('land').checked = false; syncLand();
     applyPreset({ md: 100, sl: 60, hs: 100, bl: 2, as: 0, az: 315, alt: 45, op: 100 });
   });
   document.getElementById('plain').addEventListener('click', function () {
     document.getElementById('ortho').checked = false;
+    document.getElementById('land').checked = false; syncLand();
     applyPreset({ md: 0, sl: 0, hs: 100, bl: 2, as: 0, op: 100 });
   });
   // Only offered for a survey that has imagery from its own flight. Puts the
@@ -2062,9 +2215,9 @@ vanish depending on which way you light them.
       var o = readOpts();
       Object.keys(props4).forEach(function (id) {
         var src = map.getSource('shade-' + id);
-        if (src) src.setTiles([DemShade.url(shadeId(id), o)]);
+        if (src) src.setTiles([shadeUrl(shadeId(id), o)]);
       });
-      if (ctxShadeId && map.getSource(CTX_SHADE)) map.getSource(CTX_SHADE).setTiles([DemShade.url(ctxShadeId, o)]);
+      if (ctxShadeId && map.getSource(CTX_SHADE)) map.getSource(CTX_SHADE).setTiles([ctxShadeUrl(ctxShadeId, o)]);
       updateDiff();
     }, 160);
   }
@@ -2092,6 +2245,22 @@ vanish depending on which way you light them.
       if (catalog) syncContextShade();
       syncUrl();
     });
+  });
+  function syncLand() {
+    document.querySelector('[data-sec="ld:stack"]').classList.toggle('landon', document.getElementById('land').checked);
+  }
+  document.getElementById('land').addEventListener('change', function () {
+    syncLand(); render(); syncUrl();
+  });
+  syncLand();
+  document.getElementById('landbtn').addEventListener('click', function () {
+    document.getElementById('ortho').checked = false;
+    document.getElementById('land').checked = true;
+    syncLand();
+    applyPreset({ hs: 100, bl: 2, az: 315, alt: 45, op: 100 });
+  });
+  document.getElementById('ctxfade').addEventListener('change', function () {
+    syncActiveStyling(); syncUrl();
   });
   document.getElementById('fog').addEventListener('change', function () {
     if (map.getTerrain()) applySky();
@@ -2720,6 +2889,52 @@ vanish depending on which way you light them.
   map.on('error', function (e) {
     if (e && e.error) status.textContent = 'map error: ' + e.error.message;
   });
+
+  // ---- the panel: tabs, folding sections, what each says when folded -------
+  // (2026-12-25) The sections are /inventory/'s (sb_sections.js: folded state
+  // remembered per browser). The tab is remembered the same way, never in the
+  // URL: it is about the reader's place in the panel, not about the view.
+  (function () {
+    var el = function (id) { return document.getElementById(id); };
+    var tabs = [].slice.call(document.querySelectorAll('.ld-tabs button'));
+    function showTab(t) {
+      if (!tabs.some(function (b) { return b.dataset.tab === t; })) t = 'surveys';
+      tabs.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+      [].forEach.call(document.querySelectorAll('.ld-pane'), function (p) { p.classList.toggle('on', p.dataset.pane === t); });
+      try { localStorage.setItem('ld_tab', t); } catch (e) {}
+    }
+    tabs.forEach(function (b) { b.addEventListener('click', function () { showTab(b.dataset.tab); }); });
+    var t0 = 'surveys';
+    try { t0 = localStorage.getItem('ld_tab') || t0; } catch (e) {}
+    showTab(t0);
+
+    var sec = function (k) { return document.querySelector('details.sb-sec[data-sec="ld:' + k + '"]'); };
+    var say = function (k, f) { var d = sec(k); if (d) d._sbText = function () { var t = f() || ''; return { text: t, on: !!t }; }; };
+    var optText = function (s) { var o = s.options[s.selectedIndex]; return o ? o.textContent : ''; };
+    say('basemap', function () { var s = el('bm'); return s.value === BM_OFF ? '' : optText(s); });
+    say('surveys', function () {
+      var r = document.querySelector('#datasets input[name=ds]:checked');
+      var b = r && r.closest('.ds') && r.closest('.ds').querySelector('b');
+      return b ? b.textContent : '';
+    });
+    say('stack', function () {
+      var t = [];
+      if (V('hs') > 0) t.push('hillshade');
+      if (el('land').checked) { t.push('landscape scale'); return t.join(' \u00b7 '); }
+      if (V('sl') > 0) t.push('slope');
+      if (V('md') > 0) t.push('mod 5 m');
+      if (V('as') > 0) t.push('aspect');
+      return t.join(' \u00b7 ');
+    });
+    say('diff', function () { var s = el('df'); return s.value ? optText(s) : ''; });
+    say('3d', function () { return el('t3d').checked ? 'on, \u00d7' + (V('ex') / 10).toFixed(1) : ''; });
+    say('context', function () { return !el('ctxshade').checked ? '' : (el('ctxfade').checked ? 'shaded, faded' : 'shaded, full'); });
+    say('adv', function () { return el('hires').checked ? 'full resolution' : ''; });
+    LSSections.init({ map: map });
+    if (el('bm').value === BM_OFF) sec('basemap').open = false;   // off starts folded
+    // The survey list and the layer stack are written by code, with no event.
+    new MutationObserver(function () { LSSections.sync(); }).observe(el('panel'), { childList: true, subtree: true, characterData: true });
+  })();
 })();
 </script>
 </body>

@@ -424,9 +424,18 @@
 
 <h4>DEM visualizations (Mapterhorn and ArcticDEM)</h4>
 <p>
-  Four rows under <em>Surface &rarr; DEM visualizations</em> (beside the contours) shade two elevation models in the
+  Six layers under <em>Surface</em> (choose the source, then <em>Visualization</em>, then the type; the group shows one surface layer at a time, with the contours available over any of them) shade two elevation models in the
   browser, with the same Hillshade and Preset (5&nbsp;m elevation bands,
-  slope and hillshade) used for the lidar surveys. Neither model is hosted
+  slope and hillshade) used for the lidar surveys, and a <em>Landscape
+  preset</em> for broad views: the same colours repeating every 100&nbsp;m of
+  elevation, the slope ramp fed with slope measured across 60&nbsp;m (the
+  steepest line through a 60&nbsp;m circle, as in the <em>Slope, 60&nbsp;m</em>
+  layer, but computed for the whole planet from Mapterhorn's terrain on a
+  grid of 38&nbsp;m or finer and kept at about 40&nbsp;m a pixel at
+  60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
+  hillshade over both. Ground at or below 0&nbsp;m is treated as water.
+  Zoomed out, a pixel's slope colour is an average of the colours under it
+  that leans toward the steep ones. A first version (December 2026). Neither model is hosted
   here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP
   1/3&nbsp;arc-second (about 10&nbsp;m) in the United States, the
   Copernicus GLO-30 model (30&nbsp;m) elsewhere, and national lidar where

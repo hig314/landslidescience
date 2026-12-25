@@ -252,7 +252,38 @@
         // values a pixel carries (an axis can be one); visualizations are
         // pictures of the DEM. The keys 'sp' / 'relief' are only fold-state
         // names, so they stay.
-        { key: 'surface', label: 'Surface', subs: [
+        //
+        // `picker` (2026-12-25, Hig: the group had grown awkward) is how the
+        // inventory sidebar draws it instead of the nested lists: one
+        // surface layer at a time, chosen as source / kind / type. It names
+        // the SAME rows by id, so stored links and views are unchanged, and
+        // /lidar/compare/ still reads `subs`. Each option is [id, label in
+        // the pull-down (omitted = the row's own), optional group heading].
+        // The statistics are the 60 m grids made from 3DEP, which is what
+        // Mapterhorn serves in Alaska; ArcticDEM's one statistic is its
+        // difference from 3DEP. `extras` are rows that sit over any of them.
+        { key: 'surface', label: 'Surface',
+          picker: {
+            sources: [{ key: 'mt', label: 'Mapterhorn / 3DEP' }, { key: 'adem', label: 'ArcticDEM' }],
+            kinds: [{ key: 'vis', label: 'Visualization' }, { key: 'stat', label: 'Statistics' }],
+            options: {
+              'mt:vis': [['relief-mt-hs', 'Hillshade'], ['relief-mt-pre', 'Preset, 5 m bands'],
+                         ['relief-mt-land', 'Landscape preset, 100 m bands']],
+              'adem:vis': [['relief-adem-hs', 'Hillshade'], ['relief-adem-pre', 'Preset, 5 m bands'],
+                           ['relief-adem-land', 'Landscape preset, 100 m bands']],
+              'mt:stat': [['sp-elev'], ['sp-slope-local'], ['sp-slope'], ['sp-slope-200'], ['sp-slope-500'],
+                          ['sp-slope-1k'], ['sp-slope-2k'], ['sp-aspect'], ['sp-north'],
+                          ['sp-creq-20-200', null, 'Exploratory'], ['lf-ridge-r500', null, 'Exploratory'],
+                          ['lf-ridge-n500', null, 'Exploratory'], ['lf-valley-f', null, 'Exploratory']],
+              'adem:stat': [['dem-diff-adem-3dep', 'Difference from 3DEP'], ['dem-diff-adem'], ['dem-diff-adem-fit']]
+            },
+            notes: {
+              'mt:stat': 'Statistics are 60 m grids of Alaska made from USGS 3DEP, the DEM Mapterhorn serves there.',
+              'adem:stat': 'ArcticDEM\u2019s statistic is its height difference from 3DEP.'
+            },
+            extras: ['sp-contours']
+          },
+          subs: [
             { key: 'sp',     label: 'DEM statistics',
               ids: ['sp-elev', 'sp-slope-local', 'sp-slope', 'sp-slope-200', 'sp-slope-500',
                     'sp-slope-1k', 'sp-slope-2k', 'sp-aspect', 'sp-north'] },
@@ -261,7 +292,7 @@
             { key: 'landform', label: 'Landform statistics (exploratory)',
               ids: ['lf-ridge-r500', 'lf-ridge-n500', 'lf-valley-f'] },
             { key: 'relief', label: 'DEM visualizations',
-              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-adem-hs', 'relief-adem-pre', 'dem-diff-adem-3dep', 'dem-diff-adem', 'dem-diff-adem-fit', 'sp-contours'] },
+              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-mt-land', 'relief-adem-hs', 'relief-adem-pre', 'relief-adem-land', 'dem-diff-adem-3dep', 'dem-diff-adem', 'dem-diff-adem-fit', 'sp-contours'] },
         ] },
         // 'dist-alert' stays listed although it is retired: absent ids are
         // skipped, so this needs no edit if DIST_ALERT_ACTIVE is flipped back on.

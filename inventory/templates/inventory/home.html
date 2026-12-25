@@ -82,6 +82,8 @@
     .inv-menu-btn { display: block; width: 100%; text-align: left; border: none; background: none;
       font: inherit; color: inherit; padding: 6px 12px; cursor: pointer; }
     .inv-menu-btn:hover { background: #f0ebe9; }
+    .inv-hires { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #777; cursor: pointer; white-space: nowrap; }
+    .inv-hires input { margin: 0; }
     .inv-deck { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #777; }
     .inv-deck button { font: inherit; padding: 2px 8px; border: 1px solid #d6c8c2; border-radius: 4px;
       background: #f0ebe9; color: #5D4037; cursor: pointer; }
@@ -104,7 +106,9 @@ Deck buttons in the top bar (site admins; the same two as on /lidar/compare/):
 this view as a live figure for the Presentation tool, or as the next step of
 one already on a slide. Also in the Reader's controls panel.
 {% endcomment %}
-{% block header_extra %}{% if is_site_admin and not embed %}
+{% block header_extra %}{% if not embed %}
+  <label class="inv-hires" title="Draws imagery, relief and overlays at your screen's own pixels (sharper on a high-density display). Loads about four times the tiles, so the map moves more slowly. Remembered in this browser; changing it reloads the page."><input type="checkbox" id="ls-hires"> Full resolution</label>
+{% endif %}{% if is_site_admin and not embed %}
   <span class="inv-deck" title="Copy this view for the Presentation tool">Deck
     <button type="button" data-deck-copy="slide" title="Copy this view as a live figure: paste it onto a slide in the Presentation tool.">slide</button>
     <button type="button" data-deck-copy="step" title="Copy this view as the next step of a figure already on a slide: select the figure there and paste.">step</button>
@@ -796,6 +800,7 @@ one already on a slide. Also in the Reader's controls panel.
   scarps.js so they can ask LSTools.blocked() rather than keep their own
   guards. See the file header for the policy.
 {% endcomment %}
+<script src="{% static 'inventory/js/ls_hires.js' %}"></script>
 <script src="{% static 'inventory/js/ls_tools.js' %}"></script>
 <script src="{% static 'inventory/js/ls_float.js' %}"></script>
 <script src="{% static 'inventory/js/ls_goto.js' %}"></script>
@@ -837,6 +842,7 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/vendor/maplibre-gl-demshade.iife.js' %}"></script>
 <script src="{% static 'inventory/js/dem_shade_bridge.js' %}"></script>
 <script src="{% static 'inventory/js/slope_scales.js' %}"></script>
+<script src="{% static 'inventory/js/landscape_shade.js' %}"></script>
 <script src="{% static 'inventory/js/dem_diff.js' %}"></script>
 <script src="{% static 'inventory/js/ls_colors.js' %}"></script>
 <script src="{% static 'inventory/js/basemaps.js' %}"></script>

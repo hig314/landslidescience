@@ -181,8 +181,8 @@ window.LSSlope = (function () {
   }
   var archives = {};
   function archive(sid) {
-    return archives[sid] || (archives[sid] =
-      new pmtiles.PMTiles(location.origin + '/overlays/sp_slope_' + sid + '.pmtiles'));
+    return archives[sid] || (archives[sid] = new pmtiles.PMTiles(location.origin + '/overlays/' +
+      (GLOBAL[sid] ? GLOBAL[sid].file : 'sp_slope_' + sid) + '.pmtiles'));
   }
   var parents = new Map();                  // sid/z11 tile -> Promise<Uint8Array alpha | null>
   function parentAlpha(sid, x, y) {
@@ -269,6 +269,34 @@ window.LSSlope = (function () {
     });
   }
 
+  // One tile as straight RGBA, 512 x 512, or null where nothing shows: the
+  // archive to z11, the calculation at z12. For code that composites the slope
+  // colour into its own tile (landscape_shade.js). Decoded tiles are kept.
+  //
+  // '60g' is the same 60 m measure for the whole planet, on a coarser grid
+  // (tools/terrain/bake_slope_global.py): an archive only, z0-z10, its tiles
+  // the averaged colour made opaque with alpha 255 = land. No lsslope:// row.
+  var GLOBAL = { '60g': { file: 'sp_slope_60_global', top: 10 } };
+  var decoded = new Map();                  // sid/z/x/y -> Promise<Uint8ClampedArray | null>
+  function tile(sid, z, x, y) {
+    var g = GLOBAL[sid];
+    if (!(g || sid in LENGTH) || z < 0 || z > (g ? g.top : Z_CALC)) return Promise.resolve(null);
+    var k = sid + '/' + z + '/' + x + '/' + y, p = lruGet(decoded, k);
+    if (p) return p;
+    if (g || z <= Z_TOP) {
+      p = archive(sid).getZxy(z, x, y).then(function (res) {
+        return res && res.data ? pixels(new Blob([res.data], { type: 'image/webp' })) : null;
+      });
+    } else {
+      // No abort test: several callers share this answer (every deeper tile
+      // over one z12 tile), and one of them leaving must not blank the rest.
+      p = computeTile(sid, x, y);
+    }
+    p.catch(function () { decoded.delete(k); });
+    lruSet(decoded, k, p, 40);
+    return p;
+  }
+
   function register(gl) { if (gl.addProtocol) gl.addProtocol('lsslope', loader); }
 
   // Check: the four z12 tiles under z11 tile (x, y), averaged as the bake does
@@ -298,5 +326,5 @@ window.LSSlope = (function () {
     });
   }
 
-  return { register: register, computeTile: computeTile, _compare: _compare, _kernel: kernel, _lut: buildLut };
+  return { register: register, computeTile: computeTile, tile: tile, globalTop: function (sid) { return GLOBAL[sid] ? GLOBAL[sid].top : null; }, _compare: _compare, _kernel: kernel, _lut: buildLut };
 })();

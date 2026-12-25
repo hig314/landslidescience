@@ -439,7 +439,7 @@
     // ---------------------------------------------------------------------------
     var map = new maplibregl.Map({
         container: 'map',
-        style: _initialBasemap.style ? _initialBasemap.style : buildRasterStyle(_initialBasemap),
+        style: LSHiRes.style(_initialBasemap.style ? _initialBasemap.style : buildRasterStyle(_initialBasemap)),
         center: (_initialHash.lon != null && _initialHash.lat != null)
                 ? [_initialHash.lon, _initialHash.lat] : [-153, 62],
         zoom: (_initialHash.zoom != null) ? _initialHash.zoom : 4,
@@ -452,6 +452,10 @@
         dragRotate: false, pitchWithRotate: false, touchPitch: false,
         transformRequest: LSBasemaps.transformRequest   // resolves quadkey/subdomain QMS tiles
     });
+    // "Full resolution" (ls_hires.js): raster sources added from here on, and
+    // styles set by a basemap change, ask for one zoom deeper when it is on.
+    LSHiRes.attach(map);
+    LSHiRes.bind(document.getElementById('ls-hires'));
     // Console handles for inspecting layer state (nothing in the code reads them).
     window.__lsMap = map;
     window.__lsSwipeMap = function () { return _swipe.map; };
@@ -836,6 +840,7 @@
         // raster panel degrades to "no lidar" rather than throwing if absent.
         if (window.DemShade) DemShade.register(maplibregl);
         if (window.LSSlope) LSSlope.register(maplibregl);
+        if (window.LSLandscape) LSLandscape.register(maplibregl);
         if (window.LSDemDiff) LSDemDiff.register(maplibregl);
     }
 
@@ -935,6 +940,17 @@
           sub: 'the lidar Preset (mod-5 m bands, slope, hillshade) on the same tiles · bands are noise until zoomed in',
           keyNote: 'The lidar viewer\u2019s Preset shading, computed in the browser from Mapterhorn\u2019s global terrain tiles.',
           underlay: true, sourceDef: function () { return _reliefSourceDef('mapterhorn', 'preset'); }, defOpacity: 1 },
+        // The Preset retuned for a whole range at once (2026-12-24, Hig; a first
+        // try): bands every 100 m and the 60 m slope statistic in place of the
+        // 5 m bands and the pixel's own slope. landscape_shade.js.
+        { id: 'relief-mt-land', layerId: 'ov-relief-mt-land', sourceId: 'ov-relief-mt-land-src',
+          label: 'Landscape preset — Mapterhorn (global)',
+          sub: 'the Preset for broad views: bands every 100 m, slope over 60 m, hillshade',
+          keyNote: 'The lidar viewer\u2019s Preset retuned for broad views, on Mapterhorn\u2019s global terrain tiles: ' +
+                   'the same cyclic colours repeating every 100 m of elevation instead of 5 m, the same slope ramp ' +
+                   'fed with slope measured across 60 m (the steepest line through a 60 m circle, computed for ' +
+                   'the whole planet from the same tiles), and hillshade over both.',
+          underlay: true, sourceDef: function () { return _reliefSourceDef('mapterhorn', 'landscape'); }, defOpacity: 1 },
         { id: 'relief-adem-hs', layerId: 'ov-relief-adem-hs', sourceId: 'ov-relief-adem-hs-src',
           label: 'Hillshade — ArcticDEM 2 m',
           sub: 'PGC mosaic, WorldView stereo 2007–2022 · Alaska and the north · ~0.5 s a tile from PGC\u2019s service',
@@ -968,6 +984,14 @@
                        minzoom: 3, maxzoom: 12,
                        attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
           }, defOpacity: 0.85 },
+        { id: 'relief-adem-land', layerId: 'ov-relief-adem-land', sourceId: 'ov-relief-adem-land-src',
+          label: 'Landscape preset — ArcticDEM',
+          sub: 'the Preset for broad views: bands every 100 m of ellipsoidal height and hillshade from ArcticDEM, slope over 60 m from Mapterhorn',
+          keyNote: 'The lidar viewer\u2019s Preset retuned for broad views, on ArcticDEM read live from the Polar ' +
+                   'Geospatial Center\u2019s image service: colour bands every 100 m of height (WGS84 ellipsoidal, so ' +
+                   'not NAVD88 contours) and hillshade from ArcticDEM; the slope colour is slope measured across ' +
+                   '60 m on Mapterhorn\u2019s terrain (USGS 3DEP in Alaska, Copernicus 30 m in Canada and beyond).',
+          underlay: true, sourceDef: function () { return _reliefSourceDef('arcticdem', 'landscape'); }, defOpacity: 1 },
         // ArcticDEM minus 3DEP (2026-12-17, prototype): subtracted in the
         // browser by dem_diff.js from the two DEMs the profile tool reads.
         // Not an underlay: it is a quantity, drawn with the other overlays.
@@ -1418,7 +1442,9 @@
                     { maxzoom: 16 });
             }
         }
-        return { type: 'raster', tiles: [DemShade.url(src, LIDAR_PRESETS[preset].opts)], tileSize: 256,
+        var tiles = preset === 'landscape' && window.LSLandscape
+            ? LSLandscape.url(src) : DemShade.url(src, LIDAR_PRESETS[preset === 'landscape' ? 'preset' : preset].opts);
+        return { type: 'raster', tiles: [tiles], tileSize: 256,
                  minzoom: 0, maxzoom: src === 'mapterhorn' ? 14 : 16, attribution: RELIEF_ATTR[src] };
     }
     function _contourSourceDef() {
@@ -1972,6 +1998,7 @@
         document.querySelectorAll('.refmap-option').forEach(function (b) {
             b.classList.toggle('active', b.dataset.id === id);
         });
+        _bmOnSync();
         map.once('idle', function () {
             if (!map.getSource('landslides')) initDataLayers();
         });
@@ -2528,11 +2555,12 @@
         var bm = findBasemap(_swipe.basemapId) || findBasemap(DEFAULT_BASEMAP_ID);
         _swipe.basemapId = bm.id;
         var cmap = new maplibregl.Map({
-            container: cont, style: _swipeStyleFor(bm),
+            container: cont, style: LSHiRes.style(_swipeStyleFor(bm)),
             center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
             interactive: false, attributionControl: false,
             transformRequest: LSBasemaps.transformRequest,
         });
+        LSHiRes.attach(cmap);
         _swipe.map = cmap;
         cmap.on('style.load', function () {
             if (typeof cmap.setProjection === 'function') { try { cmap.setProjection({ type: 'globe' }); } catch (e) {} }
@@ -2588,6 +2616,7 @@
         }
         if (_swipe.on) _wiperPanelShow(); else _wiperPanelHide();
         _leftPanelSync();
+        _bmOnSync();
     }
     // Restore a wiper carried in the URL hash (or the saved localStorage view).
     // Called at startup and again after promoted QMS layers merge — a shared
@@ -3090,6 +3119,157 @@
     // unfolded (Hig, 2026-10-10). A group the user unfolds by hand stays
     // unfolded until the next change. The per-browser remembered toggles
     // this replaced (ls_ov_cats) are no longer read.
+    // A category drawn as a picker (ls_overlays.js `picker`; Surface is the
+    // one): two toggles and a pull-down choose ONE of its rows, and that row
+    // is drawn below with its usual box, opacity and key. The picker says
+    // which layer; the row's box says whether it is on. Changing the picker
+    // while a layer of the group is on swaps to the chosen one; with none on
+    // it only changes the row offered. The rows are the ordinary ones
+    // (_overlayRow), all built and all but the chosen hidden, so state, the
+    // URL and the analysis axes work as for any row. A stored view with
+    // several of the group on still shows every one that is on; the next
+    // choice here leaves one. `extras` rows are listed below, always.
+    // Returns the function that brings the picker into line with the state.
+    function _ovPicker(det, c, side, scope) {
+        var P = c.picker, have = {}, rowEl = {};
+        c.ovs.forEach(function (ov) { have[ov.id] = ov; });
+        var combos = {};       // 'src:kind' -> [[id, label, group], ...] present on this page
+        var whereIs = {};      // id -> 'src:kind'
+        Object.keys(P.options).forEach(function (k) {
+            combos[k] = P.options[k].filter(function (o) { return have[o[0]]; });
+            combos[k].forEach(function (o) { whereIs[o[0]] = k; });
+        });
+        var extras = (P.extras || []).filter(function (id) { return have[id]; });
+        var onIds = function () {
+            return c.ovs.filter(function (ov) {
+                return whereIs[ov.id] && _ovState[ov.id] && _ovState[ov.id][side];
+            }).map(function (ov) { return ov.id; });
+        };
+        var first = function (k) { return combos[k] && combos[k][0] && combos[k][0][0]; };
+        var sel = null, lastIn = {};
+        P.sources.some(function (s) {
+            return P.kinds.some(function (kd) { sel = first(s.key + ':' + kd.key); return !!sel; });
+        });
+        if (!sel) {            // nothing of the tree on this page: plain rows
+            c.ovs.forEach(function (ov) { det.appendChild(_overlayRow(ov, side, scope)); });
+            return null;
+        }
+
+        var box = document.createElement('div');
+        box.style.cssText = 'margin:2px 0 6px;';
+        var seg = function (items, onPick) {
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'display:flex;margin-bottom:4px;border:1px solid #cfc6c0;border-radius:4px;overflow:hidden;';
+            var btns = items.map(function (it, i) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = it.label;
+                b.style.cssText = 'flex:1;font:inherit;font-size:11px;padding:3px 4px;border:0;cursor:pointer;' +
+                                  (i ? 'border-left:1px solid #cfc6c0;' : '');
+                b.addEventListener('click', function () { if (!b.disabled) onPick(it.key); });
+                wrap.appendChild(b);
+                return b;
+            });
+            box.appendChild(wrap);
+            return function (active, enabled) {
+                items.forEach(function (it, i) {
+                    var on = it.key === active, ok = enabled(it.key);
+                    btns[i].disabled = !ok;
+                    btns[i].style.background = on ? '#5D4037' : '#fff';
+                    btns[i].style.color = on ? '#fff' : (ok ? '#5D4037' : '#bbb');
+                    btns[i].style.fontWeight = on ? '600' : '400';
+                    btns[i].style.cursor = ok ? 'pointer' : 'default';
+                    btns[i].title = ok ? '' : 'Nothing of this kind is available here.';
+                });
+            };
+        };
+        var parts = function () { var p = whereIs[sel].split(':'); return { src: p[0], kind: p[1] }; };
+        // Moving between sources or kinds keeps the place in the list where
+        // the two lists are the same (hillshade stays hillshade); otherwise
+        // it returns to what was last chosen there.
+        var jump = function (k) {
+            if (!first(k)) return;
+            var from = combos[whereIs[sel]], i = -1;
+            from.forEach(function (o, j) { if (o[0] === sel) i = j; });
+            var same = from.length === combos[k].length && from.every(function (o, j) { return o[1] && o[1] === combos[k][j][1]; });
+            choose(same ? combos[k][i][0] : (lastIn[k] || first(k)));
+        };
+        var paintSrc = seg(P.sources, function (key) { jump(key + ':' + parts().kind); });
+        var paintKind = seg(P.kinds, function (key) { jump(parts().src + ':' + key); });
+        var dd = document.createElement('select');
+        dd.style.cssText = 'width:100%;font-size:12px;padding:2px;';
+        dd.title = 'Which surface layer this pane shows. One at a time.';
+        dd.addEventListener('change', function () { choose(dd.value); });
+        box.appendChild(dd);
+        var note = document.createElement('div');
+        note.style.cssText = 'font-size:10px;color:#999;margin-top:3px;line-height:1.3;';
+        box.appendChild(note);
+        det.appendChild(box);
+
+        c.ovs.forEach(function (ov) {
+            if (!whereIs[ov.id]) return;
+            rowEl[ov.id] = _overlayRow(ov, side, scope);
+            det.appendChild(rowEl[ov.id]);
+        });
+        extras.forEach(function (id) { det.appendChild(_overlayRow(have[id], side, scope)); });
+        // Rows of the group that are in neither list still get drawn.
+        c.ovs.forEach(function (ov) {
+            if (!whereIs[ov.id] && extras.indexOf(ov.id) < 0) det.appendChild(_overlayRow(ov, side, scope));
+        });
+
+        var shownFor = null;
+        function sync() {
+            var on = onIds();
+            if (on.length && on.indexOf(sel) < 0) sel = on[0];
+            var k = whereIs[sel], p = parts();
+            lastIn[k] = sel;
+            paintSrc(p.src, function (key) { return !!first(key + ':' + p.kind); });
+            paintKind(p.kind, function (key) { return !!first(p.src + ':' + key); });
+            if (shownFor !== k) {
+                shownFor = k;
+                dd.innerHTML = '';
+                var grp = null, grpName = null;
+                combos[k].forEach(function (o) {
+                    var el = document.createElement('option');
+                    el.value = o[0]; el.textContent = o[1] || have[o[0]].label;
+                    if (o[2]) {
+                        if (grpName !== o[2]) {
+                            grp = document.createElement('optgroup'); grp.label = grpName = o[2];
+                            dd.appendChild(grp);
+                        }
+                        grp.appendChild(el);
+                    } else { grpName = null; dd.appendChild(el); }
+                });
+            }
+            dd.value = sel;
+            note.textContent = (P.notes && P.notes[k]) || '';
+            note.style.display = note.textContent ? '' : 'none';
+            Object.keys(rowEl).forEach(function (id) {
+                rowEl[id].style.display = (id === sel || on.indexOf(id) >= 0) ? '' : 'none';
+            });
+        }
+        function choose(id) {
+            if (!rowEl[id]) return;
+            var on = onIds();
+            sel = id;
+            if (!on.length) { sync(); return; }
+            on.forEach(function (o) { if (o !== id) _ovState[o][side] = false; });
+            if (!_ovState[id][side]) {
+                // Through the row's own box, so everything a tick does happens.
+                var cb = rowEl[id].querySelector('input[type=checkbox]');
+                cb.checked = true;
+                cb.dispatchEvent(new Event('change'));
+            } else {
+                _ovSaveState();
+                _ovApplyAll();
+                _ovSyncUI();
+                if (_mapReady) writeHashState();
+                _anOverlaysChanged();
+            }
+        }
+        return sync;
+    }
+
     function _ovRenderGrouped(container, side, scope, onlyAxes) {
         var byId = {};
         OVERLAYS.forEach(function (ov) { byId[ov.id] = ov; });
@@ -3103,7 +3283,7 @@
         var cats = _OV_CATS.map(function (c) {
             if (!c.subs) return leaf(c);
             var subs = c.subs.map(leaf).filter(function (s) { return s.ovs.length; });
-            return { key: c.key, label: c.label, subs: subs,
+            return { key: c.key, label: c.label, subs: subs, picker: c.picker,
                      ovs: [].concat.apply([], subs.map(function (s) { return s.ovs; })) };
         });
         // Anything unlisted still renders (a new overlay must never silently
@@ -3131,12 +3311,15 @@
             sum.className = 'refmaps-category ov-cat-summary' + (nested ? ' ov-subcat-summary' : '');
             det.appendChild(sum);
             if (nested) det.className = 'ov-subcat';
-            if (c.subs) c.subs.forEach(function (s) { det.appendChild(group(s, true)); });
+            var pick = null;
+            if (c.picker) pick = _ovPicker(det, c, side, scope);
+            else if (c.subs) c.subs.forEach(function (s) { det.appendChild(group(s, true)); });
             else c.ovs.forEach(function (ov) { det.appendChild(_overlayRow(ov, side, scope)); });
             var fold = function () {
                 var n = activeHere();
                 det.open = n > 0;
                 sum.textContent = c.label + (n ? ' · ' + n + ' on' : '');
+                if (pick) pick();
             };
             _ovRowSync[(scope || side) + '-cat-' + c.key] = fold;
             fold();
@@ -3164,12 +3347,47 @@
     //   o.hint       a line above the overlay groups
     //   o.openOverlays  overlays unfolded and base maps folded by default
     //                   (the analysis panels, where the overlay is the point)
+    // Basemap on/off (2026-12-25, Hig): no basemap is the Blank White
+    // basemap, reached by the switch in the Base maps header (there whether
+    // the section is folded or not) instead of by a card, on each pane, and
+    // the same control as /lidar/'s. Off folds the section; on unfolds it. The URL still says base=blank (or
+    // the wiper's equivalent), so stored views are unchanged. Ticking it
+    // again returns to the basemap the pane last showed.
+    var _bmLast = { left: null, right: null }, _bmOnBoxes = [];
+    function _bmOnSync() {
+        if (!_bmOnBoxes) return;      // called by an early setBasemap, before the line above has run
+        _bmOnBoxes = _bmOnBoxes.filter(function (b) { return document.contains(b.cb); });
+        var cur = { left: _currentBasemap, right: _swipe.basemapId };
+        ['left', 'right'].forEach(function (s) { if (cur[s] && cur[s] !== 'blank') _bmLast[s] = cur[s]; });
+        _bmOnBoxes.forEach(function (b) { b.cb.checked = cur[b.side] !== 'blank'; });
+    }
+    function _bmOnBox(side, sec) {
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'sb-switch';
+        cb.setAttribute('data-nocount', '');
+        cb.title = 'Basemap on or off. Off is the map on white, so the landslides or a see-through overlay read without anything behind them.';
+        var sum = sec.querySelector('summary'), title = sum.querySelector('.sb-title');
+        sum.insertBefore(cb, title.nextSibling);
+        cb.addEventListener('change', function () {
+            var id = cb.checked ? (_bmLast[side] || DEFAULT_BASEMAP_ID) : 'blank';
+            if (side === 'right') _swipeEnable(id); else setBasemap(id);
+            _bmOnSync();
+            sec.open = cb.checked;
+        });
+        _bmOnBoxes.push({ cb: cb, side: side });
+        _bmOnSync();
+        if (!cb.checked) sec.open = false;     // off starts folded
+    }
+
     function _paneSections(host, o) {
         var S = window.LSSections;
         var base = S.make(o.scope + 'base', 'Base maps', !o.openOverlays);
+        _bmOnBox(o.side, base.el);
         if (o.qms) base.body.appendChild(_buildQmsSearchUI());
         REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
+            // Blank White has no card: it is the box above, unticked.
+            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat && bm.id !== 'blank'; });
             if (!inCat.length) return;
             var hdr = document.createElement('div');
             hdr.className = 'refmaps-category'; hdr.textContent = cat;

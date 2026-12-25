@@ -251,3 +251,28 @@ activity, like the audit log; migration `0008`, auto-applied).
   superuser bypass.
 - Not yet: floating panels covering the map are ignored; reviewer
   and since are not in the URL; no pause switch.
+
+## Full resolution switch (`ls_hires.js`, 2026-12-25, dev)
+
+A checkbox in the `/inventory/` header ("Full resolution") and near the top of
+the `/lidar/` panel. MapLibre's canvas is already at the device pixel ratio,
+but raster tile zoom follows CSS pixels, so on a 2x screen each tile pixel
+covers four. With the box ticked `LSHiRes` halves the declared `tileSize` of
+every raster source, which asks for one zoom deeper (the move `ls_export.js`
+makes for a PNG). About four times the tiles and four times the in-browser
+shading. Per browser (`localStorage ls_hires`), never in the URL; changing it
+reloads the page. Left alone: `raster-dem` sources and any WMS source
+(`{bbox-epsg-3857}` in its tiles), since those are other people's rendering
+servers. Mechanism: `LSHiRes.style()` on the style given to each map
+constructor and `LSHiRes.attach(map)`, which wraps that map's `addSource` and
+`setStyle`; a new map (the wiper's is one) needs both. The export calls
+`LSHiRes.restore()` on `getStyle()` first so its own deepening starts from the
+sizes as written.
+
+## Basemap on/off switch (2026-12-25, dev)
+
+Blank White is no longer a card. Each pane's Base maps section starts with a
+on/off switch in its header (`_bmOnBox` in `map.js`, visible folded or not; off folds the section); off selects the `blank`
+basemap, on returns to the one the pane last showed. The URL is unchanged
+(`base=blank`), so stored views still open. `/lidar/` has the same box
+(docs/LIDAR.md "Panel rebuilt").

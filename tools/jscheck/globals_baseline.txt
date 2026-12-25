@@ -40,6 +40,8 @@ LSExternal
 LSExtExplore
 LSFloat
 LSGoto
+LSHiRes
+LSLandscape
 LSLidarUI
 LSPermafrost
 LSPhotos
