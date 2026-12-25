@@ -315,6 +315,7 @@ vanish depending on which way you light them.
     <div class="sb-body">
   <label title="Fades the whole lidar stack (shading, imagery, vegetation height and difference) so the basemap shows through.">Lidar opacity <span class="val" id="opv">1.00</span></label>
   <input type="range" id="op" min="0" max="100" value="100">
+  <label title="Ticked: the ground outside the selected survey is drawn paler and lower in contrast, so the survey reads as the subject. Untick to draw it at the same strength as the survey and explore the base topography on equal terms. With no survey selected it is always at full strength."><input type="checkbox" id="ctxfade" checked> Fade the ground outside the survey</label>
   <div class="btnrow">
     <button type="button" id="preset" title="Hillshade in Hard light over the slope ramp and the mod 5 m bands.">Preset</button>
     <button type="button" id="plain" title="Hillshade alone, ramps off.">Hillshade only</button>
@@ -412,7 +413,6 @@ vanish depending on which way you light them.
   <label title="Fills around a survey with USGS 3DEP up to its boundary, so it doesn't stand on a flat plane. Voids inside the survey stay voids."><input type="checkbox" id="ctx" checked> USGS 3DEP outside the survey</label>
   <label title="Beyond the pre-baked 3DEP: Mapterhorn's global terrain (the same 3DEP in Alaska, Copernicus 30 m in Canada). Untick for flat beyond."><input type="checkbox" id="ctxlive" checked> Global terrain beyond the bake (Mapterhorn)</label>
   <label title="Draws the terrain outside the surveys with the same layer stack as the survey (Shading tab). The 3D mesh alone is too coarse to show detail."><input type="checkbox" id="ctxshade" checked> Shade the ground outside the surveys</label>
-  <label title="Ticked: the ground outside the selected survey is drawn paler and lower in contrast, so the survey reads as the subject. Untick to draw it at the same strength as the survey and explore the base topography on equal terms. With no survey selected it is always at full strength."><input type="checkbox" id="ctxfade" checked> Faded, so the survey stands out</label>
     </div>
   </details>
   <details class="sb-sec" data-sec="ld:view">
@@ -2928,7 +2928,7 @@ vanish depending on which way you light them.
     });
     say('diff', function () { var s = el('df'); return s.value ? optText(s) : ''; });
     say('3d', function () { return el('t3d').checked ? 'on, \u00d7' + (V('ex') / 10).toFixed(1) : ''; });
-    say('context', function () { return !el('ctxshade').checked ? '' : (el('ctxfade').checked ? 'shaded, faded' : 'shaded, full'); });
+    say('context', function () { return el('ctxshade').checked ? 'shaded' : ''; });
     say('adv', function () { return el('hires').checked ? 'full resolution' : ''; });
     LSSections.init({ map: map });
     if (el('bm').value === BM_OFF) sec('basemap').open = false;   // off starts folded
