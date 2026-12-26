@@ -51,6 +51,7 @@ probe"); `/traffic/services/` shows the current state.
 | Collaborator write-only data staging | [DATA_DROP.md](DATA_DROP.md) |
 | Topobathy compositing (the other work stream) | `tools/lidar/TOPOBATHY_PLAN.md` |
 | Required strength / Scoops3D (exploratory; overlay row off behind `CREQ_ACTIVE`) | `tools/terrain/scoops/README.md` |
+| Pre-failure surfaces and failure volumes of large landslides (exploratory; not on the site) | `tools/terrain/prefailure/README.md` |
 
 A phrase like "CLAUDE.md §The analysis panel" in older notes, code comments
 or memory means the section of that name in the `docs/` file above.
