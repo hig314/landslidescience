@@ -30,7 +30,8 @@ drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
   draws as ground. Detail and numbers: docs/OVERLAYS.md, the "Sea mask"
   paragraphs.
 - The package change (`seaMask`) is committed locally in
-  `~/Claude_projects/maplibre-gl-demshade`, not pushed.
+  `~/Claude_projects/maplibre-gl-demshade` and pushed (public repo since
+  2026-12-26, <https://github.com/hig314/maplibre-gl-demshade>).
 - Same deploy: a saved comparison's short link opens with the controls
   hidden (`hc=1` added by `pages.views.compare_short` unless framed).
 - Not checked by eye: the mask on `/inventory/` relief rows in production.
@@ -47,7 +48,7 @@ preset and the panel work around it.** In one commit:
   `/lidar/` uses its own pyramid's slope so it carries under water.
 - **No green on flat ground where bands are drawn**, in the 5 m Preset too
   (the package's `slopeClearBelow`, vendored build; the package change is
-  committed locally in `~/Claude_projects/maplibre-gl-demshade`, not pushed).
+  committed in `~/Claude_projects/maplibre-gl-demshade`; pushed 2026-12-26).
 - **Full resolution switch** (`ls_hires.js`), both pages, per browser.
 - **Surface picker** in the `/inventory/` overlay list (source / kind / type).
 - **Basemap on/off switch** in the Base maps header (Blank White card gone),
