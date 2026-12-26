@@ -276,6 +276,32 @@ with holes elsewhere (the replacement `USGSImageryOnly` has no z9-11 over
 most of Alaska) passes. Overlays are still hand rows. Nothing is sent to
 anyone: the page has to be looked at.
 
+## When the whole site is unreachable (2026-12-14)
+
+On 2026-12-14 the droplet was powered off at the provider (an account matter,
+since settled) and stayed off until it was powered on by hand in the
+DigitalOcean control panel; it booted 2026-12-15 01:29 UTC and every container
+(this site, Caddy, Tethys, Grafana, Umami, both databases) restarted without
+help. Telling "the droplet is off" from "a container crashed", from any
+machine:
+
+```bash
+ping -c 3 143.198.140.54                      # off: no reply at all
+for p in 22 80 443; do nc -z -G 5 143.198.140.54 $p && echo "$p open"; done
+dig +short landslidescience.org               # still the droplet's address
+traceroute -m 12 143.198.140.54               # off: stops just past DigitalOcean's edge
+```
+
+All three ports timing out (not refused) with DNS intact is the droplet, not
+the site: a dead container leaves SSH open and Caddy answering 502. The
+provider's public status page stays green for a single droplet, so the place
+to look is the control panel (is it powered on, the account's notices, the
+recovery console). **Nothing here notices this**: the probe and the backup are
+crons on the droplet and stop with it, and the probe log records no gap. An
+uptime check from outside the droplet would; none exists yet. After it is
+back: `docker ps -a`, `df -h /`, the web container's last log lines, and
+whether a nightly backup was skipped.
+
 ## Backups to R2 (2026-11-14)
 
 `manage.py site_backup [--dry-run] [--only …]` (in the `drops` app, whose R2
