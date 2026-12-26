@@ -15,7 +15,7 @@
  * of the shading package (protocol `demshade100`, band interval 100 m), which
  * reads any DEM source the first instance knows (dem_shade_bridge.js keeps the
  * specs). Slope comes from LSSlope.tile('60g'): the global archive
- * `sp_slope_60_global`, z0-z10. This file only puts the three together:
+ * `sp_slope_60_global_v2`, z0-z10. This file only puts the three together:
  *
  *     base = bands;  base = mix(base, slopeRGB, 0.6) where the slope has data
  *     out  = hardLight(base, hillshade normalised so flat ground is neutral)

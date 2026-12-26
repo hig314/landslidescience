@@ -276,7 +276,7 @@ window.LSSlope = (function () {
   // '60g' is the same 60 m measure for the whole planet, on a coarser grid
   // (tools/terrain/bake_slope_global.py): an archive only, z0-z10, its tiles
   // the averaged colour made opaque with alpha 255 = land. No lsslope:// row.
-  var GLOBAL = { '60g': { file: 'sp_slope_60_global', top: 10 } };
+  var GLOBAL = { '60g': { file: 'sp_slope_60_global_v2', top: 10 } };
   var decoded = new Map();                  // sid/z/x/y -> Promise<Uint8ClampedArray | null>
   function tile(sid, z, x, y) {
     var g = GLOBAL[sid];

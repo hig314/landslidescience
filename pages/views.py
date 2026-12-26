@@ -84,6 +84,11 @@ def compare_short(request, code):
     q = sc.query + ('&' if sc.query else '') + 'sv=' + sc.code
     if request.GET.get('embed') == '1':      # the short link, framed: /s/<code>/?embed=1
         q += '&embed=1'
+    elif not any(kv.split('=')[0] == 'hc' for kv in q.split('&')):
+        # A saved comparison opens with the controls hidden, the map given the
+        # room (Hig, 2026-12-26); Show controls at top right brings them back,
+        # and the address then drops hc so a reload keeps them.
+        q += '&hc=1'
     return HttpResponseRedirect('/lidar/compare/?' + q)
 
 

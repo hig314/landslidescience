@@ -306,7 +306,18 @@ Anchors are load-bearing: lidar_preview.html links to them.
   finer, and kept at about 40&nbsp;m a pixel at 60&deg;&nbsp;N (76&nbsp;m at
   the equator), so it is a little gentler and softer than the <em>Slope,
   60&nbsp;m</em> layer of the inventory map, which uses a 9&nbsp;m grid in
-  Alaska. Ground at or below 0&nbsp;m is treated as water. Zoomed out, each
+  Alaska. The sea in Mapterhorn's terrain is left
+  undrawn, and land below sea level (Death Valley, the Dutch polders) is
+  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
+  ground at exactly 0&nbsp;m that connects to deep water (deeper than
+  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
+  by passages at least about 400&nbsp;m wide. Its limits: water at
+  0&nbsp;m that is cut off from the sea, or reached only by a narrower
+  channel, is drawn as flat ground (a lake, a lagoon behind barrier
+  islands, a tidal creek); marsh that the terrain stores as exactly
+  0&nbsp;m and that lies open to the sea is left undrawn; and where the
+  source resolved the water surface, waves and all, the sea is drawn as
+  ground. Zoomed out, each
   pixel's slope colour is an average of the colours under it that leans
   toward the steep ones. The sun, exaggeration and hillshade strength controls apply; the
   slope ramp, mod&nbsp;5&nbsp;m and aspect tint are set aside while it is on.

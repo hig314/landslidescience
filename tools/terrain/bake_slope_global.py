@@ -23,9 +23,13 @@ of the detail, so the preset looks the same in the Alps as in the Chugach:
            alpha) and alpha 255 = land with a value, 0 = sea or no data. The
            preset uses only the colour and the mask, and a constant alpha
            costs nothing to store. Top zoom 10 = 76 m x cos(latitude) a pixel.
-  water    height <= 0 is water (Mapterhorn's sea). bake_slope.py's flat-
-           window rule is not used: at these grids heights are quantised
-           coarsely enough that real lowlands are exactly flat too.
+  water    the sea mask of water_mask_global.py (2026-12-25): zero-height
+           pixels connected to deep water, plus missing tiles. Land below sea
+           level (Death Valley, the polders) and ground at exactly 0 m that
+           the sea does not reach are land. The first bake (12-24) used
+           height <= 0, which blanked both. Set WATER_RULE=le0 for that rule.
+           bake_slope.py's flat-window rule is not used: at these grids
+           heights are whole metres, so real lowlands are exactly flat too.
 
 Source: one local PMTiles extract of Mapterhorn's planet file, z10-z11
 (their recommended route for bulk use; 82 GB):
@@ -66,7 +70,8 @@ QUALITY = int(os.environ.get('BAKE_QUALITY', '50'))
 TILE, Z_BLOCK, Z_TOP, Z_MIN = 512, 7, 10, 0
 LENGTH = 60
 LAT_COARSE_N, LAT_COARSE_S = 72.0, -60.0
-NAME = 'sp_slope_60_global'
+NAME = os.environ.get('SLOPE_NAME', 'sp_slope_60_global')
+WATER_RULE = os.environ.get('WATER_RULE', 'mask')
 
 
 # ---- the source archive ------------------------------------------------------
@@ -137,13 +142,15 @@ def calc_zoom(by):
 
 def read_block(bx, by, zc):
     """Elevation of z7 block (bx, by) on the zc grid plus a one-tile margin;
-    absent tiles are 0 m (sea). -> z, global row of z[0], tiles found inside."""
+    absent tiles are 0 m (sea). -> z, global row of z[0], tiles found inside,
+    which tiles of the span were found."""
     k = 2 ** (zc - Z_BLOCK)
     n = 2 ** zc
     span = k + 2
     z = np.zeros((span * TILE, span * TILE), np.float32)
     x0, y0 = bx * k - 1, by * k - 1
     arc, inside = archive(), 0
+    have = np.zeros((span, span), bool)
     for j in range(span):
         y = y0 + j
         if not 0 <= y < n:
@@ -154,9 +161,36 @@ def read_block(bx, by, zc):
             if b is None:
                 continue
             z[j * TILE:(j + 1) * TILE, i * TILE:(i + 1) * TILE] = decode(b, f'{zc}/{x}/{y}')
+            have[j, i] = True
             if 1 <= i <= k and 1 <= j <= k:
                 inside += 1
-    return z, y0 * TILE, inside
+    return z, y0 * TILE, inside, have
+
+
+def land_of(z, have, bx, by, zc):
+    """Where the block's own tiles are land (the margin is left True: it only
+    feeds the slope window). Sea = a zero-height pixel within two pixels of
+    the z10 sea mask (the mask is made on z10; on z11 it is doubled, and the
+    two grids' zeros differ by a pixel at the shore), or a missing tile."""
+    if WATER_RULE == 'le0':
+        return z > 0
+    import water_mask_global as W
+    k = 2 ** (zc - Z_BLOCK)
+    land = np.ones(z.shape, bool)
+    m = W.load_mask(bx, by)
+    inner = np.zeros((k * TILE, k * TILE), bool)             # sea, block tiles only
+    if m is not None:
+        f = k // W.K
+        if f > 1:
+            m = np.repeat(np.repeat(m, f, 0), f, 1)
+        m = cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        inner = m & (z[TILE:-TILE, TILE:-TILE] == 0)
+    for j in range(k):
+        for i in range(k):
+            if not have[j + 1, i + 1]:
+                inner[j * TILE:(j + 1) * TILE, i * TILE:(i + 1) * TILE] = True
+    land[TILE:-TILE, TILE:-TILE] = ~inner
+    return land
 
 
 def write_webp(rgba, path):
@@ -179,11 +213,11 @@ def write_webp(rgba, path):
 def bake_block(args):
     bx, by, out_root = args
     zc = calc_zoom(by)
-    z, y_global, inside = read_block(bx, by, zc)
+    z, y_global, inside, have = read_block(bx, by, zc)
     if inside == 0:
         return bx, by, 'no tiles'
     k = 2 ** (zc - Z_BLOCK)
-    land = z > 0
+    land = land_of(z, have, bx, by, zc)
     m = 2 ** (Z_TOP - Z_BLOCK)                       # z10 tiles per block side
     img = np.zeros((m * TILE, m * TILE, 4), np.float32)
     f = k // m                                       # 2 where computed on z11

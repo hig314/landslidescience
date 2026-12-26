@@ -13,6 +13,31 @@ than about two months can go; git has them.
 
 ## Restart here (2026-12-24)
 
+**Shipped 2026-12-26: a sea mask for Mapterhorn, so land below sea level is
+drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
+"height <= 0 is water", in the shader and in the global slope bake.
+- `mt_sea_mask.pmtiles` (77 MB, on R2): zero height connected to deep water
+  (ETOPO 2022 deeper than 100 m) through passages at least about 400 m wide;
+  `tools/terrain/water_mask_global.py`. The shading package reads it as
+  `seaMask` (set once in `dem_shade_bridge.js` for Mapterhorn's tiles; falls
+  back to the old rule if unreadable), so hillshade and bands follow it on
+  all three pages.
+- Slope rebaked with it: `sp_slope_60_global_v2.pmtiles` (14.6 GB, on R2);
+  the first archive is still on R2 and can be deleted once nothing reads it.
+- Known limits, accepted by Hig: enclosed or narrowly connected water at 0 m
+  draws flat (IJsselmeer, Pamlico Sound, tidal creeks); marsh stored as 0 m
+  and open to the sea is blank; lidar-resolved water (waves off Helgoland)
+  draws as ground. Detail and numbers: docs/OVERLAYS.md, the "Sea mask"
+  paragraphs.
+- The package change (`seaMask`) is committed locally in
+  `~/Claude_projects/maplibre-gl-demshade`, not pushed.
+- Same deploy: a saved comparison's short link opens with the controls
+  hidden (`hc=1` added by `pages.views.compare_short` unless framed).
+- Not checked by eye: the mask on `/inventory/` relief rows in production.
+- Nunatak cleanup open (Hig's call): `terrain_build/slope_global/` (v1 loose
+  tiles, 23 GB), `slope_global_v2/` loose tiles, `water_mask/tiles`, and the
+  82 GB Mapterhorn extract.
+
 **Shipped 2026-12-25 on Hig's go-ahead after his dev review: the landscape
 preset and the panel work around it.** In one commit:
 - **Landscape shading** (100 m bands, 60 m slope, hillshade): `/inventory/`

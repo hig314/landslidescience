@@ -435,7 +435,18 @@
   60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
   hillshade over both. In both presets flat ground carries no slope colour
   (it fades out below 10&deg;), since the bands already show where the
-  ground is flat. Ground at or below 0&nbsp;m is treated as water.
+  ground is flat. The sea in Mapterhorn's terrain is left
+  undrawn, and land below sea level (Death Valley, the Dutch polders) is
+  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
+  ground at exactly 0&nbsp;m that connects to deep water (deeper than
+  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
+  by passages at least about 400&nbsp;m wide. Its limits: water at
+  0&nbsp;m that is cut off from the sea, or reached only by a narrower
+  channel, is drawn as flat ground (a lake, a lagoon behind barrier
+  islands, a tidal creek); marsh that the terrain stores as exactly
+  0&nbsp;m and that lies open to the sea is left undrawn; and where the
+  source resolved the water surface, waves and all, the sea is drawn as
+  ground.
   Zoomed out, a pixel's slope colour is an average of the colours under it
   that leans toward the steep ones. A first version (December 2026). Neither model is hosted
   here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP

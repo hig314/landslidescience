@@ -69,6 +69,16 @@ window.DemShade = (function () {
       if (opts.overzoom) spec.overzoom = true;
       // Background DEMs write the sea as a flat 0 m; 0 here makes it a void.
       if (opts.nodataAtOrBelow !== undefined && opts.nodataAtOrBelow !== null) spec.nodataAtOrBelow = opts.nodataAtOrBelow;
+      // Mapterhorn itself (2026-12-25): "0 m or lower" blanked real land
+      // below sea level (Death Valley, the polders). Its sea is instead the
+      // mask of tools/terrain/water_mask_global.py, zero height connected to
+      // deep water, read by the package as `seaMask`; the package falls back
+      // to the old rule if the mask cannot be read. Decided here, once, for
+      // every page that registers Mapterhorn's tiles.
+      if (spec.tiles && spec.tileSize === 512 && /tiles\.mapterhorn\.com/.test(spec.tiles) && spec.nodataAtOrBelow === 0) {
+        delete spec.nodataAtOrBelow;
+        spec.seaMask = { pmtiles: new URL('/overlays/mt_sea_mask.pmtiles', location.href).href, maxzoom: 10, value: 0 };
+      }
       // Pre-baked slope pyramid (build_lidar.py --stage slope): the slope ramp
       // reads true slope from the float32 archive instead of a gradient of
       // the 0.1 m-quantised tiles, which staircases on gentle ground.
