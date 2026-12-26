@@ -255,13 +255,14 @@ topic for after the restart.
 - Uncommitted on purpose: the `docker-compose.override.yml` Nunatak pmtiles
   mount (local-only), `logs/`, the two `_scoops_core.so` builds.
 
-- **Pre-failure topography (exploratory, 2026-12-01 to 12-26): waiting on
-  Hig's look at the new figures.** `tools/terrain/prefailure/`, untracked
-  and uncommitted; outputs in `data/prefailure/<slug>/results/`, meant as
-  rough ground truth for a colleague's runout model. Five Holocene slides
-  run with a terrain-found scar and three matched-volume scenarios; on
-  2026-12-26 the refill was cut back to the canyon and the seams smoothed.
-  Restart at that folder's `README.md`, "State (2026-12-26)".
+- **Pre-failure topography (exploratory, 2026-12-01 to 12-26): handed on,
+  nothing owed.** `tools/terrain/prefailure/`, committed 2026-12-26
+  (ad852cf), not on the site; outputs in
+  `data/prefailure/<slug>/results/`, rough ground truth for a colleague's
+  runout model. Five Holocene slides run with a terrain-found scar and three
+  matched-volume scenarios; Hig called the result workable and has a zip to
+  send (`data/prefailure/prefailure_surfaces_2026-12-26.zip`). Restart at
+  that folder's `README.md`, "State (2026-12-26)".
 
 - **Ice below (exploratory, 2026-12-09): prototype done, waiting on Hig's
   answers before a statewide run.** Glacier behaviour (ITS_LIVE speed,

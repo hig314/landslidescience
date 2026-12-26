@@ -47,13 +47,22 @@ with the slug:
 
 ## State (2026-12-26): restart here
 
-**Uncommitted, and nothing here is on the site.** The whole folder is
-untracked; Hig has not asked for a commit. Five sites are run on one version
-of the code with the defaults (`puddingstone-hill`, `bull-river`,
-`big-river-b`, `tana`, `spring-point`, each `-holocene`). The results are
-to be rough ground truth for a colleague's runout model of large, highly
-mobile landslides (Hig, 2026-12-26). **Waiting on Hig's look at the new
-figures** (`data/prefailure/<slug>/results/<slug>_figure.png`).
+**Committed and pushed 2026-12-26 (ad852cf); nothing here is on the site.**
+Five sites are run on one version of the code with the defaults
+(`puddingstone-hill`, `bull-river`, `big-river-b`, `tana`,
+`spring-point`, each `-holocene`). The results are rough ground truth for
+a colleague's runout model of large, highly mobile landslides (Hig,
+2026-12-26). Hig looked at the figures that day and called the result
+workable. **Nothing is owed**; the next move is his, or his colleague's
+after using the data.
+
+Handed on: `data/prefailure/prefailure_surfaces_2026-12-26.zip` (not in
+git), for Hig to send. One folder a site with the modern surface, and for
+each scenario the pre-failure surface and failed-rock thickness, plus the
+figure, `scenarios.json` and a `README.txt`. Deposit thickness and the
+polygons were left out (not asked for). A rerun changes `results/` but not
+the zip: rebuild it if the surfaces change after it has been sent, and say
+so.
 
 Hig's answers, 2026-12-26, to the questions of 2026-12-07: the refill looked
 reasonable except that at Bull River it ran out past the canyon rim (canyons
@@ -70,6 +79,11 @@ What changed that day:
 - **The seams are smooth** (Method, "Seams"; `seam_taper_m`,
   `seam_blend_m`): no step where source meets deposit, at the draped
   zone's edge, or along the deposit's outer edge.
+- **The figure's section** runs through the source centroid down the
+  source's mean slope. At Spring Point that is along the scar's long axis,
+  not across it; a `profile` in a site file would override it.
+- **`results/` gained the modern surface** as used (seabed in, empty cells
+  filled).
 
 Volumes, Mm³ (from each site's `results/<slug>_scenarios.json`; the run of
 2026-12-06 is kept in `data/prefailure/_before_2026-12-26/`):
@@ -87,7 +101,8 @@ with less refill the deposit asks for 622, far enough from 699 to tell
 apart. "At the limit" means the source convexity reached quantile 0.95 of
 nearby intact slopes before the volumes met.
 
-Not yet confirmed by Hig (my choices on 2026-12-26):
+My choices on 2026-12-26, told to Hig and covered only by his general
+"workable", not confirmed one by one:
 
 - The deposit thins to nothing against the source over 100 m. That is what
   removes the step in the failure surface; it also says no thick debris
