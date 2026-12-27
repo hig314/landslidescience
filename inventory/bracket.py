@@ -41,7 +41,7 @@ from .models import TraceRaster
 
 CHIP_DIR = settings.BASE_DIR / 'data' / 'bracket_chips'
 CHIP_MAX_PX = 400
-CHIP_MODES = ('colour', 'ice')
+CHIP_MODES = ('colour', 'ice', 'dark')
 CHIP_HALF_RANGE = (500.0, 12000.0)
 CHIP_KEEP = 1500                 # files; the oldest go first (~0.1 MB each; the droplet's disk is small)
 JOB_FRESH_S = 150                # a .job marker older than this is a dead thread
@@ -176,6 +176,37 @@ def _render_ice(arr, valid):
     return np.stack([g, g, g])
 
 
+def _render_dark(arr, valid):
+    """False colour with the range spent on the dark part of the picture.
+
+    The opposite of _render_ice: shadowed slopes, the foot of a north wall,
+    dark rubble. Each band is equalised over the darkest 35 % of the pixels
+    (by the mean of the bands, each first scaled to its own range), so what
+    sits in shadow is spread over the whole scale and lit snow and ice clip to
+    white. Still colour, because in shadow the composite goes on telling rock
+    from ice when brightness alone does not.
+    """
+    import numpy as np
+
+    f = arr.astype('f4')
+    scaled = []
+    for band in f:
+        v = band[valid]
+        lo, hi = np.percentile(v, 1), np.percentile(v, 99.5)
+        scaled.append(np.clip((band - lo) / max(hi - lo, 1.0), 0, 1))
+    lum = np.mean(scaled, axis=0)
+    dark = valid & (lum <= np.percentile(lum[valid], 35))
+    out = np.zeros(arr.shape, 'uint8')
+    for i, band in enumerate(f):
+        # Equalised over the dark pixels, as _render_ice is over the bright
+        # ones. A linear stretch over them was tried first: sunlit rock took
+        # most of the range and a cast shadow stayed black.
+        ref = np.sort(band[dark])
+        s = np.searchsorted(ref, band) / max(ref.size, 1)
+        out[i] = np.where(valid, s * 255, 0)
+    return out
+
+
 def _render_chip(collection, scene, lat, lon, half, mode='colour'):
     """-> (png bytes, stats). A per-band percentile stretch: these are for
     telling debris from ice at a glance, not for comparing brightness."""
@@ -189,6 +220,8 @@ def _render_chip(collection, scene, lat, lon, half, mode='colour'):
     rgb = np.zeros((3,) + arr.shape[1:], 'uint8')
     if frac > 0.02 and mode == 'ice':
         rgb = _render_ice(arr, valid)
+    elif frac > 0.02 and mode == 'dark':
+        rgb = _render_dark(arr, valid)
     elif frac > 0.02:
         for i in range(3):
             v = arr[i][valid].astype('f4')
@@ -204,7 +237,7 @@ def _render_chip(collection, scene, lat, lon, half, mode='colour'):
 
 
 def _chip_path(collection, scene, lat, lon, half, mode='colour'):
-    tag = f'|{mode}|px{CHIP_MAX_PX}' + ('|eq' if mode == 'ice' else '')
+    tag = f'|{mode}|px{CHIP_MAX_PX}' + ('|eq' if mode in ('ice', 'dark') else '')
     key = hashlib.sha1(f'{collection}|{scene}|{lat:.5f}|{lon:.5f}|{half:.0f}{tag}'.encode()).hexdigest()[:20]
     return CHIP_DIR / f'{key}.png'
 

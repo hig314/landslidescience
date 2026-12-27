@@ -632,6 +632,11 @@
                 // any scene can go on the map, not only the two that bracket: the
                 // clearest image for tracing is often some way after the event
                 el.mid.foot.appendChild(btn('Add to map', 'Fetch a 12 km window of this scene as an imagery layer, whatever its answer: for tracing', function () { addToMap([mid]); }));
+                if (st.modesUsed) {
+                    var vv = viewFor(st.frame), keep = st.mode;
+                    ['colour', 'ice', 'dark'].forEach(function (m) { st.mode = m; loadChip(chipUrl(mid, vv)); });
+                    st.mode = keep;
+                }
                 if (st.prev) {
                     el.mid.foot.appendChild(btn('⇄ Toggle with ' + st.prev.d, 'Swap this image in place with ' + st.prev.d + ' (' + labelText(st.prev) + '), same frame. Pick another scene below to toggle against it instead.', flip));
                     loadChip(chipUrl(st.prev, viewFor(st.frame)));
@@ -1021,12 +1026,29 @@
             el.half.value = '1500';
             el.half.title = 'Ground width of each image; changes take effect at once';
             el.half.addEventListener('change', function () { st.half = +el.half.value; if (st.scenes.length) { save(); render(); } });
-            el.mode = mk('select', inp);
-            [['colour', 'False colour'], ['ice', 'Ice detail (grey)']].forEach(function (o) {
-                var op = mk('option', '', o[1]); op.value = o[0]; el.mode.appendChild(op);
+            // Three renderings of the same pixels, one click apart. Each is a
+            // local stretch (fitted to what is in view): colour over everything,
+            // "Bright" over the snow and ice only, "Shadow" over the dark part only.
+            el.mode = mk('span', 'display:inline-flex;border:1px solid #999;border-radius:3px;overflow:hidden;');
+            var MODES = [['colour', 'Colour', 'False colour stretched over everything in view'],
+                         ['ice', 'Bright', 'Grey, with the whole scale spent on the bright snow and ice: relief and faint shadow in near-white'],
+                         ['dark', 'Shadow', 'False colour with the whole scale spent on the darkest third of the view: what is hidden in cast shadow. Lit snow and ice go white.']];
+            function paintModes() {
+                Array.prototype.forEach.call(el.mode.children, function (b, i) {
+                    var on = MODES[i][0] === st.mode;
+                    b.style.background = on ? '#333' : '#fff'; b.style.color = on ? '#fff' : '#222';
+                });
+            }
+            MODES.forEach(function (o) {
+                var b = mk('button', 'font-size:12px;padding:3px 9px;border:none;border-right:1px solid #ccc;cursor:pointer;', o[1]);
+                b.type = 'button'; b.title = o[2];
+                b.addEventListener('click', function () {
+                    st.mode = o[0]; st.modesUsed = true; paintModes();
+                    if (st.scenes.length) render();
+                });
+                el.mode.appendChild(b);
             });
-            el.mode.title = 'Ice detail spends the whole grey scale on the bright snow and ice, to bring out relief and shadow in near-white';
-            el.mode.addEventListener('change', function () { st.mode = el.mode.value; if (st.scenes.length) render(); });
+            paintModes();
             el.go = btn('Find scenes', 'List every scene over the map centre and start looking in the range given', function () { find(false); });
             bar.appendChild(mk('span', '', 'At')); bar.appendChild(el.where);
             bar.appendChild(mk('span', '', 'about')); bar.appendChild(el.year);

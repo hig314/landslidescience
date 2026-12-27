@@ -52,7 +52,12 @@ and a copyable line naming the two scene ids.
   of them as possible, and where several steps tie the likely pair spans all
   of them (`bounds()` in `bracket.js`). The search narrows the likely pair;
   the result line and the copyable record give both.
-- **Two renderings of a chip** (`m=` on the chip route). *False colour* is a
+- **Three renderings of a chip** (`m=` on the chip route; *Colour / Bright /
+  Shadow* in the panel's toolbar; all are local stretches, fitted to what is
+  in view). *Shadow* (`_render_dark`, added 2026-12-26) is false colour equalised over the darkest
+  35 % of the view, so cast shadow is spread over the whole scale and lit
+  snow clips to white. Once the editor has switched rendering, all three of
+  the middle image are fetched ahead. *False colour* is a
   per-band percentile stretch over everything in view, so snow and ice sit in
   the top few levels. *Ice detail* (`_render_ice`) is grey, with the scale
   equalised over the bright half of the picture only, in whichever of NIR and
