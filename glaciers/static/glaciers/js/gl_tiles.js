@@ -232,9 +232,10 @@ window.GLTiles = (function () {
             go(next(S.frame, 1));
         }
 
-        api.ready = fetch(opts.base + 'manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+        function load() { return fetch(opts.base + 'manifest.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
             if (!m || !m.tiles) return false;
             M = api.M = m;
+            byLevel = {}; scenes = {}; both = {};
             tbase = m.tile_base || (opts.base + 't/');
             var seen = {};
             Object.keys(m.tiles).forEach(function (k) {
@@ -247,7 +248,18 @@ window.GLTiles = (function () {
             });
             levels = Object.keys(byLevel).map(Number).sort(function (a, b) { return a - b; });
             return true;
-        }).catch(function () { return false; });
+        }).catch(function () { return false; }); }
+        api.ready = load();
+        // the manifest again, after a build added tiles; what is playing goes on from its month
+        api.reload = function () {
+            return load().then(function (ok) {
+                if (ok && S.attached) {
+                    var f = S.frame, p = S.playing;
+                    api.detach(); api.attach(); go(f); api.play(p);
+                }
+                return ok;
+            });
+        };
         api.has = function (scene) { return !!scenes[scene]; };
         api.attach = function () {
             if (!M || S.attached) return;

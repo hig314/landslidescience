@@ -1434,6 +1434,79 @@ What still plays in a popup:
 of our builds in the same direction, its own frames cannot be seen in the
 overlap (about 24 exports).
 
+## Amalia Glacier, Chile: a timelapse outside Alaska (2026-12-26, dev only)
+
+Two builds, tiles only: **no `glacier_videos` row**, because `s1_videos built`
+needs a flow line and the network and RGI table are Alaska only. The map's
+Timelapse button works from the tile manifest alone. No faces, no retreat plot.
+
+| Build | Frame | Track | Months |
+|---|---|---|---|
+| `amalia_desc` | 18 x 14 km at -50.935, -73.65 | desc 112 | 83, 2015-05 to 2026-11; none 2022-01 to 2025-02 |
+| `amalia_asc` (`--rel 106 --min-valid 0.6`) | 11 x 8 km at -50.935, -73.69 | asc 106 | 84, 2017-02 to 2026-07; none 2019-06 to 2020-05, 2022-01 to 2023-03 |
+
+Track 106 ends about 2 km behind the front (black beyond), but it is the
+one with images through 2023-24.
+
+They are listed in `data/glaciers/s1_tiles_src/extra.json` (next section), so
+a full tile run keeps them. 35 tiles, 68 MB, in `out_anchor` and the dev copy; not on R2.
+
+## Create timelapse: a build asked for from the map (2026-12-26, dev only)
+
+Hig, 2026-12-26: where no timelapse covers the view, the *Timelapse* button
+becomes *Create timelapse* and starts a run for the view, with a clear
+warning for a giant area. Editors only; everyone else keeps the greyed-out
+button.
+
+**The parts.** The container cannot build (no ffmpeg or OpenCV, no Nunatak),
+so the page only queues.
+- `gl_create.js`: the panel. The frame is the view less 3% a side, drawn
+  dashed; size, time and disk follow the map as it moves. The button shows
+  the progress of a build in view. When one finishes, `GLTiles.reload()`
+  reads the manifest again, so no page reload is needed.
+- `glaciers/timelapse_jobs.py`: the queue (one JSON file a job in
+  `data/glaciers/s1_jobs/`), the checks, and **the size limits**: a warning
+  and a box to tick above 200 km2, refused above 400 km2, at most 5 waiting.
+  `GLACIER_BUILD_ON` (default on in dev, off in production).
+- `tools/glaciers/s1_build/worker.py`: does the work, one job at a time.
+  **It must be running on the workstation**; the panel says when it is not:
+
+      caffeinate -i -s /opt/anaconda3/bin/python tools/glaciers/s1_build/worker.py
+
+  It picks the best pass in each look direction, runs `build.py` for each,
+  cuts the tiles and copies them to the dev site. Not to R2. An interrupted
+  job goes on from its fetched scenes when the worker starts again. Logs:
+  `/Volumes/Nunatak/glacier_s1_build/logs/job_<id>.log`.
+
+**Adding to a tile set: `tiles.py --near`, not `--only`.** `--only` draws a
+tile from the named sources alone, so a coarse tile shared with a neighbour
+lost the neighbour. `--near` brings in every source that shares a tile, recuts
+only those tiles, and stops if a scene already in one is not among its
+sources. Checked at Tyndall, Columbia and Guyot: nothing to recut, so it
+reproduces the full run's signatures.
+
+**`extra.json`** (beside `sources.json`) lists builds that are not
+`glacier_videos` rows; `tiles.py` adds it to whatever `--sources` gives.
+
+**Limits to know.**
+- Builds end at the tile set's last month (2026-11 now). A later month
+  lengthens the clock for every tile, which takes a full recut.
+- The button offers a build only where *nothing* covers any of the view. Next
+  to an existing timelapse, zoom or pan until it is out of view.
+- No database row, so no footprint box, product images, faces or flow line.
+- Nothing deletes a build from the page.
+
+Tested 2026-12-26: Grey Glacier, 63 km2, both directions, 502 scenes, 10.3
+minutes; a cancel while queued and while fetching.
+
+**Hig's first build played nothing (2026-12-26, fixed).** The build was good;
+the manifest was a 500. Docker Desktop: when the host renames a new file over
+an old one, a running container process still sees the name but cannot open it
+until the directory is listed again. `videos.on_disk()` lists and retries;
+anything the dev server reads that a host tool replaces should go through it.
+The page also played its old manifest without a word: *Play* now rereads it
+when the build is not in it, and says so if it still is not.
+
 ## Texture: ice against water (`faces.py --texture`, 2026-11-27)
 
 Hig, 2026-11-27: the glacier's texture differs from the water's; explore

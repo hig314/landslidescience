@@ -26,7 +26,7 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirec
 from django.shortcuts import render
 from django.views.decorators.http import require_POST, require_safe
 
-from . import sources
+from . import sources, timelapse_jobs
 
 DATA_DIR = Path(settings.BASE_DIR) / 'data' / 'glaciers'
 
@@ -80,6 +80,7 @@ def home(request):
         'static_v': _static_v(),
         'catalog_json': json.dumps(_catalog()),
         'experimental': experimental_enabled(),
+        'timelapse_build': timelapse_jobs.BUILD_ON,
     })
 
 

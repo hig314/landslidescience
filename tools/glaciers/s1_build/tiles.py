@@ -1,6 +1,10 @@
 """Video tiles of every placed Sentinel-1 timelapse, on the one shared grid.
 
-    tiles.py --sources data/glaciers/s1_tiles_src/sources.json [--only NAME ...] [--jobs 4]
+    tiles.py --sources data/glaciers/s1_tiles_src/sources.json [--near NAME ...] [--jobs 4]
+
+To add a build to an existing set use --near, not --only: --only draws the
+tiles it cuts from the named sources alone, so a coarse tile shared with a
+neighbour loses the neighbour.
 
 docs/GLACIERS.md "Tiled timelapse". The grid is the web map's own: 512 px
 tiles at zoom 12 are 19.1 Web-Mercator m per pixel, which is 9.2 m on the
@@ -317,6 +321,24 @@ def prefer(man):
     return len(both)
 
 
+def near_rows(rows, names, min_z):
+    """The source rows that could share a tile with the named builds: those in the same coarsest tile, the
+    same way round. Judged from the rows' bounds, padded 1 km (an export can be moved by its anchor)."""
+    def cells(r):
+        b = r.get('bounds_3857')
+        if not b:
+            w, s, e, n = r['bounds']
+            my = lambda la: R * np.log(np.tan(np.pi / 4 + np.radians(la) / 2))
+            b = (np.radians(w) * R, my(s), np.radians(e) * R, my(n))
+        size = TS * res(min_z)
+        xs = range(int((b[0] - 1000 + HALF) // size), int((b[2] + 1000 + HALF) // size) + 1)
+        ys = range(int((HALF - b[3] - 1000) // size), int((HALF - b[1] + 1000) // size) + 1)
+        return {(r['dir'][0], x, y) for x in xs for y in ys}
+    rows = [r for r in rows if r.get('dir') and (r.get('bounds_3857') or r.get('bounds'))]
+    want = set().union(*[cells(r) for r in rows if r.get('build') in names] or [set()])
+    return [r for r in rows if cells(r) & want]
+
+
 # ---------------------------------------------------------------- cutting
 def cut_batch(job):
     """Encode one batch of tiles. job = (out dir, [tile], {source index: Source}, n frames)."""
@@ -372,6 +394,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--sources', required=True, help='from `manage.py s1_videos tilesrc`')
     ap.add_argument('--only', nargs='*', help='sources (build name, or v<file stem>, or video id) to limit the run to')
+    ap.add_argument('--near', nargs='*', help='add these builds to the set in --out: every source sharing a tile with them is drawn '
+                    'too, only those tiles are cut, and the rest of the manifest is left alone (worker.py)')
+    ap.add_argument('--changed', help='with --near: write {"src": [files cut], "removed": [keys]} here')
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--min-z', type=int, default=8)
     ap.add_argument('--crf', type=int, default=20)
@@ -380,6 +405,17 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     rows = json.load(open(a.sources))
+    # builds that are not glacier_videos rows (outside Alaska, or made from the page: worker.py) are listed
+    # beside the database's list, so a full run keeps them
+    ex = os.path.join(os.path.dirname(os.path.abspath(a.sources)), 'extra.json')
+    if os.path.exists(ex) and os.path.abspath(a.sources) != ex:
+        have = {r.get('build') for r in rows if r.get('build')}
+        rows += [r for r in json.load(open(ex)) if r['build'] not in have]
+    man0 = None
+    if a.near:
+        man0 = json.load(open(os.path.join(a.out, 'manifest.json')))
+        rows = near_rows(rows, a.near, a.min_z)
+
     if a.only:
         rows = [r for r in rows if str(r['id']) in a.only or r.get('build') in a.only
                 or 'v' + os.path.splitext(r['file'])[0] in a.only]
@@ -390,6 +426,22 @@ def main():
     sources = [s for s in sources if s.ok]
     n = max(s.real[-1] for s in sources) + 1
     tiles = plan(sources, a.min_z)
+    bases = set()
+    if a.near:
+        if n > man0['n']:
+            raise SystemExit('a month past the set\'s clock (%s): build with --end %s, or recut everything' % (
+                month_of(n - 1), month_of(man0['n'] - 1)))
+        n = man0['n']
+        base = lambda k: k.split('-')[0]                 # all the pieces of a tile go together: their numbers can shift
+        named = {s.name for s in sources if s.build in a.near}
+        if named != set(a.near):
+            raise SystemExit('not among the sources, or no stack.npz: %s' % ', '.join(sorted(set(a.near) - named)))
+        bases = {base(k) for k, t in tiles.items() if any(sources[si].name in named for si, _ in t['parts'])}
+        tiles = {k: t for k, t in tiles.items() if base(k) in bases}
+        lost = {s for k, t in man0['tiles'].items() if base(k) in bases for s in t['scenes']} - {s.name for s in sources}
+        if lost:
+            raise SystemExit('these scenes are in the tiles to be recut but not among the usable sources '
+                             '(rerun tilesrc?): %s' % ', '.join(sorted(lost)))
     dp = os.path.join(a.out, 'done.json')
     done = json.load(open(dp)) if os.path.exists(dp) else {}
     todo = [t for k, t in tiles.items() if done.get(k) != '%s:%d' % (t['sig'], n) or not os.path.exists(os.path.join(a.out, k + '.mp4'))]
@@ -423,7 +475,10 @@ def main():
             print('  %d / %d tiles, %.0f MB, %.0f s' % (cut, len(todo), total / 1e6, time.time() - t0), flush=True)
     # the manifest describes every tile the sources given make; with --only it is merged into the one there
     mp = os.path.join(a.out, 'manifest.json')
-    man = json.load(open(mp)) if a.only and os.path.exists(mp) else {'tiles': {}, 'scenes': {}}
+    man = json.load(open(mp)) if (a.only or a.near) and os.path.exists(mp) else {'tiles': {}, 'scenes': {}}
+    old = [k for k in man['tiles'] if k.split('-')[0] in bases]
+    for k in old:
+        del man['tiles'][k]
     man.update({'epoch': EPOCH, 'fps': FPS, 'tile': TS, 'z0': Z0, 'version': VERSION, 'built': time.strftime('%Y-%m-%dT%H:%M:%S')})
     man['n'] = max(n, man.get('n', 0))
     for s in sources:
@@ -433,6 +488,8 @@ def main():
         man['tiles'][k] = entry(t, sources, n)
     nb = prefer(man)
     json.dump(man, open(mp + '.part', 'w')); os.replace(mp + '.part', mp)
+    if a.near and a.changed:
+        json.dump({'src': [man['tiles'][k]['src'] for k in tiles], 'removed': [k for k in old if k not in tiles]}, open(a.changed, 'w'))
     print('manifest: %d tiles (%d places seen both ways), %d frames' % (len(man['tiles']), nb, man['n']))
 
 

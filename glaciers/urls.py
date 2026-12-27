@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import network, videos, views
+from . import network, timelapse_jobs, videos, views
 
 app_name = 'glaciers'
 
@@ -39,6 +39,10 @@ urlpatterns = [
     path('timelapse/', videos.timelapse, name='timelapse'),
     path('timelapse/manifest.json', videos.tile_manifest, name='tile_manifest'),
     re_path(r'^timelapse/t/(?P<d>[ad])/(?P<z>\d{1,2})/(?P<x>\d{1,6})/(?P<y>\d{1,6}(?:-\d{1,2})?)\.mp4$', videos.serve_tile, name='tile_video'),
+    # "Create timelapse": builds asked for from the map (glaciers/timelapse_jobs.py)
+    path('timelapse/jobs/', timelapse_jobs.api_jobs, name='timelapse_jobs'),
+    path('timelapse/jobs/create/', timelapse_jobs.api_create, name='timelapse_create'),
+    re_path(r'^timelapse/jobs/(?P<jid>\d{14}_[0-9a-f]{4})/cancel/$', timelapse_jobs.api_cancel, name='timelapse_cancel'),
     # NISAR (L-band), its own tile set and clock (tools/glaciers/nisar_build/)
     path('timelapse/nisar/manifest.json', videos.tile_manifest, {'layer': 'nisar'}, name='tile_manifest_nisar'),
     re_path(r'^timelapse/nisar/t/(?P<d>[ad])/(?P<z>\d{1,2})/(?P<x>\d{1,6})/(?P<y>\d{1,6}(?:-\d{1,2})?)\.mp4$', videos.serve_tile,

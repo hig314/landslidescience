@@ -680,6 +680,22 @@ TILE_SETS = {
 _MAN = {}
 
 
+def on_disk(path):
+    """path.is_file(), and the file can really be opened. Docker Desktop on the Mac: when the host replaces a
+    file by renaming another over it (the tile builder, the build queue), a running container process goes on
+    seeing the name but open() says there is no such file, until the directory is listed again. That was the
+    first timelapse made from the page playing nothing: every manifest request a 500 (2026-12-26)."""
+    if not path.is_file():
+        return False
+    for k in range(2):
+        try:
+            path.open('rb').close()
+            return True
+        except FileNotFoundError:
+            os.listdir(path.parent)
+    return False
+
+
 def _r2_manifest(layer='s1'):
     import time
     c = _MAN.setdefault(layer, {'t': 0.0, 'body': None})
@@ -702,7 +718,7 @@ def tile_manifest(request, layer='s1'):
         return HttpResponseNotFound()
     ts = TILE_SETS[layer]
     p = ts['dir'] / 'manifest.json'
-    local = p.is_file()
+    local = on_disk(p)
     body = p.read_bytes() if local else _r2_manifest(layer)
     if body is None:
         return HttpResponseNotFound()
@@ -719,7 +735,7 @@ def tile_manifest(request, layer='s1'):
 def serve_tile(request, d, z, x, y, layer='s1'):
     rel = '%s/%d/%d/%s.mp4' % (d, int(z), int(x), y)                # y may carry a piece number, '1186-1'
     path = TILE_SETS[layer]['dir'] / rel
-    if path.is_file():
+    if on_disk(path):
         return _ranged(request, path, 'video/mp4', cache='no-cache')
     if not TILES_ON:
         return HttpResponseNotFound()

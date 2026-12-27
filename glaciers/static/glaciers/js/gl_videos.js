@@ -349,6 +349,7 @@ window.GLVideos = (function () {
         TL.play(keep ? keep.playing : true);
         ovPanel();
     }
+    var known = false;                      // the tile manifests and the video list have answered
     function mapBtn() {
         if (!map) return;
         if (!tlBtn) {
@@ -359,15 +360,25 @@ window.GLVideos = (function () {
                 if (TLS && TLS.M && TLS.covers()) { OV.sensor = 's1'; return showTimelapse(); }
                 if (TLN && TLN.M && TLN.covers()) { OV.sensor = 'nisar'; return showTimelapse(); }
                 var v = videoInView();
-                if (v) showOverlay(v.id, 'video', false);
+                if (v) return showOverlay(v.id, 'video', false);
+                if (window.GLCreate && window.GLCreate.enabled()) window.GLCreate.open();
             });
             map.on('moveend', mapBtn);
         }
         var open = OV.id != null || OV.map;
         var can = (TLS && TLS.M && TLS.covers()) || (TLN && TLN.M && TLN.covers()) || !!videoInView();
-        tlBtn.style.display = (open || !visible()) ? 'none' : '';
-        tlBtn.disabled = !can;
+        // Nothing here to play: an editor can have one built (gl_create.js; Hig,
+        // 2026-12-26). Not until what exists is known, or the button would
+        // offer to build what is there.
+        var gc = window.GLCreate, make = !can && known && !!gc && gc.enabled(), job = make ? gc.jobInView() : null;
+        if (gc && gc.isOpen() && (open || !visible())) gc.close();
+        tlBtn.style.display = (open || !visible() || (gc && gc.isOpen())) ? 'none' : '';
+        tlBtn.disabled = !can && !make;
+        tlBtn.textContent = job ? (job.state === 'running' ? 'Building timelapse… ' + Math.round((job.progress || 0) * 100) + '%' : 'Timelapse queued')
+                          : make ? '＋ Create timelapse' : '▶ Timelapse';
         tlBtn.title = can ? 'Play the satellite radar timelapse of this view on the map'
+                    : job ? 'A timelapse of this view is being built: see how it is going'
+                    : make ? 'No radar timelapse covers this view: build one'
                           : 'No radar timelapse covers this view';
     }
     // One frame on or back, paused, landing mid-frame. Earth Engine exports
@@ -839,7 +850,11 @@ window.GLVideos = (function () {
             }
         });
         if (CFG.editor && $('nv-panel')) wireEditor();
-        load().then(function (d) {
+        var listed = load();
+        Promise.all([TLS && TLS.ready, TLN && TLN.ready, listed]).then(function () { known = true; mapBtn(); });
+        if (window.GLCreate) window.GLCreate.init({ GL: GL, map: map, onChange: mapBtn, onPlay: playJob,
+                                                    onDone: function () { return TLS ? TLS.reload() : Promise.resolve(false); } });
+        listed.then(function (d) {
             if (d && el.kind) {
                 el.kind.innerHTML = d.kinds.map(function (k) { return '<option value="' + k.id + '">' + esc(k.label) + '</option>'; }).join('');
             }
@@ -867,6 +882,30 @@ window.GLVideos = (function () {
     function sceneOf(v) {
         if (v.georef.build) return v.georef.build;
         return 'v' + (v.src || '').split('/').pop().replace(/\.[^.]+$/, '');
+    }
+    // The same over a build that is no video's (gl_create.js: a job of the
+    // queue). Its tiles may be newer than the manifest in hand: read it again
+    // then. Resolves false, and plays nothing, where they are still not there.
+    function playJob(j) {
+        function there() { return !!(TLS && TLS.M) && (j.builds || []).some(function (n) { return TLS.has(n); }); }
+        if (!TLS) return Promise.resolve(false);
+        return (there() ? Promise.resolve(true) : TLS.reload()).then(function () {
+            if (!there()) return false;
+            playArea(j.frame.bounds);
+            return true;
+        });
+    }
+    function playArea(q) {
+        var done = false;
+        function go() {
+            if (done) return;
+            done = true;
+            OV.sensor = 's1';
+            if (TLS && TLS.M) showTimelapse();
+        }
+        map.once('moveend', go);
+        setTimeout(go, 1200);
+        map.fitBounds([[q[0], q[1]], [q[2], q[3]]], { padding: 30, duration: 800 });
     }
     function playHere(id, month) {
         var v = byId[id];

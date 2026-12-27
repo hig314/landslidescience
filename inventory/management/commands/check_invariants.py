@@ -24,7 +24,8 @@ CODE checks (exit status 1 if any fails):
      (gl_retreat.js) are the epochs the tile builder packs, in the same order.
      A mismatch there shows the wrong year's ice with nothing to say so. Also
      that the network editing panel offers the line kinds and face bases the
-     server accepts.
+     server accepts, and that worker.py's size limit for timelapse builds
+     is timelapse_jobs.LIMITS's.
   6c. /inventory/: every data-ctl id in home.html is in embed_ui.js CTL, and
       every CTL id is on a control (or is one the page does not write).
   6b. /lidar/compare/: every data-ctl id on a control is in the page's CTL
@@ -219,6 +220,11 @@ def check_glacier_sources():
     offered = set(re.findall(r'<option>([a-z]+)</option>', m.group(1))) if m else set()
     if offered != set(gn.BASES) - {''}:
         fails.append(f'face "read from" values: the panel offers {sorted(offered)}, network.BASES has {sorted(set(gn.BASES) - {""})}')
+    # The size limit of a build asked for from the map: the worker runs outside the container and keeps its own copy.
+    from glaciers import timelapse_jobs as tj
+    m = re.search(r'^MAX_KM2 = (\d+)', (base / 'tools/glaciers/s1_build/worker.py').read_text(encoding='utf-8'), re.M)
+    if not m or int(m.group(1)) != tj.LIMITS['max_km2']:
+        fails.append(f'timelapse size limit: timelapse_jobs.LIMITS says {tj.LIMITS["max_km2"]}, worker.py MAX_KM2 {m and m.group(1)}')
     return fails, []
 
 
