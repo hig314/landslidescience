@@ -197,9 +197,15 @@
             v.lon = +((st.pt.lon + m.lon) / 2).toFixed(4);
             return v;
         }
+        // VV and VH are radar-only renderings: an optical scene stays in colour
+        function chipMode(s) {
+            var m = st.mode;
+            if ((m === 'vv' || m === 'vh') && s.c !== S1) m = 'colour';
+            return m !== 'colour' ? '&m=' + m : '';
+        }
         function chipUrl(s, v) {
             return API_BASE + 'api/bracket/chip/?c=' + encodeURIComponent(s.c) + '&s=' + encodeURIComponent(s.s) +
-                   '&lat=' + v.lat + '&lon=' + v.lon + '&half=' + v.half + (st.mode !== 'colour' ? '&m=' + st.mode : '');
+                   '&lat=' + v.lat + '&lon=' + v.lon + '&half=' + v.half + chipMode(s);
         }
         // The server answers 202 until its background read has finished.
         function loadChip(url, cb) {
@@ -651,7 +657,7 @@
                 el.mid.foot.appendChild(btn('Add to map', 'Fetch a 12 km window of this scene as an imagery layer, whatever its answer: for tracing', function () { addToMap([mid]); }));
                 if (st.modesUsed) {
                     var vv = viewFor(st.frame), keep = st.mode;
-                    ['colour', 'ice', 'dark'].forEach(function (m) { st.mode = m; loadChip(chipUrl(mid, vv)); });
+                    (mid.c === S1 ? ['colour', 'vv', 'vh'] : ['colour', 'ice', 'dark']).forEach(function (m) { st.mode = m; loadChip(chipUrl(mid, vv)); });
                     st.mode = keep;
                 }
                 if (st.prev) {
@@ -1069,7 +1075,9 @@
             el.mode = mk('span', 'display:inline-flex;border:1px solid #999;border-radius:3px;overflow:hidden;');
             var MODES = [['colour', 'Colour', 'False colour stretched over everything in view'],
                          ['ice', 'Bright', 'Grey, with the whole scale spent on the bright snow and ice: relief and faint shadow in near-white'],
-                         ['dark', 'Shadow', 'False colour with the whole scale spent on the darkest third of the view: what is hidden in cast shadow. Lit snow and ice go white.']];
+                         ['dark', 'Shadow', 'False colour with the whole scale spent on the darkest third of the view: what is hidden in cast shadow. Lit snow and ice go white.'],
+                         ['vv', 'VV', 'Radar scenes only: the co-polarised band alone, in grey (optical scenes stay in colour). A slide can show in one polarisation and not the other.'],
+                         ['vh', 'VH', 'Radar scenes only: the cross-polarised band alone, in grey (optical scenes stay in colour). Rough debris often stands out more here.']];
             function paintModes() {
                 Array.prototype.forEach.call(el.mode.children, function (b, i) {
                     var on = MODES[i][0] === st.mode;

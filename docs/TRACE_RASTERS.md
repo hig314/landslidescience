@@ -110,6 +110,9 @@ and a copyable line naming the two scene ids.
   still fitted to the view). A radar scene ranks as clear with a small
   penalty, so a clear optical scene of about the same date is asked first;
   the season filter does not apply to it; the clarity survey skips it.
+  *VV* and *VH* in the rendering buttons show one polarisation alone in
+  grey at its fixed range (radar scenes only; optical ones stay in colour):
+  a slide can show in one and not the other, and the composite mixes them.
   Each scene shows its orbit ("desc 131"): scenes of different orbits have
   different layover and shadow and should not be compared, which the panel
   states but does not enforce. *Optical + radar / Optical only / Radar only*

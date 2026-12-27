@@ -41,7 +41,7 @@ from .models import TraceRaster
 
 CHIP_DIR = settings.BASE_DIR / 'data' / 'bracket_chips'
 CHIP_MAX_PX = 400
-CHIP_MODES = ('colour', 'ice', 'dark')
+CHIP_MODES = ('colour', 'ice', 'dark', 'vv', 'vh')     # the last two: radar only, one polarisation in grey
 CHIP_HALF_RANGE = (500.0, 12000.0)
 S1_COLLECTION = sentinel1.COLLECTION
 CHIP_KEEP = 1500                 # files; the oldest go first (~0.1 MB each; the droplet's disk is small)
@@ -229,7 +229,17 @@ def _render_chip(collection, scene, lat, lon, half, mode='colour'):
         valid = arr[-1] > 0
     frac = float(valid.mean())
     rgb = np.zeros((3,) + arr.shape[1:], 'uint8')
-    if frac > 0.02 and comp == 'radar' and mode == 'colour':
+    if mode in ('vv', 'vh') and comp != 'radar':
+        mode = 'colour'
+    if frac > 0.02 and comp == 'radar' and mode in ('vv', 'vh'):
+        # One polarisation alone, in grey, at its fixed range. A slide can show
+        # in the cross-polarised band and not the co-polarised one, or the
+        # reverse, and the colour composite mixes them.
+        i = 0 if mode == 'vv' else 1
+        lo, hi = sentinel1.RANGES[i]
+        g = np.where(valid, 1 + 254 * np.clip((arr[i] - lo) / (hi - lo), 0, 1), 0).astype('uint8')
+        rgb = np.stack([g, g, g])
+    elif frac > 0.02 and comp == 'radar' and mode == 'colour':
         rgb = sentinel1.composite(arr, valid)
     elif frac > 0.02 and mode == 'ice':
         rgb = _render_ice(arr, valid)
