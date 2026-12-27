@@ -29,6 +29,11 @@ automatic part can and cannot do: docs/TRACE_RASTERS.md, last section.
   with it went to production the same evening: Buckskin Glacier (#1722,
   1994-09-09 to 1995-08-04) and Jarvis Glacier (#1723, 2007-09-07 to
   2008-04-18). Recipe: docs/RECORDS.md, "Copying records mapped on dev".
+  Two more the same way a few hours later: Suicide Basin upper (#1725,
+  2009-09-14 to 2010-02-22) and Ferebee Glacier (#1726, 2014-05-15 to
+  2014-06-15).
+- Sentinel-1 radar scenes, Shadow rendering and zoom to 24 km deployed the
+  same night (237e9e5, 686bb05).
 
 **Shipped 2026-12-26: a sea mask for Mapterhorn, so land below sea level is
 drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
