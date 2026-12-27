@@ -16,6 +16,9 @@
  * the search never acts on them. Until a scene has a score, its scene cloud cover nudges the
  * order instead (Landsat's cloud flag calls clean glacier ice cloud, so nothing is rejected on it).
  *
+ * Sentinel-1 radar (2014 on, inventory/sentinel1.py) is in the same list: never cloudy, usable in
+ * winter, drawn in fixed colours. Scenes of different orbits are not comparable; the orbit is shown.
+ *
  * Debris on a glacier moves. Clicking a chip where the debris is seen records "it was here on
  * this date"; chips for earlier dates are then framed on the stretch between the point the
  * search started from and that mark, which is where the debris has to be.
@@ -28,6 +31,8 @@
     'use strict';
 
     var S2 = 'sentinel-2-l1c';
+    var S1 = 'sentinel-1-rtc';       // radar: no cloud, no season, but only comparable within one orbit
+    var HALVES = [750, 1500, 3000, 6000, 12000];
     var SEASONS = [
         ['0615', '1005', 'Jun 15 – Oct 5 (least snow)'],
         ['0501', '1031', 'May – Oct'],
@@ -61,7 +66,7 @@
         var st = { pt: null, half: 3000, season: 0, scenes: [], lo: null, hi: null,
                    cur: null, marks: [], history: [], start: '', end: '',
                    queue: [], survey: null, hints: [], refined: {}, run: 0,
-                   flo: null, fhi: null, contra: false, mode: 'colour', record: null,
+                   flo: null, fhi: null, contra: false, mode: 'colour', record: null, sources: 'both',
                    show: null, prev: null, frame: null, tlYears: {} };
         var Q_CLEAR = 0.6, Q_FAIR = 0.4;
         var panel = null, fp = null, el = {};
@@ -83,10 +88,19 @@
         function days(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
         function sensor(s) {
             if (s.c === S2) return 'Sentinel-2';
+            if (s.c === S1) return 'Sentinel-1 radar' + (s.o ? ' · orbit ' + s.o : '');
             var n = (s.p || '').split('-').pop();
             return 'Landsat ' + n + (s.c === 'landsat-c2-l1' ? ' MSS (60 m)' : '');
         }
+        function sourceOK(s) {
+            return st.sources === 'both' || (st.sources === 'radar') === (s.c === S1);
+        }
+        // Eligible to be offered: of a chosen source, and (optical only) in the
+        // chosen months. Radar has no season: it works in the dark and through
+        // dry snow, which is much of why it is here.
         function inSeason(s) {
+            if (!sourceOK(s)) return false;
+            if (s.c === S1) return true;
             var md = s.d.slice(5, 7) + s.d.slice(8, 10), w = SEASONS[st.season];
             return md >= w[0] && md <= w[1];
         }
@@ -109,13 +123,16 @@
         function offSeason() {
             var a = st.flo || st.lo, b = st.fhi || st.hi;
             if (!a || !b) return [];
-            return st.scenes.filter(function (s) { return !s.label && !inSeason(s) && s.d > a.d && s.d < b.d; });
+            return st.scenes.filter(function (s) { return !s.label && sourceOK(s) && !inSeason(s) && s.d > a.d && s.d < b.d; });
         }
         function cloud(s) { return s.cc == null ? 50 : s.cc; }
         // 0 clear, 1 fair, 2 not scored yet, 3 scored and poor
-        function tier(s) { return s.q == null ? 2 : (s.q >= Q_CLEAR ? 0 : (s.q >= Q_FAIR ? 1 : 3)); }
-        function grade(s) { return s.q == null ? '' : ['clear', 'fair', '', 'unclear'][tier(s)]; }
-        function doubt(s) { return s.q == null ? 0.3 * cloud(s) / 100 : 0.5 * (1 - Math.max(s.q, 0)); }
+        // A radar scene is never cloudy, so it ranks with the clear ones; it is
+        // given a little doubt so that a clear optical scene of about the same
+        // date, which is easier to read, is asked first.
+        function tier(s) { return s.c === S1 ? 0 : (s.q == null ? 2 : (s.q >= Q_CLEAR ? 0 : (s.q >= Q_FAIR ? 1 : 3))); }
+        function grade(s) { return s.c === S1 ? 'no cloud' : (s.q == null ? '' : ['clear', 'fair', '', 'unclear'][tier(s)]); }
+        function doubt(s) { return s.c === S1 ? 0.2 : (s.q == null ? 0.3 * cloud(s) / 100 : 0.5 * (1 - Math.max(s.q, 0))); }
         function pick(lo, hi) {
             var all = st.scenes.filter(function (s) {
                 return !s.label && inSeason(s) && (!lo || s.d > lo.d) && (!hi || s.d < hi.d);
@@ -368,7 +385,7 @@
         function jumpClear(dir) {
             var from = st.cur ? st.cur.d : (dir < 0 ? '9999' : '0000');
             var c = st.scenes.filter(function (s) {
-                return !s.label && tier(s) === 0 && (dir < 0 ? s.d < from : s.d > from);
+                return !s.label && sourceOK(s) && tier(s) === 0 && (dir < 0 ? s.d < from : s.d > from);
             });
             if (!c.length) { el.note.style.color = '#777'; el.note.textContent = 'No clear unjudged scene ' + (dir < 0 ? 'before' : 'after') + ' this one' + (st.survey && st.survey.busy ? ' yet: the automatic pass is still running.' : '.'); return; }
             st.cur = dir < 0 ? c[c.length - 1] : c[0];
@@ -805,7 +822,7 @@
             if (!st.lo || !st.hi || st.lo.d >= st.hi.d || !st.survey || !st.survey.key || st.survey.busy) return;
             var k = st.lo.d + '|' + st.hi.d;
             if (st.refined[k]) return;
-            var un = pool().filter(function (s) { return s.q == null && (s.sun == null || s.sun >= 8); });
+            var un = pool().filter(function (s) { return s.c !== S1 && s.q == null && (s.sun == null || s.sun >= 8); });
             if (!un.length || un.length > 160) return;
             st.refined[k] = true;
             surveyStart({ refine: [st.lo.d, st.hi.d] }, function () {
@@ -841,7 +858,7 @@
                 // the pair travels with the layer, so the "before" date is not lost with the panel
                 if (st.lo && st.hi && !st.contra) body.bracket = [st.lo.d, st.hi.d];
                 if (s.c === S2) { url = 'api/sentinel/add/'; body.date = s.d; body.level = 'l1c'; body.render = 'nrg'; }
-                else { url = 'api/bracket/add/'; body.collection = s.c; body.composite = 'swir'; }
+                else { url = 'api/bracket/add/'; body.collection = s.c; if (s.c !== S1) body.composite = 'swir'; }
                 fetch(API_BASE + url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': window.CSRF_TOKEN },
@@ -1020,12 +1037,32 @@
                 if (st.scenes.length) { save(); render(); }
             });
             el.half = mk('select', inp);
-            [[750, '1.5 km view'], [1500, '3 km view'], [3000, '6 km view'], [6000, '12 km view']].forEach(function (o) {
+            [[750, '1.5 km view'], [1500, '3 km view'], [3000, '6 km view'], [6000, '12 km view'], [12000, '24 km view']].forEach(function (o) {
                 var op = mk('option', '', o[1]); op.value = o[0]; el.half.appendChild(op);
             });
             el.half.value = '1500';
             el.half.title = 'Ground width of each image; changes take effect at once';
             el.half.addEventListener('change', function () { st.half = +el.half.value; if (st.scenes.length) { save(); render(); } });
+            // Step the view out or in by a factor of two; it stays there for
+            // every image until changed again.
+            function zoom(dir) {
+                var i = HALVES.indexOf(+el.half.value) + dir;
+                if (i < 0 || i >= HALVES.length) return;
+                el.half.value = String(HALVES[i]); st.half = HALVES[i];
+                if (st.scenes.length) { save(); render(); }
+            }
+            el.zoomOut = btn('− Zoom out', 'Twice the ground width, for every image, until changed again (up to 24 km)', function () { zoom(1); });
+            el.zoomIn = btn('+ Zoom in', 'Half the ground width (down to 1.5 km)', function () { zoom(-1); });
+            el.sources = mk('select', inp);
+            [['both', 'Optical + radar'], ['optical', 'Optical only'], ['radar', 'Radar only']].forEach(function (o) {
+                var op = mk('option', '', o[1]); op.value = o[0]; el.sources.appendChild(op);
+            });
+            el.sources.title = 'Optical: Landsat and Sentinel-2. Radar: Sentinel-1 (2014 on), which sees through cloud, darkness and dry snow; compare radar scenes of the same orbit only.';
+            el.sources.addEventListener('change', function () {
+                st.sources = el.sources.value;
+                if (st.cur && !inSeason(st.cur)) st.cur = null;
+                if (st.scenes.length) render();
+            });
             // Three renderings of the same pixels, one click apart. Each is a
             // local stretch (fitted to what is in view): colour over everything,
             // "Bright" over the snow and ice only, "Shadow" over the dark part only.
@@ -1054,7 +1091,8 @@
             bar.appendChild(mk('span', '', 'about')); bar.appendChild(el.year);
             bar.appendChild(mk('span', '', 'or from')); bar.appendChild(el.start);
             bar.appendChild(mk('span', '', 'to')); bar.appendChild(el.end);
-            bar.appendChild(el.season); bar.appendChild(el.half); bar.appendChild(el.mode); bar.appendChild(el.go);
+            bar.appendChild(el.season); bar.appendChild(el.sources); bar.appendChild(el.half); bar.appendChild(el.zoomOut); bar.appendChild(el.zoomIn);
+            bar.appendChild(el.mode); bar.appendChild(el.go);
             if (saved() && saved().pt) {
                 bar.appendChild(btn('Resume last', 'Carry on the last search, with its answers', function () { find(true); }));
             }

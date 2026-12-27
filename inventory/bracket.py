@@ -35,7 +35,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST, require_safe
 
-from . import landsat
+from . import landsat, sentinel1
 from .auth import inventory_editor_required
 from .models import TraceRaster
 
@@ -43,6 +43,7 @@ CHIP_DIR = settings.BASE_DIR / 'data' / 'bracket_chips'
 CHIP_MAX_PX = 400
 CHIP_MODES = ('colour', 'ice', 'dark')
 CHIP_HALF_RANGE = (500.0, 12000.0)
+S1_COLLECTION = sentinel1.COLLECTION
 CHIP_KEEP = 1500                 # files; the oldest go first (~0.1 MB each; the droplet's disk is small)
 JOB_FRESH_S = 150                # a .job marker older than this is a dead thread
 ERR_FRESH_S = 600
@@ -98,6 +99,10 @@ def scenes(request):
             out += landsat.scene_rows(feats)
         except Exception as exc:                               # noqa: BLE001
             warnings.append(f'Sentinel-2 search failed: {exc}')
+    try:
+        out += sentinel1.scenes(lon, lat, start, end)
+    except Exception as exc:                                   # noqa: BLE001
+        warnings.append(f'Sentinel-1 search failed: {exc}')
     if not out and warnings:
         return _bad('; '.join(warnings), status=502)
     out.sort(key=lambda s: s['datetime'])
@@ -105,7 +110,7 @@ def scenes(request):
         {'s': s['scene'], 'c': s['collection'], 'd': s['date'],
          'cc': None if s['cloud_cover'] is None else round(s['cloud_cover']),
          'sun': None if s['sun'] is None else round(s['sun']),
-         'p': s['platform']} for s in out]})
+         'p': s['platform'], 'o': s.get('orbit')} for s in out]})
 
 
 # --- chips -------------------------------------------------------------------
@@ -213,12 +218,20 @@ def _render_chip(collection, scene, lat, lon, half, mode='colour'):
     import numpy as np
     from rasterio.io import MemoryFile
 
-    hrefs, comp = _chip_hrefs(collection, scene, mode)
-    arr, _crs, _tr = landsat.read_window(hrefs, lon, lat, half, max_px=CHIP_MAX_PX)
-    valid = arr[-1] > 0
+    if collection == S1_COLLECTION:
+        # radar: decibels, and a fixed colour rendering (see sentinel1.py)
+        arr, valid, _crs, _tr = sentinel1.read_db(sentinel1.item(scene)['assets'], lon, lat, half,
+                                                  max_px=CHIP_MAX_PX)
+        comp = 'radar'
+    else:
+        hrefs, comp = _chip_hrefs(collection, scene, mode)
+        arr, _crs, _tr = landsat.read_window(hrefs, lon, lat, half, max_px=CHIP_MAX_PX)
+        valid = arr[-1] > 0
     frac = float(valid.mean())
     rgb = np.zeros((3,) + arr.shape[1:], 'uint8')
-    if frac > 0.02 and mode == 'ice':
+    if frac > 0.02 and comp == 'radar' and mode == 'colour':
+        rgb = sentinel1.composite(arr, valid)
+    elif frac > 0.02 and mode == 'ice':
         rgb = _render_ice(arr, valid)
     elif frac > 0.02 and mode == 'dark':
         rgb = _render_dark(arr, valid)
@@ -288,7 +301,7 @@ def chip(request):
         return _bad('c, s, lat and lon are required.')
     if mode not in CHIP_MODES:
         return _bad('Unknown chip mode.')
-    if collection not in landsat.COLLECTIONS + (S2_COLLECTION,) or not landsat.SCENE_RE.match(scene):
+    if collection not in landsat.COLLECTIONS + (S2_COLLECTION, S1_COLLECTION) or not landsat.SCENE_RE.match(scene):
         return _bad('Unknown scene.')
     if not CHIP_HALF_RANGE[0] <= half <= CHIP_HALF_RANGE[1]:
         return _bad('Half-width out of range.')
@@ -440,12 +453,27 @@ def landsat_add(request):
         return _bad('lat, lon, scene and collection are required.')
     if not 500 <= half <= SENTINEL_MAX_HALF_M:
         return _bad(f'Half-width must be between 500 m and {SENTINEL_MAX_HALF_M:.0f} m.')
+    radar = collection == S1_COLLECTION
     try:
-        it = landsat.item(collection, scene)
+        it = sentinel1.item(scene) if radar else landsat.item(collection, scene)
     except ValueError:
         return _bad('Unknown scene.')
     except Exception as exc:                                   # noqa: BLE001
         return _bad(f'Scene lookup failed: {exc}', status=502)
+    if radar:
+        note = bracket_note(p.get('bracket'))
+        orbit = f" ({it['orbit']})" if it.get('orbit') else ''
+        row = TraceRaster.objects.create(
+            title=((p.get('title') or '').strip() or f"Sentinel-1 {it['date']}{orbit}")[:200],
+            image_date=datetime.date.fromisoformat(it['date']), render='rgb',
+            public=True, uploaded_by=request.user, status=TraceRaster.STATUS_PROCESSING,
+            source_note=(f"Copernicus Sentinel-1 RTC · {it['scene']}{orbit} · VV, VH, VV−VH" + note)[:300],
+            source_ref={'kind': S1_COLLECTION, 'scene': it['scene'], 'datetime': it['datetime'],
+                        'centre': [lon, lat], 'half_m': half, 'orbit': it.get('orbit'),
+                        'bands': sentinel1.band_names(it['assets']), 'assets': it['assets']})
+        threading.Thread(target=sentinel.process, args=(row.pk,), daemon=True,
+                         name=f'sentinel1-{row.pk}').start()
+        return JsonResponse({'ok': True, 'id': row.pk, 'raster': _row_json(row)})
     bands, comp = landsat.bands_for(it['assets'], p.get('composite') or 'swir')
     if len(bands) < 3:
         return _bad('That scene is missing bands.')

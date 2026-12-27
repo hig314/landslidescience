@@ -213,6 +213,9 @@ def build(row):
         if str(ref.get("kind", "")).startswith("landsat"):
             from . import landsat
             landsat.fetch_window(ref, lon, lat, ref["half_m"], tif)
+        elif str(ref.get("kind", "")).startswith("sentinel-1"):
+            from . import sentinel1
+            sentinel1.fetch_window(ref, lon, lat, ref["half_m"], tif)
         else:
             fetch_window({"assets": ref["assets"]}, lon, lat, ref["half_m"], tif)
         meta = bake(tif, row.pk, row.render)

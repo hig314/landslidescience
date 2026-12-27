@@ -100,6 +100,24 @@ and a copyable line naming the two scene ids.
   the middle card becomes the before / after of the likely pair with that
   toggle. Not done: the per-scene shift the survey measures is not applied
   to chips, so two early (Tier 2) scenes can jump a pixel or three on a flip.
+- **Sentinel-1 radar** (`inventory/sentinel1.py`, added 2026-12-26). In the
+  same scene list from October 2014 (650 scenes over the test site): no
+  cloud, usable in the dark and through dry snow. Planetary Computer's
+  `sentinel-1-rtc`, the collection `tools/glaciers/s1_build` reads. Drawn in
+  **fixed** colours, RGB = VV [-20, 0], VH [-25, -5], VV − VH [1, 15] dB
+  after a 3 × 3 mean in power: the ranges of Hig's timelapses, and the same
+  on every date so a toggle does not shift colour (Bright and Shadow are
+  still fitted to the view). A radar scene ranks as clear with a small
+  penalty, so a clear optical scene of about the same date is asked first;
+  the season filter does not apply to it; the clarity survey skips it.
+  Each scene shows its orbit ("desc 131"): scenes of different orbits have
+  different layover and shadow and should not be compared, which the panel
+  states but does not enforce. *Optical + radar / Optical only / Radar only*
+  in the toolbar. Added to the map it is an 8-bit RGB the baker passes
+  through, so the layer matches the chip.
+- **View width**: *− Zoom out* / *+ Zoom in* step the ground width by two
+  (1.5 to 24 km) for every image until changed again; the select beside
+  them shows and sets the same thing.
 - **Add to map on the middle card** is always there, for whatever scene is
   showing, judged or not: the best image to trace from is often not one of
   the bracketing pair.

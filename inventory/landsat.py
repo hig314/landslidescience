@@ -80,8 +80,18 @@ def stac_search(url, body, max_pages=12):
 
 _FIELDS = {"include": ["id", "collection", "properties.datetime",
                        "properties.eo:cloud_cover", "properties.platform",
-                       "properties.view:sun_elevation"],
+                       "properties.view:sun_elevation",
+                       "properties.sat:orbit_state", "properties.sat:relative_orbit"],
            "exclude": ["assets", "links", "geometry", "bbox", "stac_extensions"]}
+
+
+def orbit_label(p):
+    """Radar only: "desc 131". Scenes of one relative orbit share a viewing
+    geometry and can be compared; others cannot."""
+    state, rel = p.get("sat:orbit_state"), p.get("sat:relative_orbit")
+    if not state or rel is None:
+        return None
+    return f"{'asc' if str(state).startswith('asc') else 'desc'} {rel}"
 
 
 def scene_rows(features):
@@ -95,7 +105,7 @@ def scene_rows(features):
                     "date": dt[:10], "datetime": dt,
                     "cloud_cover": p.get("eo:cloud_cover"),
                     "sun": p.get("view:sun_elevation"),
-                    "platform": p.get("platform")})
+                    "platform": p.get("platform"), "orbit": orbit_label(p)})
     return out
 
 
