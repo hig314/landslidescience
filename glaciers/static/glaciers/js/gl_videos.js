@@ -430,7 +430,7 @@ window.GLVideos = (function () {
         if (!v || !visible()) { ovEl.style.display = 'none'; ovEl.innerHTML = ''; return; }
         ovEl.style.display = '';
         // a placed video's own panel offers its products; the playing is the map timelapse's
-        var opts = v === MAPV ? [] : (OV.tiles || !(TLS && TLS.M) ? [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }] : [])
+        var opts = v === MAPV ? [] : (OV.tiles || !tiled(v) ? [{ id: 'video', label: 'Video', title: 'The timelapse itself, playing in place' }] : [])
             .concat(v.georef.products);
         ovEl.innerHTML =
             '<div class="gv-ovh"><b title="' + esc(v.caption || '') + '">' + esc((v.caption || v.kind_label).slice(0, 40)) + '</b>' +

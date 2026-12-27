@@ -1488,6 +1488,21 @@ reproduces the full run's signatures.
 **`extra.json`** (beside `sources.json`) lists builds that are not
 `glacier_videos` rows; `tiles.py` adds it to whatever `--sources` gives.
 
+**Publishing a build to production (2026-12-26).** Production plays only what
+was chosen, from its own R2 folder `glaciers/s1_tiles_pub/`
+(`GLACIER_TILES_ON=true` and `GLACIER_TILES_URL` in the droplet's `.env`):
+
+    /opt/anaconda3/bin/python tools/glaciers/s1_build/publish.py NAME          # says what would go
+    /opt/anaconda3/bin/python tools/glaciers/s1_build/publish.py NAME --push   # uploads
+
+NAME is the job's name (its json in `s1_jobs/`) or one build. It adds to what is
+already there (`s1_tiles_src/published.json`), needs no deploy, and shows
+within 5 minutes. First two: `amalia` and `n6145w15189_b2ea` (west of Cook
+Inlet), 83 tiles, 186 MB. The full set in `glaciers/s1_tiles/` (the anchored
+Earth Engine videos) and NISAR still wait on Hig's review, so on production
+those videos play singly beside the tiles; their panel keeps its *Video*
+button by asking `tiled(v)`, not whether any tiles exist.
+
 **Limits to know.**
 - Builds end at the tile set's last month (2026-11 now). A later month
   lengthens the clock for every tile, which takes a full recut.

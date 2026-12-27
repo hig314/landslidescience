@@ -21,7 +21,7 @@ export RCLONE_CONFIG_R2_TYPE=s3 \
        RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
        RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT" \
        RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
-DEST="R2:$R2_BUCKET/glaciers/s1_tiles"
+DEST="R2:$R2_BUCKET/${S1_TILES_DEST:-glaciers/s1_tiles}"
 /opt/homebrew/bin/rclone copy "$SRC" "$DEST" --filter '+ /a/**.mp4' --filter '+ /d/**.mp4' --filter '- *' \
     --transfers 16 --checkers 16 --s3-no-check-bucket --stats 30s --stats-one-line "$@"
 /opt/homebrew/bin/rclone copy "$SRC" "$DEST" --filter '+ /manifest.json' --filter '- *' --s3-no-check-bucket "$@"

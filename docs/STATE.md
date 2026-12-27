@@ -407,13 +407,13 @@ One line each, newest first; detail is in the `docs/` file named.
 In no particular order.
 
 - **Glaciers, 2026-12-26: *Create timelapse* from the map, Amalia Glacier
-  (Chile).** The branch merged into `main` with everything below. On
-  production the tiles are still OFF (`GLACIER_TILES_ON` unset), so
-  /glaciers/ there plays the single videos and has no Amalia, no NISAR and no
-  Create button (`GLACIER_BUILD_ON`, dev only: production has no worker).
-  To switch tiles on: upload `/Volumes/Nunatak/glacier_s1_tiles/out_anchor`
-  to R2 `glaciers/s1_tiles/` and `glacier_nisar/tiles/nisar/` to
-  `glaciers/nisar_tiles/`, then set the variable; each on Hig's approval.
+  (Chile).** The branch merged into `main` with everything below.
+  Production plays two chosen builds, Amalia and the one west of Cook Inlet,
+  from R2 `glaciers/s1_tiles_pub/` (`publish.py` adds more, no deploy); no
+  Create button there (`GLACIER_BUILD_ON`, dev only: production has no worker).
+  Still off, each on Hig's approval: the anchored Earth Engine videos as tiles
+  (`/Volumes/Nunatak/glacier_s1_tiles/out_anchor`) and NISAR
+  (`glacier_nisar/tiles/nisar/` to R2 `glaciers/nisar_tiles/`).
   docs/GLACIERS.md "Create timelapse".
 - **Glaciers, 2026-11-30 (shutdown): NISAR layer + one playback tool,
   code merged 2026-12-26, tiles dev only.** NISAR L-band monthly timelapse as its own map layer
