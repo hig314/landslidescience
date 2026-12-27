@@ -30,6 +30,7 @@ localStorage
 location
 LSAnalysis
 LSBasemaps
+LSBracket
 LSCharts
 LSColors
 LSDemDiff

@@ -13,6 +13,19 @@ than about two months can go; git has them.
 
 ## Restart here (2026-12-24)
 
+**Shipped 2026-12-26: Landsat fetch and "Bracket in time".** A panel in the
+map (Traced imagery, or *refine this bracketing* on a dated landslide) that
+finds the latest image without a feature and the earliest with it across
+Landsat (1972 on) and Sentinel-2: clear scenes first, a five-step certainty
+scale, a timeline, an in-place toggle, and the dates pasted or saved into the
+record. Hig tested it in dev through the day. Design, numbers and what the
+automatic part can and cannot do: docs/TRACE_RASTERS.md, last section.
+- Not exercised on production: the panel itself, the chip and survey
+  threads under two gunicorn workers, *Save these dates to #id*.
+- `data/bracket_chips/` on the droplet grows to about 1,500 chips plus one
+  small folder per surveyed place; nothing prunes the survey folders yet.
+- No Methods-page text: it is an editor's tool and changes no data rule.
+
 **Shipped 2026-12-26: a sea mask for Mapterhorn, so land below sea level is
 drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
 "height <= 0 is water", in the shader and in the global slope bake.
@@ -326,6 +339,7 @@ by curl, by API or not at all.
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-26 · Landsat windows as imagery layers and the Bracket-in-time panel (Landsat + Sentinel-2, 1972 on); a date bracket pasted into either date field fills both · TRACE_RASTERS.md, RECORDS.md
 - 2026-12-21 · Daily probe checks whether ASF has replaced an OPERA mosaic since we cached it (a9d97e9) · `tools/ops/probe_services.py`, OVERLAYS.md
 - 2026-12-21 · OPERA velocity tiles follow ASF's mosaic of 2026-11-05: proxy cache purged, `OPERA_TILE_V` 2 (31fa152) · OVERLAYS.md
 - 2026-12-17 · Sentinel-2 fetch reads L1C scenes the catalogue lists in the wrong bucket (af13e36) · `inventory/sentinel.py`

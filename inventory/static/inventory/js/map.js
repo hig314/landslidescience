@@ -5321,7 +5321,18 @@
         if (d.stream_damming)    attrs.push(['Stream dam', esc(d.stream_damming)]);
 
         var dateMin = fmtDate(d.date_min), dateMax = fmtDate(d.date_max);
-        if (dateMin && dateMax && dateMin !== dateMax) attrs.push(['Date', dateMin + '\u2013' + dateMax]);
+        if (dateMin && dateMax && dateMin !== dateMax) {
+            // Editors: open the Bracket-in-time panel on this record's own dates
+            // (bracket.js; the click is caught in trace_rasters.js).
+            var refine = '';
+            if (window._isInventoryEditor && window.LSBracket && d.centroid_lat != null && d.centroid_lon != null) {
+                refine = ' <a href="#" class="ls-bracket-refine" data-id="' + d.id + '" data-name="' + esc(d.unique_name) +
+                         '" data-lat="' + (+d.centroid_lat).toFixed(5) + '" data-lon="' + (+d.centroid_lon).toFixed(5) +
+                         '" data-start="' + dateMin + '" data-end="' + dateMax +
+                         '" title="Look through every Landsat and Sentinel-2 scene between these two dates to tighten them">refine this bracketing</a>';
+            }
+            attrs.push(['Date', dateMin + '\u2013' + dateMax + refine]);
+        }
         else if (dateMin) attrs.push(['Date', dateMin]);
         else if (d.year_text) attrs.push(['Date', esc(d.year_text)]);
 

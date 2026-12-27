@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import (analysis, bcortho, dist, external, insar, opera, permafrost, photos, review, scarps, soundings, susc_dggs, table_data,
+from . import (analysis, bcortho, bracket, dist, external, insar, opera, permafrost, photos, review, scarps, soundings, susc_dggs, table_data,
                trace_views, views)
 
 app_name = 'inventory'
@@ -44,6 +44,12 @@ urlpatterns = [
     path('api/trace_rasters/upload/', trace_views.trace_upload, name='trace_upload'),
     path('api/sentinel/search/', trace_views.sentinel_search, name='sentinel_search'),
     path('api/sentinel/add/', trace_views.sentinel_add, name='sentinel_add'),
+    # Bracketing an event in time across Landsat + Sentinel-2 (inventory/bracket.py).
+    path('api/bracket/scenes/', bracket.scenes, name='bracket_scenes'),
+    path('api/bracket/chip/', bracket.chip, name='bracket_chip'),
+    path('api/bracket/add/', bracket.landsat_add, name='bracket_add'),
+    path('api/bracket/survey/', bracket.survey, name='bracket_survey'),
+    path('api/bracket/survey/status/', bracket.survey_status, name='bracket_survey_status'),
     path('api/trace_rasters/<int:raster_id>/status/', trace_views.trace_status,
          name='trace_status'),
     path('api/trace_rasters/<int:raster_id>/rebuild/', trace_views.trace_rebuild,

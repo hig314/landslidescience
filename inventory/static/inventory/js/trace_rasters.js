@@ -672,6 +672,32 @@
             return det;
         }
 
+        var _bracket = null;
+        function _bracketOpen(preset) {
+            if (!window.LSBracket || !window.LSFloat) return;
+            if (!_bracket) {
+                _bracket = window.LSBracket.init({ map: map, API_BASE: API_BASE, onAdded: function (j) {
+                    _traceReplaceRow(j.raster);
+                    _traceLastUploaded = { id: j.id, title: j.raster.title };
+                    _traceShowCue();
+                    _traceSetListOpen(true);
+                    _renderTraceRows();
+                    _tracePoll(j.id);
+                } });
+            }
+            _bracket.open(preset && preset.lat != null ? preset : null);
+        }
+        // "refine this bracketing" in a landslide's info panel (map.js writes the
+        // link): the panel opens on that record's place and its two dates.
+        document.addEventListener('click', function (e) {
+            var a = e.target && e.target.closest && e.target.closest('.ls-bracket-refine');
+            if (!a) return;
+            e.preventDefault();
+            _bracketOpen({ id: +a.getAttribute('data-id'), name: a.getAttribute('data-name'),
+                           lat: +a.getAttribute('data-lat'), lon: +a.getAttribute('data-lon'),
+                           start: a.getAttribute('data-start'), end: a.getAttribute('data-end') });
+        });
+
         function _buildTraceUI(opts) {
             opts = opts || {};
             var wrap = document.createElement('div');
@@ -732,6 +758,19 @@
                 wrap.appendChild(s2);
             } else {
                 wrap.appendChild(_fillSentinelForm(s2));
+            }
+
+            // Bracket in time (bracket.js): the latest scene without a feature and
+            // the earliest with it, across Landsat and Sentinel-2. Its own floating
+            // panel, because three image chips do not fit a sidebar. Same zoom rule
+            // as the fetch above, for the same reason. Only on a page that loads it.
+            if (window.LSBracket && window.LSFloat) {
+                var br = document.createElement('div');
+                br.textContent = '＋ Bracket an event in time (Landsat + Sentinel-2)…';
+                br.title = 'Find the latest image without a feature and the earliest with it, back to 1972';
+                br.style.cssText = 'font-size:12px;margin-top:2px;' + (opts.far ? 'color:#999;' : 'cursor:pointer;color:#1a5fb4;');
+                if (!opts.far) br.addEventListener('click', function () { _bracketOpen(null); });
+                wrap.appendChild(br);
             }
 
             var det = document.createElement('details');

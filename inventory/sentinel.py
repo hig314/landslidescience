@@ -210,7 +210,11 @@ def build(row):
     lon, lat = ref["centre"]
     with tempfile.TemporaryDirectory() as tmp:
         tif = Path(tmp) / f"s2_{row.pk}.tif"
-        fetch_window({"assets": ref["assets"]}, lon, lat, ref["half_m"], tif)
+        if str(ref.get("kind", "")).startswith("landsat"):
+            from . import landsat
+            landsat.fetch_window(ref, lon, lat, ref["half_m"], tif)
+        else:
+            fetch_window({"assets": ref["assets"]}, lon, lat, ref["half_m"], tif)
         meta = bake(tif, row.pk, row.render)
     for k, v in meta.items():
         if hasattr(row, k) and v is not None:

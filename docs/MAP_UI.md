@@ -23,6 +23,7 @@ they pick the files up without a change.
 | `photos.js` | `LSPhotos` | Field photos: detail-panel strip, lightbox, map dots |
 | `dist.js` | `LSDist` | OPERA DIST: colour loader + `distcolor` protocol, date steppers, source defs |
 | `trace_rasters.js` | `LSTraceRasters` | Editor GeoTIFF uploads + Sentinel fetches: registry, layers, `im=` state, upload UI, rows |
+| `bracket.js` | `LSBracket` | Bracket in time: Landsat + Sentinel-2 chips judged by eye to find the latest scene without a feature and the earliest with it (floating panel, editor-only; opened from `trace_rasters.js`; docs/TRACE_RASTERS.md) |
 | `draw_ui.js` | `LSDrawUI` | Editor drawing: New button, draw control + session panel, provisional and pending layers, pinned labels, promotion of a mirrored record (engine: `terra_draw.js`) |
 | `lidar_ui.js` | `LSLidarUI` | Lidar catalogue, layers, `li=` state, footprints, the zoom-gated raster lists for both panes |
 | `scarp_ui.js` | `LSScarpUI` | Landform traces on the map page: session panel, popup, layer load (engine: `scarps.js`) |

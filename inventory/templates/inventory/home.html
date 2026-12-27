@@ -859,6 +859,8 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/external_inv.js' %}"></script>
 <script src="{% static 'inventory/js/ext_explore.js' %}"></script>
 <script src="{% static 'inventory/js/dist.js' %}"></script>
+{# Bracket in time: Landsat + Sentinel-2 chips judged by eye; opened from the Traced imagery section. Editor-only. #}
+{% if is_inventory_editor %}<script src="{% static 'inventory/js/bracket.js' %}"></script>{% endif %}
 <script src="{% static 'inventory/js/trace_rasters.js' %}"></script>
 <script src="{% static 'inventory/js/draw_ui.js' %}"></script>
 <script src="{% static 'inventory/js/lidar_ui.js' %}"></script>
