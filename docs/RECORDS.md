@@ -152,6 +152,20 @@ Upload-side normalization (in `io_geojson.py`):
 - `_synthesize_landslides_from_flat_polygons` — when a flat-polygons-only file is uploaded, polygons grouped by `unique_name` are inferred into a synthesized landslide record (landslide_type inferred from the polygon roles).
 - `LANDSLIDES_AUTO_COLS = ('created_at', 'updated_at', 'reviewed_at')` — these are server-managed and ignored in uploads.
 
+**Copying records mapped on dev to production** (done 2026-12-26 for Buckskin
+Glacier and Jarvis Glacier, dev #1506/#1507 → prod #1722/#1723). The two
+databases have diverged, so ids cannot travel: an upload feature whose id is
+an integer that exists on the other side is an UPDATE of that other record.
+Build the two FeatureCollections on dev with **string ids** (`dev-1506`,
+polygons `dev-p1841` with `landslide_id: "dev-1506"`), copy the JSON into the
+prod container, run `io_geojson.compute_diff` and read it (expect only
+would-adds, no updates, no collisions), then `io_geojson.apply_import(...,
+user)`, and for each new id `derived.apply_rules_for_landslide` plus
+`reviewed_at = NOW()` and `views._invalidate(...)`, as the review form's save
+does. Region subsets follow from the rule cascade. Linked rows (photos,
+Planet stories, external links, traced imagery) are not carried; check for
+them first.
+
 ## Induction safety & collision detection
 
 A landslide is **publicly visible only when `reviewed_at IS NOT NULL AND deprecated_at IS NULL`** — i.e. inducted (reviewed) and not superseded. The predicate is centralized in `views.public_landslide_filter(alias)` and applied to every public surface (home counts, features/polygons/detail APIs, chart data, slug map; the snapshot inherits it through the API client). Two hidden states:
