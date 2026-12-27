@@ -1,6 +1,6 @@
 # State of play
 
-*Last revised 2026-11-30 (glaciers entries; the rest 2026-11-21).* The one dated snapshot in the project notes: what
+*Last revised 2026-12-26 (glaciers entries; restart block 2026-12-24; the 2026-12-21 block below it; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; the rest 2026-11-21).* The one dated snapshot in the project notes: what
 is waiting to be confirmed on production, what is open, and a short log of
 what shipped. **It rots**; correct or delete an entry rather than working
 around it. For lidar publishing state do not trust any number written down
@@ -11,39 +11,295 @@ here. When something ships it gets one line in the log and, if part of it has
 not been exercised on production, one line in the checklist. Log lines older
 than about two months can go; git has them.
 
-## Restart here (2026-11-21 21:00)
+## Restart here (2026-12-24)
 
-Written for a restart after the power-cord trouble of 2026-11-20 (the Mac
-hibernated on a flat battery ~20:51–21:25 and a Nunatak write failed in it).
+**Shipped 2026-12-26: Landsat fetch and "Bracket in time".** A panel in the
+map (Traced imagery, or *refine this bracketing* on a dated landslide) that
+finds the latest image without a feature and the earliest with it across
+Landsat (1972 on) and Sentinel-2: clear scenes first, a five-step certainty
+scale, a timeline, an in-place toggle, and the dates pasted or saved into the
+record. Hig tested it in dev through the day. Design, numbers and what the
+automatic part can and cannot do: docs/TRACE_RASTERS.md, last section.
+- Not exercised on production: the panel itself, the chip and survey
+  threads under two gunicorn workers, *Save these dates to #id*.
+- `data/bracket_chips/` on the droplet grows to about 1,500 chips plus one
+  small folder per surveyed place; nothing prunes the survey folders yet.
+- No Methods-page text: it is an editor's tool and changes no data rule.
+- Deployed as df7117d. The two supraglacial landslides Hig mapped in dev
+  with it went to production the same evening: Buckskin Glacier (#1722,
+  1994-09-09 to 1995-08-04) and Jarvis Glacier (#1723, 2007-09-07 to
+  2008-04-18). Recipe: docs/RECORDS.md, "Copying records mapped on dev".
 
-- **Scoops3D reference pilots: paused, nothing running.** Done, failed and
-  the exact resume commands: `tools/terrain/scoops/README.md`, "Paused
-  2026-11-20". Waits for Hig. The no-comparison hold still applies to
-  Scoops (it was lifted for the landform statistics only).
-- **Topobathy `run_1118.sh`: RUNNING, owned by the topobathy session.** The
-  2026-11-20 hold stopped it after kj_r7c4 (done, rc 0); Hig's review_1121
-  fixes relaunched it 2026-11-21 17:33 (commit 7ded876), redoing r6c2 r6c4
-  r3c5 r4c5, then a publish and its own HOLD for Hig. Its state is atop
-  `tools/lidar/TOPOBATHY_PLAN.md` (topobathy worktree) and in
-  `$W/run_1118.log`. If the power fails: the queue resumes per its header;
-  check the box in progress for a `solve.json` before trusting it.
-- **Hand-placed sounding points: code deployed 2026-11-21 (untested, Hig's
-  choice; `migrate_soundings` run on prod); DATA NOT YET ON PROD.** Dev's
-  `hand_placed` survey (19 points, 19 levels, Hig's real estimates) was
-  exported to `data/soundings_handoff/hand_placed_dev_2026-11-21.json`, with
-  `hp_import.py` beside it (one transaction, id remap, refuses if the survey
-  already exists, checks counts; run command in its header). The tool
-  permission check refused the prod write; Hig to approve or run it. Do not
-  place points on prod before it runs (a prod point starts its own
-  `hand_placed` survey and the copy becomes a merge). Points added in dev
-  after 2026-11-21 need a fresh export (`hp_export.py`, same folder).
-- **Landform statistics as analysis axes: deployed 2026-11-21** (7d208a9),
-  cube columns rsynced; not yet drawn in a browser on prod.
-- **Local, not pushed:** b91077e (ArcticDEM profile/probe read as NAVD88,
-  from another session) waits for Hig's dev test. Uncommitted on purpose:
-  the `docker-compose.override.yml` Nunatak pmtiles mount (local-only),
-  `logs/`, the two `_scoops_core.so` builds.
-- Dev stack (Docker, :8001) was started 2026-11-21 and left up.
+**Shipped 2026-12-26: a sea mask for Mapterhorn, so land below sea level is
+drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
+"height <= 0 is water", in the shader and in the global slope bake.
+- `mt_sea_mask.pmtiles` (77 MB, on R2): zero height connected to deep water
+  (ETOPO 2022 deeper than 100 m) through passages at least about 400 m wide;
+  `tools/terrain/water_mask_global.py`. The shading package reads it as
+  `seaMask` (set once in `dem_shade_bridge.js` for Mapterhorn's tiles; falls
+  back to the old rule if unreadable), so hillshade and bands follow it on
+  all three pages.
+- Slope rebaked with it: `sp_slope_60_global_v2.pmtiles` (14.6 GB, on R2);
+  the first archive is still on R2 and can be deleted once nothing reads it.
+- Known limits, accepted by Hig: enclosed or narrowly connected water at 0 m
+  draws flat (IJsselmeer, Pamlico Sound, tidal creeks); marsh stored as 0 m
+  and open to the sea is blank; lidar-resolved water (waves off Helgoland)
+  draws as ground. Detail and numbers: docs/OVERLAYS.md, the "Sea mask"
+  paragraphs.
+- The package change (`seaMask`) is committed locally in
+  `~/Claude_projects/maplibre-gl-demshade` and pushed (public repo since
+  2026-12-26, <https://github.com/hig314/maplibre-gl-demshade>).
+- Same deploy: a saved comparison's short link opens with the controls
+  hidden (`hc=1` added by `pages.views.compare_short` unless framed).
+- Not checked by eye: the mask on `/inventory/` relief rows in production.
+- Nunatak cleanup open (Hig's call): `terrain_build/slope_global/` (v1 loose
+  tiles, 23 GB), `slope_global_v2/` loose tiles, `water_mask/tiles`, and the
+  82 GB Mapterhorn extract.
+
+**Shipped 2026-12-25 on Hig's go-ahead after his dev review: the landscape
+preset and the panel work around it.** In one commit:
+- **Landscape shading** (100 m bands, 60 m slope, hillshade): `/inventory/`
+  rows `relief-mt-land` / `relief-adem-land`, and "Landscape scale" in the
+  `/lidar/` layer stack (key `land`). Slope is the global bake
+  `sp_slope_60_global.pmtiles` (14.6 GB, z0 to z10, on R2); a survey in
+  `/lidar/` uses its own pyramid's slope so it carries under water.
+- **No green on flat ground where bands are drawn**, in the 5 m Preset too
+  (the package's `slopeClearBelow`, vendored build; the package change is
+  committed in `~/Claude_projects/maplibre-gl-demshade`; pushed 2026-12-26).
+- **Full resolution switch** (`ls_hires.js`), both pages, per browser.
+- **Surface picker** in the `/inventory/` overlay list (source / kind / type).
+- **Basemap on/off switch** in the Base maps header (Blank White card gone),
+  both pages.
+- **`/lidar/` panel rebuilt**: tabs, folding sections, pinned actions, basemap
+  cards; survey and outside-the-survey shading are one, with a fade box
+  (`ctxfade`).
+- **Later the same day, second deploy:** terrain levels in `/lidar/`
+  (Survey over Compilation over Base, key `un`); the comparison page gets
+  Landscape (`sh=landscape`, carried over from `/lidar/`), Full resolution,
+  a regrouped bar in `/lidar/`'s words, a link back to the viewer and a Split
+  button per pane, and a pasted link to a survey it lacks no longer fails.
+  Not tested before shipping: levels in 3D by eye and with the water,
+  difference and trace tools over a compilation; a comparison export in
+  Landscape; an embedded reader's view; Together mode.
+Detail: docs/OVERLAYS.md ("Landscape preset", "Global slope", "Surface
+picker"), docs/LIDAR.md (the 2026-12-25 paragraphs), docs/MAP_UI.md. Not
+tested before shipping: the wiper's right-pane picker and basemap switch, the
+`/lidar/` trace and sounding tools against the new panel. Deletable on Nunatak
+once Hig agrees: the 82 GB source extract (`terrain_src/mapterhorn_planet/`),
+23 GB of loose tiles (`terrain_build/slope_global/`) and
+`terrain_build/slope_global_pilot/`. Known and left alone: switching the
+`/inventory/` basemap twice within a couple of seconds can throw at
+`map.getSource('polygons').setData` when the polygon fetch lands after the
+style was replaced.
+
+**Inventory + hosting stream: everything shipped; nothing in flight, no job of
+this stream running.**
+
+- **Kodiak 2009, reclassified** (6180589, 2026-12-24, on Hig's go-ahead after
+  review on dev): survey `kodiak_2009_reclass` (1 m, flight lines aligned,
+  ground re-classified) beside the delivered `kodiak_2009`, and point cloud
+  revision `points/kodiak_2009/r1/` with the alignment model and parameters
+  beside its tiles. 54 public surveys. What was done and checked: last entry
+  of `tools/lidar/RESUME.md`; the work's log: `tools/lidar/kodiak_2009/README.md`.
+- Left open there, none asked for: structures the surveyor classed as ground
+  (a raised dock, the benches by the high bridge); independent control for the
+  alignment; the 106 shore-level pits the low-stray rule filled, not reviewed
+  one by one; about 3,200 cells that got lower in that pass, unexplained.
+- Housekeeping Hig may want, not done: the dev viewer still lists the trial
+  layer `kodiak_2009_reclass_a10obh` (the published survey duplicates it; too
+  many stacked 1 m layers make that viewer crawl); trial outputs under
+  Nunatak `lidar_build/kodiak_2009/reclass/` (`s10*`, `a10o+b+f`, `a10o+b+g`
+  and their COGs) can go, `a10o+b+h`, `align/`, `las/` and
+  `../points_r1{,_meta}/` are what was published.
+
+**Machine state to know about (before a restart of the Mac):**
+
+- Other streams had work running on 2026-12-24 (a topobathy run under
+  `lidar_build/composite/rock_test/`, Tethys ERA5 pulls); a restart stops them.
+- **Dev still runs without its Nunatak mount** (see the block below): after a
+  restart, with Nunatak attached, plain `docker compose up -d` restores it;
+  with it detached, use the `docker-compose.nonunatak.tmp.yml` line below.
+  The lidar tools need Nunatak for anything under `lidar_build/`.
+- The session scratchpad under `/private/tmp` is cleared at boot; nothing of
+  the Kodiak work depends on it.
+- **Droplet disk:** 6.0 GB free after the 2026-12-24 deploy.
+- Uncommitted and not this stream's to commit: `CLAUDE.md`,
+  `docker-compose.override.yml`, `docs/OPERATIONS.md`.
+
+## Restart here (2026-12-21), superseded where the block above differs
+
+**Inventory stream: everything shipped; nothing in flight.** main =
+origin/main = droplet = a9d97e9, plus a docs-only correction to this block
+that is local until the next push. Three deploys since the block below, each on
+Hig's go-ahead:
+
+- **Sentinel-2 fetch fix** (af13e36, 2026-12-17): Earth Search lists many L1C
+  scenes in the wrong bucket; `inventory/sentinel.py` reads them from
+  `sentinel-s2-l1c`. Hig's retry of the failed 2021-09-24 row on prod
+  worked.
+- **ArcticDEM − 3DEP difference, statewide** (b8edbe5, deployed 2026-12-18):
+  row `dem-diff-adem-3dep`, 22 GB archive on R2. Detail and numbers:
+  docs/OVERLAYS.md. The bake's scratch was deleted at Hig's word (a refit is
+  a fresh 3 h 40 run); the archive is also on Nunatak
+  `terrain_build/pmtiles/`. The straight-edged band in the northern Brooks
+  Range foothills is accepted as it is (Hig, 2026-12-21). Not asked for:
+  first/last-date layers, an analysis axis.
+- **OPERA tiles follow ASF's 2026-11-05 mosaic** (31fa152, 2026-12-21): cache
+  purged, `OPERA_TILE_V` 2. Descending is now absent around Katmai, the upper
+  Alaska Peninsula and Kodiak. Old tiles kept in
+  `data/opera_tiles_old_mosaic_backup_2026-12-21/` (dev machine, ~520 MB;
+  meant for Nunatak). The daily probe has a check for the next
+  replacement (`opera_freshness`, "Daily: ..." rows on `/traffic/services/`):
+  deployed 2026-12-21 (a9d97e9), both rows green on production's first run.
+
+**Machine state to know about:**
+
+- **Dev runs without its Nunatak mount.** The drive was detached on
+  2026-12-21 and the container would not restart, so it was brought up with
+  `docker compose -f docker-compose.yml -f docker-compose.nonunatak.tmp.yml
+  up -d` (the override minus its two Nunatak lines; untracked, delete it
+  later). With Nunatak attached, plain `docker compose up -d` restores the
+  mount. Until then the slope and difference archives come from R2: use
+  `localhost:8001`, not `127.0.0.1`, if a layer is blank.
+- **Droplet disk:** 6.2 GB free after `docker builder prune -f` on
+  2026-12-21 (2.9 GB of build cache; images untouched). Each deploy's build
+  eats into it again.
+- Uncommitted and not this stream's to commit: `CLAUDE.md`,
+  `docker-compose.override.yml`, `docs/OPERATIONS.md`, three files under
+  `landslidescience/decks_rt/lib/`.
+
+## Restart here (2026-12-17), superseded where the block above differs
+
+**Inventory stream: everything shipped; nothing in flight.** main =
+origin/main = droplet = f8155f2. Three deploys on 2026-12-15/17, each on
+Hig's go-ahead:
+
+- **Outside inventories + folding sidebar** (56b3f37, 2026-12-15): new source
+  `usgs_belair2026` (fetched on dev and prod: 206 outlines + study area);
+  outside inventories drawn by symbol kind in our colours; shown at any zoom
+  (`overview/` endpoint); the middle tab is *Layers*, in folding sections
+  built by one per-pane builder (`_paneSections`). Detail:
+  docs/EXTERNAL_INVENTORIES.md, docs/MAP_UI.md (Folding sections).
+- **Review queue ends on the map** (fcc1426, 2026-12-17): saving the last
+  pending record returns to `/inventory/`, not the records list. Never run end
+  to end by Claude; the first finished queue on prod is the test.
+- **Promotion stored with the staged polygon; wiper button; warnings**
+  (f8155f2, 2026-12-17): `provisional_polygons.promote` (migration run on dev
+  and prod) and a server-side apply at commit; the draw queue's overlap
+  warning names the record and the shared area; a linked outside record reads
+  *In our inventory*, not *Unreviewed*; *Add wiper* is a button under Base
+  maps. Detail: docs/RECORDS.md (Draw new on the main map),
+  docs/EXTERNAL_INVENTORIES.md. Why: Hig promoted Schaefer record 2 (the same
+  landslide as our Humpy Creek, 1068), renamed it, and the commit carried no
+  link, because the promotion lived only in the page.
+
+Open, for Hig:
+
+- The Canada and DGGS **symbol-kind rules are a first proposal**, not yet
+  confirmed.
+- The Inventory-tab explorer still colours outside inventories by process
+  family, not by symbol kind.
+- Seen and left alone: with the wiper on, the console reports "text-field
+  requires a style glyphs property" for `survey-circles-label` and
+  `insar-click-label` on the swipe map.
+- In dev the container can read a just-rewritten source file as truncated or
+  missing for a few seconds (twice on 2026-12-17, `views.py`); wait and
+  re-run before believing a syntax error.
+
+**Before that: terrain comparison work, all shipped.** Four deploys on 2026-12-14/15, each
+tested by Hig in dev or sent to prod for Hig to try (detail at the end of
+LIDAR_COMPARE_PLAN.md):
+
+- **Hillshade as its own layer** (c8916c9): *DEM visualization* (Preset /
+  Slope / None) with a *Shade overlay* above it, each with its own opacity;
+  `hs=<pct>`; `sh=hillshade&op=N` reads as `sh=none&hs=N`. Hig saw it in dev.
+- **Profile alignment + modal slope** (178a4ca): `pf=` fields 4–6. Hig saw it
+  in dev ("seems pretty good") and meant to try it on existing comparisons on
+  prod; no word back yet. Open question left with Hig: the default height
+  rule stayed *mid-heights matched*, not the *true elevation* Hig named,
+  because that is how every existing link draws.
+- **SVG export** (af721ef, Illustrator fixes c53b9ae): Hig's first export
+  raised font errors and A / A′ as white outlines in Illustrator; fixed
+  (Helvetica / Arial only, halo as a second text object). **The re-export
+  after c53b9ae has not been reported on**: that is the next thing to hear.
+  Inkscape untried.
+
+Around it:
+
+- **Uncommitted in the tree, none of it from this work**: `CLAUDE.md`,
+  `docker-compose.override.yml`, `docs/OPERATIONS.md`,
+  `landslidescience/decks_rt/lib/{deck,mapsw,offline}.js`. Left alone;
+  whoever owns the decks changes commits them.
+- **git has no author identity on this Mac** since the hostname changed
+  (`Author identity unknown`); nothing is set in git config. The four commits
+  above passed the earlier identity (`Bretwood Higman
+  <Hig@Higs-Macbook-Pro-2.local>`) in `GIT_AUTHOR_*` / `GIT_COMMITTER_*` for
+  the one command. Hig has not chosen a permanent setting.
+- **Droplet disk**: 5.0 GB free (94 %) after clearing build cache older than
+  a day (0.7 GB). No unused images exist; another 1.6 GB of cache could go at
+  the cost of one slow build. The backup log's last lines are undated, so the
+  gap from the 2026-12-14 power-off is still unchecked.
+- Probe log at the start of this session: only the usual NOAA chart and GeoBC
+  timeouts, last on 2026-12-12.
+
+## Restart here (2026-11-25)
+
+**Main stream (inventory + hosting): nothing in flight.** Code on prod is
+60e668c (main = origin/main = droplet as of the last deploy). Hig has a new
+topic for after the restart.
+
+- **Outside inventories, finished 2026-11-24/25** (detail:
+  docs/EXTERNAL_INVENTORIES.md, "Promotion" and the sources table):
+  - Third source `usgs_schaefer2026` (Schaefer and others 2026, USGS data
+    release doi:10.5066/P1B64SZT; 239 PSInSAR outlines, CC0) fetched on prod;
+    hard yellow outline style. Not the older `insar_schaefer` work.
+  - Promotion text = their id + their comment / citation / confidence /
+    rate; several sources per record (`landslide_external_links`,
+    `migrate_external_links` run on prod, 21 links); unlink; noted_by from
+    their citation's first author; promotion starts from their outline;
+    Link offers strong overlap first; Schaefer sets `insar_other` + cascade.
+  - `backfill_promotion_text --apply` was run on prod 2026-11-24 (21
+    records); a re-run is a no-op.
+  - Untried on prod (browser side): see "To confirm on production".
+  - Not done, Hig's call: an Inventory-tab explorer for Schaefer ("not
+    yet"); Canada's `deformation_insar_data` → `insar_other` (offered, not
+    asked); the InSAR categorisation rethink (Open threads).
+- **Dev trap met twice this session:** dev serves static JS under fixed
+  names and Chrome reuses a stale copy after collectstatic, so a fixed
+  feature looks unfixed. Hard reload (Cmd+Shift+R). A middleware cannot fix
+  it (runserver serves /static/ before middleware); `runserver --nostatic`
+  + WhiteNoise would, not done.
+- Uncommitted on purpose: the `docker-compose.override.yml` Nunatak pmtiles
+  mount (local-only), `logs/`, the two `_scoops_core.so` builds.
+
+- **Pre-failure topography (exploratory, 2026-12-01 to 12-26): handed on,
+  nothing owed.** `tools/terrain/prefailure/`, committed 2026-12-26
+  (ad852cf), not on the site; outputs in
+  `data/prefailure/<slug>/results/`, rough ground truth for a colleague's
+  runout model. Five Holocene slides run with a terrain-found scar and three
+  matched-volume scenarios; Hig called the result workable and has a zip to
+  send (`data/prefailure/prefailure_surfaces_2026-12-26.zip`). Restart at
+  that folder's `README.md`, "State (2026-12-26)".
+
+- **Ice below (exploratory, 2026-12-09): prototype done, waiting on Hig's
+  answers before a statewide run.** Glacier behaviour (ITS_LIVE speed,
+  bend position, turning rate, pull, divergence, position class) carried up
+  the slopes that drain onto the ice, as future axes for the cross tool.
+  `tools/analysis/ice_below/`, untracked and uncommitted; figures and
+  inputs in `data/ice_below/`. Restart at that folder's `README.md`,
+  "State (2026-12-09): resume here".
+
+Carried from 2026-11-21, **not re-checked** this session:
+
+- **Scoops3D reference pilots: paused.** Resume commands in
+  `tools/terrain/scoops/README.md`, "Paused 2026-11-20". The
+  no-comparison hold still applies to Scoops.
+- **Topobathy `run_1118.sh`** belongs to the topobathy session; its state is
+  atop `tools/lidar/TOPOBATHY_PLAN.md` (topobathy worktree) and in
+  `$W/run_1118.log`.
+- **Hand-placed sounding points: data copy to prod was pending** (export
+  and `hp_import.py` in `data/soundings_handoff/`; run command in its
+  header). Do not place points on prod before it runs.
 - Before relaunching any long run: `pmset -g batt` on AC, Nunatak mounted,
   runs under `caffeinate -i -s`.
 
@@ -66,6 +322,7 @@ by curl, by API or not at all.
 - [ ] **Hand-placed sounding points on /lidar/** (251acb6, deployed 2026-11-21): never tested in dev or prod; read endpoints answer 200, nobody has placed or edited a point.
 - [ ] **Landform statistics as analysis axes** (7d208a9, 2026-11-21): density API checked on prod; not drawn in a browser there.
 - [ ] **Terrain comparison** (2026-11-12/13): profiles, shared QMS bases, `hc=1`, JPEG export not browser-tested on prod.
+- [ ] **Terrain comparison, 2026-12-14/15** (c8916c9, 178a4ca, af721ef, c53b9ae): shade overlay, profile alignment, modal slope and SVG export never drawn in a browser by Claude on dev or prod; Hig has used the first three, and the SVG re-export in Illustrator is unreported.
 - [ ] **Saved comparisons** (6c8dc13, 2026-11-13): nothing saved on prod yet; the first signed-in *Submit* is the first real test.
 - [ ] **`/traffic/services/`** (2026-11-14): not opened signed in on prod.
 - [ ] **Faster trace-raster bake** (3e8ec3b, 2026-11-14): one 8-bit RGB re-bake on prod (row 9, 3,308 tiles, minutes) and a 16-bit one on dev; a false-colour (4-band) bake and an upload through the browser have not run on the new code.
@@ -77,12 +334,35 @@ by curl, by API or not at all.
 - [ ] **`/lidar/` Save image** (a43bf5c, 2026-10-19): the export engine's polling-for-done change was not re-tested on `/inventory/`'s own PNG export.
 - [ ] **S1 auto faces: reject / restore** (ead84b5, 2026-11-24): exercised in dev in-process and by Hig in dev; on prod only the anonymous 403 was checked. The first admin reject on prod (card, popup or plot) is the real test; the tiles should reload under the new stamp.
 - [ ] **Frame months while a video plays, Earth Engine videos** (ead84b5): checked on prod by API (107/107 placed videos carry months), not watched playing there; videos 113 (South Sawyer) and 114 (Sitkagi) not yet opened on prod.
-- Promotion *Link to an existing record* (2026-11-24): tested on dev through the API only; the popup button not yet used on prod.
+- [ ] **Outside inventories by symbol kind, any zoom, Belair 2026; folding *Layers* sections** (56b3f37, 2026-12-15): on prod checked by curl and API only; never tried anywhere: the analysis left-pane panel and embed mode with the new sections.
+- [ ] **Review queue ends on the map** (fcc1426, 2026-12-17): untested end to end on dev or prod.
+- [ ] **Promotion stored with the staged polygon** (f8155f2, 2026-12-17): server path tested in dev (stage, rename, commit, link present); the queue's "promoting from …" line, the failed-link alert, the *In our inventory* status and the wiper button's placement not seen in a browser on prod.
+- Promotion *Link to an existing record* and *Unlink* (2026-11-24/25): tested on dev through the API only; the popup's overlap list, Unlink, the Promoted-from cards' Remove link, and promoting from a Schaefer outline (their outline in the name box) not yet used on prod.
 
 ## Shipped log
 
 One line each, newest first; detail is in the `docs/` file named.
 
+- 2026-12-26 · Landsat windows as imagery layers and the Bracket-in-time panel (Landsat + Sentinel-2, 1972 on); a date bracket pasted into either date field fills both · TRACE_RASTERS.md, RECORDS.md
+- 2026-12-21 · Daily probe checks whether ASF has replaced an OPERA mosaic since we cached it (a9d97e9) · `tools/ops/probe_services.py`, OVERLAYS.md
+- 2026-12-21 · OPERA velocity tiles follow ASF's mosaic of 2026-11-05: proxy cache purged, `OPERA_TILE_V` 2 (31fa152) · OVERLAYS.md
+- 2026-12-17 · Sentinel-2 fetch reads L1C scenes the catalogue lists in the wrong bucket (af13e36) · `inventory/sentinel.py`
+- 2026-12-17 · ArcticDEM − 3DEP elevation difference, statewide, horizontal misfit removed: baked value tiles on R2 (`overlays/dem_diff_adem_3dep.pmtiles`, 22 GB), row `dem-diff-adem-3dep`, coloured in the page by `dem_diff.js`; the two live prototype rows stay on dev · OVERLAYS.md, methods page
+- 2026-12-17 · Promotion travels with the staged polygon (`provisional_polygons.promote`, applied server-side at commit); draw-queue overlap warning names the record; linked outside records read *In our inventory*; *Add wiper* is a button under Base maps (f8155f2) · RECORDS.md, EXTERNAL_INVENTORIES.md, MAP_UI.md
+- 2026-12-17 · Saving the last record in the review queue returns to the map (fcc1426) · RECORDS.md
+- 2026-12-15 · Outside inventories: USGS Belair 2026 (Prince William Sound), one colour language by symbol kind, visible at any zoom; *Layers* tab in folding sections from one per-pane builder (56b3f37) · EXTERNAL_INVENTORIES.md, MAP_UI.md
+- 2026-12-15 · Terrain comparison: SVG export (`svg`, `svgj`; af721ef); no export yet run in a browser or opened in Illustrator / Inkscape · LIDAR_COMPARE_PLAN.md, end
+- 2026-12-15 · Terrain comparison profiles: alignment (`pf=` fields 4–5: A / middle / A′; mid-heights / true elevation / meet at the point) and modal slope (field 6) (178a4ca); deployed for Hig to try on existing comparisons, not yet browser-tested · LIDAR_COMPARE_PLAN.md, end
+- 2026-12-14 · Terrain comparison: hillshade is its own layer (*Shade overlay*, `hs=<pct>`) over the *DEM visualization* (`sh` preset | slope | none); `sh=hillshade&op=N` reads as `sh=none&hs=N` (c8916c9) · LIDAR_COMPARE_PLAN.md, end
+- 2026-12-07 · Homepage at `/` (`pages/home.html`: logo, tagline, one link and a sentence each for inventory, glaciers, lidar, monitoring) and `/contact/`; Contact link in the shared header, the `pages` footer, the `/lidar/` sidebar, the comparison toolbar (control id `contact`, hidden when embedded) and the audit page. Not linked from decks, `/models/<name>/`, the `/probability/<site>/` viewer or Django admin · CLAUDE.md URL map
+- 2026-11-29 · `/models/buttressed-failure-style/`: a full-width Reset to defaults directly above the controls, desktop and phone (geomorph_sandbox a3f7298; 9d2d4d7). Hig tried it in dev · geomorph_sandbox docs/buttress.md
+- 2026-11-28 · `/models/buttressed-failure-style/`: opens with the ice at the crest (equalized state); QR code of any view (`ui/qr.js`); phone layout keeps the small-multiple grid with controls below and ice/water fixed at the foot; Deglaciate removed (geomorph_sandbox 44f8c91; cf5e093, 624f8bb, a2d0028). Hig tried it in dev · geomorph_sandbox docs/buttress.md
+- 2026-11-28 · `/models/` (new app `modelpages`): interactive sandbox models served as frozen folders published from geomorph_sandbox commits (`publish/to_site.py`); first `/models/buttressed-failure-style/` (geomorph_sandbox 4fc3bce), embeddable in decks with `?embed=1` (CSP frame-ancestors, the only framable pages); invariant 6d checks registry vs folders (d34d8ad, cf5e093). Hig tried it in dev · docs/MODELS.md
+- 2026-11-27 · Drawing: a polygon or trace finishes on a quick double-click or Enter, not on a slow click near its first/last vertex; a newly drawn polygon keeps its selection between vertex drags; midpoint handles drag directly (`td_tweaks.js`, d267632). Tested with synthetic events against the library; Hig tried it in dev; the signed-in prod forms were not checked · docs/RECORDS.md
+- 2026-11-25 · `/probability/` (new app): hosts hazard analyses built in the ProbHaz repository; first project `/probability/homer/`, unpublished (sign-in, data proxied from the private bucket) · docs/PROBABILITY.md
+- 2026-11-25 · Susceptibility overlays purple (InSAR arm) instead of yellow-red, from recoloured `susc_*_purple` archives on R2 (50de5ee); DGGS row has a colour key; dark glow under every landslide dot, always on (975313d) · docs/OVERLAYS.md *Susceptibility*, docs/MAP_UI.md
+- 2026-11-25 · Schaefer 2026 overlay restyled: hard yellow outline, no fill, dark casing (registry `style`) (60e668c) · docs/EXTERNAL_INVENTORIES.md
+- 2026-11-25 · External inventory `usgs_schaefer2026` (Schaefer and others 2026, 239 PSInSAR outlines, zipped-shapefile fetch); several sources per record (`landslide_external_links`, `migrate_external_links` run on prod: 21 links), unlink, noted_by from their citation's first author, promotion starts from their outline, Link offers strong overlap first, Schaefer sets `insar_other` + cascade (cbc064e..a4dc4cc) · docs/EXTERNAL_INVENTORIES.md
 - 2026-11-24 · Promotion text carries their id (+ DGGS OBJECTID) and their comment/citation, merged into ongoing_work; *Link to an existing record* in the mirrored-record popup; `backfill_promotion_text` applied on prod (21 records: 4 unstamped stamped by nearest point, 3 DGGS OBJECTID stamps corrected) (aca5194) · docs/EXTERNAL_INVENTORIES.md "Promotion"
 - 2026-11-24 · /glaciers/: one video shown per framing (similar frames hidden, other look direction kept when mostly complete; 6ccedc8); Tyndall timelapse built (video 115) with 68 auto faces, after Hig moved its flow line onto the front · docs/GLACIERS.md "Similar frames", "Tyndall: the flow line has to cross the face"
 - 2026-11-24 · /glaciers/: S1 auto faces live (source `s1auto`, 234 faces on Endicott, South Sawyer, Sitkagi), admin reject/restore, *Ice faces* switches, frame months for the Earth Engine videos, our South Sawyer + Sitkagi timelapses (videos 113, 114), year bar to the current year (ead84b5) · docs/GLACIERS.md "Ice faces from our S1 timelapses" › Start here
@@ -126,9 +406,17 @@ One line each, newest first; detail is in the `docs/` file named.
 
 In no particular order.
 
+- **Glaciers, 2026-12-26: *Create timelapse* from the map, Amalia Glacier
+  (Chile).** The branch merged into `main` with everything below. On
+  production the tiles are still OFF (`GLACIER_TILES_ON` unset), so
+  /glaciers/ there plays the single videos and has no Amalia, no NISAR and no
+  Create button (`GLACIER_BUILD_ON`, dev only: production has no worker).
+  To switch tiles on: upload `/Volumes/Nunatak/glacier_s1_tiles/out_anchor`
+  to R2 `glaciers/s1_tiles/` and `glacier_nisar/tiles/nisar/` to
+  `glaciers/nisar_tiles/`, then set the variable; each on Hig's approval.
+  docs/GLACIERS.md "Create timelapse".
 - **Glaciers, 2026-11-30 (shutdown): NISAR layer + one playback tool,
-  DEV ONLY, committed on branch `glaciers` locally (origin/glaciers at
-  a182960).** NISAR L-band monthly timelapse as its own map layer
+  code merged 2026-12-26, tiles dev only.** NISAR L-band monthly timelapse as its own map layer
   (Malaspina lower lobe + Icy Bay track A164, Kachemak Bay A78; nine months
   each, Nov 2025-Nov 2026, Feb-May not yet on ASF; tiles on Nunatak
   `glacier_nisar/tiles/nisar/` and the main checkout's
@@ -154,6 +442,27 @@ In no particular order.
   west of the shore, and a per-vertex height correction (SRTM h / tan 36
   deg + ~20 m) brings them to ~0. Correction not built: Hig may move to
   single-view builds. Alt look direction now switches (dev).
+- **After the 2026-12-14 outage** (droplet off at the provider, back
+  2026-12-15 01:29 UTC; docs/OPERATIONS.md "When the whole site is
+  unreachable"). Three things not done: the droplet's root disk stood at 96%
+  (3.2 GB free of 78 GB) after the boot, below the ~5 GB the notes assume, and
+  nobody has looked at what grew; whether a nightly R2 backup was skipped is
+  unknown (the backup log carries no timestamps); and there is no uptime
+  check from outside the droplet, which is the only kind that would have
+  reported this.
+
+- **InSAR categorisation needs restructuring (Hig, 2026-11-24).** The
+  per-study InSAR columns (`insar_schaefer` = Schaefer's earlier Prince
+  William Sound work, `insar_kim`, `insar_opera`, `insar_other`, OR-merged
+  into `insar_creep` by derived.py) were built for a few studies; InSAR
+  inventories are multiplying (Schaefer 2026 southern Alaska PSInSAR, NRCan
+  via Canada's `deformation_insar_data`, our OPERA/NRCan overlays). For now a
+  record promoted from or linked to Schaefer 2026 gets `insar_other = True`
+  (registry `set` rule, docs/EXTERNAL_INVENTORIES.md). To design: a structure
+  that scales with sources (e.g. a per-source InSAR observation table with
+  study, sensor, period, rate, confidence) feeding `insar_creep`, plus what
+  happens to the existing columns, the class rule's dependants and the
+  methods page.
 - **Glaciers work stream, 2026-11-24: S1 timelapses and auto faces LIVE,
   nothing in flight.** Worktree `landslidescience-glaciers` (branch
   `glaciers`, dev :8004) = main = prod at ead84b5 plus docs. Start at
@@ -309,7 +618,7 @@ In no particular order.
   out), deck protocol. Comparison design in docs/LIDAR.md (end of the
   terrain comparison section); the inventory's in docs/MAP_UI.md (*Embeds
   and control subsets*), which lists what the first pass leaves out. The
-  deck's brief is `inventory/DECK_EMBED.md` (untracked, Hig's). Test page:
+  deck's brief is `inventory/DECK_EMBED.md` (committed 2026-11-28). Test page:
   `~/Claude_projects/Presentation/tools/serve.py` then
   `http://127.0.0.1:8792/tools/embed_test.html?src=http://localhost:8001/inventory/?embed=1`.
   Checked in a browser on dev: embed page, a pared-down `ui=`, deck steps

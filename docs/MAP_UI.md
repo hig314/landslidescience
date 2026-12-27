@@ -23,6 +23,7 @@ they pick the files up without a change.
 | `photos.js` | `LSPhotos` | Field photos: detail-panel strip, lightbox, map dots |
 | `dist.js` | `LSDist` | OPERA DIST: colour loader + `distcolor` protocol, date steppers, source defs |
 | `trace_rasters.js` | `LSTraceRasters` | Editor GeoTIFF uploads + Sentinel fetches: registry, layers, `im=` state, upload UI, rows |
+| `bracket.js` | `LSBracket` | Bracket in time: Landsat + Sentinel-2 chips judged by eye to find the latest scene without a feature and the earliest with it (floating panel, editor-only; opened from `trace_rasters.js`; docs/TRACE_RASTERS.md) |
 | `draw_ui.js` | `LSDrawUI` | Editor drawing: New button, draw control + session panel, provisional and pending layers, pinned labels, promotion of a mirrored record (engine: `terra_draw.js`) |
 | `lidar_ui.js` | `LSLidarUI` | Lidar catalogue, layers, `li=` state, footprints, the zoom-gated raster lists for both panes |
 | `scarp_ui.js` | `LSScarpUI` | Landform traces on the map page: session panel, popup, layer load (engine: `scarps.js`) |
@@ -98,6 +99,30 @@ There is no on-map legend or floating basemap-picker — those got removed in fa
 
 **Basemap thumbnails** ship as committed static assets at `inventory/static/inventory/img/basemap-thumbs/*.{png,jpg}` (~180 KB total). The HTML template injects a `basemapThumbs` dict into `LS_CONFIG` via `{% static %}` → WhiteNoise serves them with content-hashed filenames + `Cache-Control: max-age=315360000, public, immutable`. The snapshot build sets `staticBase: './static/'` so the same machinery works in the offline bundle.
 
+## Folding sections (2026-12-15, draft in dev; `sb_sections.js`)
+
+The middle tab is labelled **Layers** (was *Reference maps*; its key, `tab=refmaps`,
+the `refmaps` control id and the `refmaps-*` class names are unchanged). It is
+five `<details class="sb-sec">` sections: Base maps, Overlays, Elevation &
+imagery, Other inventories, Reference layers; the **＋ Add wiper** button is a
+row of its own between Base maps and Overlays (`o.wiper`, sidebar only; it
+was a sixth section until 2026-12-17, and unfolding it first was a wasted
+click). **The first three are per pane and come from one builder, `_paneSections(host, o)` in
+map.js**, used by the sidebar (into `#refmaps-content`), the wiper's
+right-pane panel and the analysis left-pane panel, so the three cannot drift
+(Hig, 2026-12-15); `LSSections.make()` makes the section. The last two
+apply to both panes and are written in `home.html`. Each summary's
+`.sb-status` says what is on inside: the basemap's name, or "N on" from the
+section's `_sbCount` (overlay and lidar state, per pane) or, without one,
+its ticked boxes (a show-all box is marked `data-nocount`), so a folded
+section still reports itself. State keys are scoped per panel (`base`,
+`r:base`, `l:base`); the analysis panels open on Overlays by default. On the Inventory tab an `<li data-fold>` heading (Class, Landslide
+features, Include only, Size, age and susceptibility) folds the items after
+it up to the next one; folding never changes a filter. Open/closed state is
+per browser (`localStorage['ls_sb_sections']`), not in the URL, and not read
+in embed mode. Default: Base maps open, the rest folded; Inventory groups
+all open.
+
 ## Embeds and control subsets (2026-11-22; `embed_ui.js`)
 
 The same scheme as `/lidar/compare/` (docs/LIDAR.md), for the deck brief in
@@ -158,6 +183,8 @@ The same scheme as `/lidar/compare/` (docs/LIDAR.md), for the deck brief in
 ## Shared basemap handling and map symbology
 
 **Basemap handling is shared** between the main map and this preview map via `inventory/static/inventory/js/basemaps.js` (`window.LSBasemaps`): the built-in basemap descriptors (`DEFAULTS`) **and** the single `buildRasterStyle(bm, opts)` + the tile-URL transforms, so the two maps can't drift (they used to keep duplicate copies). Both load the module, pass `transformRequest: LSBasemaps.transformRequest` at construction, and call `registerProtocols()` once. **All tile-URL transforms funnel through one place** (`buildRasterStyle` for live tiles, `thumbnailUrl` for card previews): `{x}/{y}/{z}` native; `scheme:'tms'`/`{-y}` bottom-origin; `{q}/{quadkey}/{switch:…}/{s}/{subdomain}` rewritten per-tile by `transformRequest` (quadkey computed from z/x/y, loaded as a plain image → no CORS dependency); and **`reproject:'epsg3395'`** warped per-tile by the `reproj` `addProtocol` — a 1-D vertical resample (3857 and 3395 share X/x-tile-index; only latitude→Y differs, ~997 px offset at z12/63°N) that fetches the source 3395 tile(s), canvas-warps, returns JPEG. Reproject needs CORS (canvas readback), so the backend only sets `reproject` for EPSG:3395 services with `cors_status==enabled` (e.g. Yandex Satellite); thumbnails use the un-warped source tile. Add a basemap or a transform **only in basemaps.js**. The edit/review preview map also fetches `api/qms/promoted` so admin-shared QMS layers (incl. reprojected Yandex) are flippable while mapping geometry.
+
+**The dots carry a dark glow (2026-11-25)**: `LSColors.pointCasingLayers` returns three stacked blurred circles (`CASING_STEPS`, each reach in px and opacity; about 0.5 at the dot's edge, steep at first and gone by 10 px), added under `points` on the main map, the wiper pane and `/lidar/compare/`, always on, so dots read over any coloured overlay. Sharp on the inside only, by Hig's choice: no outer line. Their ids (`CASING_IDS`) are in `_landslideFilterLayers`, so they follow every filter. The edit-form preview map does not have them.
 
 **Map symbology is shared** between the main inventory map, the swipe comparison map, and the edit/review preview map via `inventory/static/inventory/js/ls_colors.js` (`window.LSColors`) — the single source of truth. Styling is **attribute-driven, NOT by `landslide_class`** (so small records keep their real meaning instead of collapsing to a "Small …" color):
 
@@ -225,3 +252,28 @@ activity, like the audit log; migration `0008`, auto-applied).
   superuser bypass.
 - Not yet: floating panels covering the map are ignored; reviewer
   and since are not in the URL; no pause switch.
+
+## Full resolution switch (`ls_hires.js`, 2026-12-25)
+
+A checkbox in the `/inventory/` header ("Full resolution") and in the
+`/lidar/` panel's Scene tab, under Advanced. MapLibre's canvas is already at the device pixel ratio,
+but raster tile zoom follows CSS pixels, so on a 2x screen each tile pixel
+covers four. With the box ticked `LSHiRes` halves the declared `tileSize` of
+every raster source, which asks for one zoom deeper (the move `ls_export.js`
+makes for a PNG). About four times the tiles and four times the in-browser
+shading. Per browser (`localStorage ls_hires`), never in the URL; changing it
+reloads the page. Left alone: `raster-dem` sources and any WMS source
+(`{bbox-epsg-3857}` in its tiles), since those are other people's rendering
+servers. Mechanism: `LSHiRes.style()` on the style given to each map
+constructor and `LSHiRes.attach(map)`, which wraps that map's `addSource` and
+`setStyle`; a new map (the wiper's is one) needs both. The export calls
+`LSHiRes.restore()` on `getStyle()` first so its own deepening starts from the
+sizes as written.
+
+## Basemap on/off switch (2026-12-25)
+
+Blank White is no longer a card. Each pane's Base maps section starts with a
+on/off switch in its header (`_bmOnBox` in `map.js`, visible folded or not; off folds the section); off selects the `blank`
+basemap, on returns to the one the pane last showed. The URL is unchanged
+(`base=blank`), so stored views still open. `/lidar/` has the same box
+(docs/LIDAR.md "Panel rebuilt").

@@ -169,7 +169,7 @@
             if (_td) return;
             _td = new terraDraw.TerraDraw({
                 adapter: new terraDrawMaplibreGlAdapter.TerraDrawMapLibreGLAdapter({ map: map }),
-                modes: [new terraDraw.TerraDrawPolygonMode({
+                modes: [LSTerraDraw.decisiveFinish(new terraDraw.TerraDrawPolygonMode({
                     // Default 40px treats clicks near any existing vertex as
                     // "close the ring" (premature finish + dropped points). Tighten
                     // it so only a deliberate click on the first point closes; use
@@ -178,7 +178,7 @@
                     // server runs ST_MakeValid on save.
                     pointerDistance: 8,
                     keyEvents: { finish: 'Enter', cancel: 'Escape' }
-                })]
+                }), map)]
             });
             _td.start();
             _td.setMode('polygon');
@@ -233,8 +233,11 @@
             openNamePopup(id);
         }
 
-        function openNamePopup(fid) {
-            var feat = _td && _td.getSnapshot().filter(function (f) { return f.id === fid; })[0];
+        // `given`: a geometry to stage instead of a Terra Draw feature -- the
+        // outline of the outside record being promoted (see _promoteStart).
+        function openNamePopup(fid, given) {
+            var feat = given ? { geometry: given }
+                : _td && _td.getSnapshot().filter(function (f) { return f.id === fid; })[0];
             if (!feat) return;
             var names = {}; _prov.forEach(function (c) { names[c.unique_name] = 1; });
 
@@ -263,7 +266,9 @@
                 if (_promote.name) nameEl.value = _promote.name;
                 warnEl.style.color = '#666';
                 warnEl.textContent = 'From ' + _promote.short + ' · their id ' +
-                                     (_promote.extId || '—') + '. Rename to suit the standard.';
+                                     (_promote.extId || '—') + '. Rename to suit the standard.' +
+                                     (given ? ' Their outline is staged as drawn; refine it after ' +
+                                      'committing with Edit outline, or Cancel to trace your own.' : '');
             }
             nameEl.focus();
             nameEl.select();
@@ -277,16 +282,29 @@
                 ov.querySelector('#idp-ok').click();
             });
             function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
-            function discard() { if (_td) { _td.removeFeatures([fid]); _td.setMode('polygon'); } map.__drawPolyOpen = false; close(); }
+            function discard() {
+                if (_td && !given) { _td.removeFeatures([fid]); _td.setMode('polygon'); }
+                map.__drawPolyOpen = false; close();
+            }
             ov.querySelector('#idp-cancel').addEventListener('click', discard);
             ov.querySelector('#idp-ok').addEventListener('click', function () {
                 var nm = (nameEl.value || '').trim(), role = roleEl.value;
                 if (!nm) { warnEl.textContent = 'Enter a name.'; return; }
-                _drawPost('stage/', { unique_name: nm, role: role, geometry: feat.geometry }).then(function (res) {
+                // A promotion travels WITH the staged polygon, on the server:
+                // held in this page it was lost by a reload, a closed tool or
+                // Cancel before commit, and the record then carried no link
+                // to their record (Hig, 2026-12-17). Commit applies it.
+                var pr = _promote;
+                var body = { unique_name: nm, role: role, geometry: feat.geometry };
+                if (pr) body.promote = { sid: pr.sid, layer: pr.layer, ext_id: pr.extId };
+                _drawPost('stage/', body).then(function (res) {
                     if (res.ok && res.j.ok) {
                         _prov.push(res.j.component);
+                        // Staged: the queue row says where it came from now,
+                        // and the next polygon drawn is not part of it.
+                        if (pr && _promote === pr) _promoteCancel();
                         refreshProvData(); renderQueue();
-                        if (_td) { _td.removeFeatures([fid]); _td.setMode('polygon'); }
+                        if (_td && !given) { _td.removeFeatures([fid]); _td.setMode('polygon'); }
                         map.__drawPolyOpen = false; close();
                     } else {
                         warnEl.textContent = (res.j && res.j.error) || 'Stage failed.';
@@ -325,6 +343,14 @@
                 row.innerHTML = '<div class="idq-name">' + nm + ' <span style="color:#888;">· ' +
                     comps.length + ' poly · ' + comps.map(function (c) { return c.role; }).join(', ') +
                     '</span></div>';
+                var from = comps.map(function (c) { return c.promoted_from; }).filter(Boolean)[0];
+                if (from) {
+                    var fr = document.createElement('div');
+                    fr.style.cssText = 'font-size:11px;color:#666;';
+                    fr.title = 'Committing links the new record to their record and applies the source’s promotion rules. Remove the polygon to drop the promotion.';
+                    fr.textContent = 'promoting from ' + from;
+                    row.appendChild(fr);
+                }
                 comps.forEach(function (c) {
                     var x = document.createElement('button'); x.type = 'button'; x.className = 'idq-del';
                     x.textContent = '✕ ' + c.role; x.title = 'Remove this component';
@@ -445,13 +471,14 @@
             _drawPost('commit/', { confirm_attach: Object.keys(_attachOk) })
                 .then(function (res) {
                     if (res.ok && res.j.ok) {
-                        if (_promote) {
-                            _promoteStamp(res.j.redirect).then(function () {
-                                window.location.href = res.j.redirect;
-                            });
-                        } else {
-                            window.location.href = res.j.redirect;
+                        // The server applied any promotion with the commit; a
+                        // rule that failed is said before leaving the map.
+                        if (res.j.promote_failed && res.j.promote_failed.length) {
+                            window.alert('Committed, but the link to the outside record was not made:\n' +
+                                         res.j.promote_failed.join('\n') +
+                                         '\nUse Link on their popup to add it.');
                         }
+                        window.location.href = res.j.redirect;
                         return;
                     }
                     if (res.j && res.j.needs_confirm === 'attach') {
@@ -473,7 +500,7 @@
             p.innerHTML =
                 '<div class="inv-draw-hd">✏ Draw new landslide</div>' +
                 '<div style="font-size:11px;color:#666;line-height:1.4;margin-bottom:6px;">' +
-                'Click to add vertices, press <b>Enter</b> to finish (Esc cancels), then name it. ' +
+                'Click to add vertices, <b>double-click</b> or press <b>Enter</b> to finish (Esc cancels), then name it. ' +
                 'Same name = same landslide. Pick imagery before drawing each polygon.</div>' +
                 '<div id="idq-list" class="inv-draw-list"></div>' +
                 '<div id="idq-status" class="ls-poly-status" style="min-height:14px;"></div>' +
@@ -893,13 +920,30 @@
                 sid: s.id, short: s.short, layer: L.layer, colour: s.colour,
                 extId: String(_promoteIdOf(s, L, p) || ''),
                 name: _promoteSuggestName(s, L, p),
-                props: p, fields: L.fields || {}, order: L.field_order || []
+                props: p, fields: L.fields || {}, order: L.field_order || [],
+                layerGeom: L.geom
             };
             // Close any popup so the map is clear to trace on.
             var pops = document.querySelectorAll('.maplibregl-popup');
             for (var i = 0; i < pops.length; i++) pops[i].remove();
             if (_drawCtrl) _drawCtrl.activate('poly');
             _promoteBanner();
+            // A source that publishes outlines: start from THEIR outline (Hig,
+            // 2026-11-24: "default to using their outline"). Fetched whole from
+            // the server -- the map's copy is tile-clipped and simplified -- and
+            // offered straight to the name box; Cancel there leaves the tool
+            // ready to trace by hand instead.
+            if (/POLYGON/.test(L.geom || '') && _promote.extId) {
+                var pr = _promote;
+                fetch('/inventory/api/external/' + s.id + '/' + L.layer + '/record/' +
+                      encodeURIComponent(pr.extId) + '/?geom=1', { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (rec) {
+                        if (_promote !== pr || !rec || !rec.geometry) return;
+                        openNamePopup(null, rec.geometry);
+                    })
+                    .catch(function (e) { console.error('their outline did not load', e); });
+            }
         }
 
         function _promoteCancel() {
@@ -924,7 +968,9 @@
                 '<div style="color:#555;margin-top:2px;">' +
                   (_promote.name ? '“' + esc(_promote.name) + '” · ' : '') +
                   'their id ' + esc(_promote.extId || '—') + '</div>' +
-                '<div style="color:#666;margin-top:4px;">Trace the outline, press <b>Enter</b>, ' +
+                '<div style="color:#666;margin-top:4px;">' +
+                  (/POLYGON/.test((_promote.layerGeom) || '') ? 'Their outline is offered first; Cancel it to trace your own. ' : '') +
+                  'Trace the outline, press <b>Enter</b>, ' +
                   'then name it. Their fields travel with it for reference — none are copied.</div>' +
                 '<div style="text-align:right;margin-top:5px;">' +
                   '<button id="promote-cancel" type="button" style="font-size:11px;">Cancel promotion</button></div>';
@@ -933,39 +979,6 @@
             if (c) c.addEventListener('click', function () {
                 _promoteCancel();
                 if (_drawCtrl) _drawCtrl.deactivate();
-            });
-        }
-
-        // After the draw tool commits, the new landslide exists and we are about
-        // to land on its review form. Stamp the provenance first, through the same
-        // per-field endpoint the form's own autosave uses -- so there is exactly
-        // one way a column on `landslides` gets written from the browser.
-        function _promoteStamp(redirect) {
-            var m = /\/manage\/(?:review\/)?(\d+)/.exec(redirect || '');
-            if (!m || !_promote) return Promise.resolve();
-            var pr = _promote;
-            // One server call, not a field at a time. The rules live in the
-            // registry and one of them CLEARS a column -- the draw commit has
-            // already stamped this editor into noted_by, and a promotion has to
-            // undo that, because somebody else made the observation. Doing it
-            // field by field from here would leave the editor's name on another
-            // person's record whenever one call failed.
-            return fetch('/inventory/api/external/' + pr.sid + '/' + pr.layer +
-                         '/promote/' + encodeURIComponent(pr.extId) + '/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': window.CSRF_TOKEN },
-                body: JSON.stringify({ landslide_id: parseInt(m[1], 10) })
-            }).then(function (r) {
-                // The server refuses an id its mirror does not hold (404); say so
-                // rather than land on a form that silently lacks the provenance.
-                if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) {
-                    throw new Error(d.error || ('HTTP ' + r.status));
-                });
-            }).catch(function (e) {
-                // A failed stamp must not lose the landslide the editor just drew:
-                // the record is already committed and the redirect still happens.
-                // Provenance can be set by hand on the form.
-                console.error('promotion rules failed to apply', e);
             });
         }
 

@@ -17,6 +17,8 @@ block in `map.js`.
 |---|---|---|
 | `ak_dggs_dds23` | Alaska DGGS DDS 23 (Nicolazzo & Larsen 2025, doi:10.14509/31697) — 5 layers: points, deposits, flanks, scarps, toes | DGGS: name the source, describe modifications |
 | `canada_pcld` | Preliminary Canadian Landslide Database (Brideau and others 2026, doi:10.5281/zenodo.20371365) — points, from a CSV | CC BY 4.0, credit required |
+| `usgs_belair2026` | Large slope instabilities, central and eastern Prince William Sound (Belair, Lahusen, Higman, Staley 2026, USGS data release doi:10.5066/P13FCEHC) — 206 hand-mapped outlines + the study-area outline (a `context` layer), two shapefiles in one zip on ScienceBase, NAD83 / UTM 6N. Added in dev 2026-12-15 | CC0; cite release |
+| `usgs_schaefer2026` | Deforming bedrock landslides in southern Alaska (Schaefer and others 2026, USGS data release doi:10.5066/P1B64SZT; paper npj Nat. Hazards doi:10.1038/s44304-026-00296-3) — 239 PSInSAR polygons, from a zipped shapefile on ScienceBase. Added 2026-11-24. Not the older `insar_schaefer` (Prince William Sound) work | CC0; cite release + paper |
 
 **One table per source layer, columns from the publisher** (`ext_<sid>__<layer>`).
 Hig's framing, and the reason the design is what it is: *"view these as distinct
@@ -46,6 +48,44 @@ inventory is a registry entry plus a fetch rather than a schema negotiation.
   use them; a CSV declares nothing, and sniffing is where faithfulness dies
   (a volume of `">1000"` becomes a parse error or a silent null). Text keeps
   what the publisher wrote; interpretation belongs in promotion.
+- **Zipped shapefiles** (`kind: 'zip_shp'`, `zip_shp_rows`): read with
+  pyogrio, the one `.shp` inside located by name, Z dropped, declared numeric
+  types kept. No service to ask for a count, so the layer's `expect` (the
+  publisher's stated count) is checked instead. A shapefile has no aliases, so
+  the layer's `labels` (short forms of their data dictionary) become the
+  column comments. Integer ids stored as Real are written as `1`, not `1.0`.
+  ScienceBase often answers 502; the download retries five times.
+- **Zipped shapefiles, 2026-12-15**: a layer's `shp` names the shapefile
+  when the zip holds several; a projected file is brought to lon/lat with
+  `rasterio.warp.transform_geom` (no pyproj in the image). Checked on Belair
+  by a different route: PostGIS back-transform of the stored outlines gives
+  their `utm_x/utm_y` centroids to 5 mm.
+- **Symbol kinds replace the per-source colour and `style`** (Hig,
+  2026-12-15: converge the symbology; which dataset a feature is from is
+  found by switching it off and on). `external.symbol_kind` gives every
+  feature a `_kind` (`obvious` / `subtle` / `geomorph` / `cat` / `other`) from
+  the source's `symbol` rule (`when` field tests, then `family` by the
+  explore type field, then `default`); the block comment SYMBOL KINDS in
+  `external.py` is the specification and `LSColors.EXT_KINDS` the look.
+  Polygons: outline over a dark casing, fill 0.01 (clickable, never visible:
+  a filled polygon is ours). Points: our dot colour of that kind, smaller,
+  dark edge; `other` fainter. Schaefer = `subtle`, which is exactly its
+  earlier hard-yellow look; Belair = `geomorph` (green). Canada and DGGS
+  rules are a first proposal (methods page lists them). `colour` is still in
+  the registry for the promote bar and nothing else. The Inventory-tab
+  explorer still colours by process family; not converged yet.
+- **Any zoom** (Hig, 2026-12-15): below `EXT_DETAIL_ZOOM` (7) a layer is
+  drawn from `api/external/<sid>/<layer>/overview/`: the whole layer once, as
+  parallel arrays (their id, a point on the feature, kind index), gzipped and
+  cached per worker on `max(fetched_at)` (Canada 262 kB, DGGS points 528 kB).
+  A polygon layer's overview points are rings. A click on an overview
+  feature (`_ov`) fetches `record/`. From zoom 7 the bbox fetch is unchanged.
+  A layer with `overview: False` (DGGS flanks, scarps, toes: parts with no
+  type) still says "zoom in to load". A `context` layer (Belair's study
+  area) is always its simplified outline, a dashed line that takes no click.
+- **Polygon sources**: `record/` and `explore/` locate a polygon by
+  `ST_PointOnSurface`; `nearby/` measures from their outline (0 m = ours sits
+  inside). 78 of the 239 Schaefer outlines already hold one of our centroids.
 - **ArcGIS Dates arrive as epoch milliseconds** despite being declared Date,
   so they are converted on insert (`to_timestamp(%s/1000.0)`) rather than
   stored as integers nobody will think to decode.
@@ -67,13 +107,17 @@ from that point, stamps provenance, and drops the editor into the draw flow to
 trace geometry and then the review form. It lands in the **pending queue**
 like any other induction, never straight onto the public map.
 
-- **Provenance** is two nullable columns on `landslides` (schema:
-  `migrate_external_promotion`, run once per environment): `external_source`
-  (registry id) + `external_id` (**the publisher's own id, not our mirror row
-  id** — the mirror is replaced on every refetch, so our row ids do not
-  survive it). Indexed, **not unique**: two of our records may legitimately
-  derive from one of theirs, and forbidding the more careful reading would be
-  backwards.
+- **Provenance** is the table `landslide_external_links` (landslide_id,
+  source, ext_id, linked_at, linked_by; `migrate_external_links`, run once per
+  environment; ON DELETE CASCADE). `ext_id` is **the publisher's own id, not
+  our mirror row id** — the mirror is replaced on every refetch, so our row
+  ids do not survive it. **Many-to-many** (Hig, 2026-11-24): a record of ours
+  may derive from several of theirs, in one inventory or several, each with
+  its own sentence in ongoing_work; two of ours may derive from one of theirs.
+  Until 2026-11-24 it was two columns on `landslides` (`external_source`,
+  `external_id`, from `migrate_external_promotion`), which held one link;
+  the migration copied them, and they are now kept but neither read, written
+  nor shown on the form.
 - **Per-source promotion rules** live in the registry's `promote` dict and
   are applied by `apply_promotion()` (PROMOTION RULES block in `external.py`),
   the one path for promote, link and backfill:
@@ -88,23 +132,56 @@ like any other induction, never straight onto the public map.
     or a `legacy` wording in place (the quotes give the block a findable end)
     and keeps what editors wrote beside it ("Described in doi:…"); with none,
     it goes in front.
-  - `noted_by` on a **new** promoted record is **cleared, not filled with the
-    editor who promoted it** — everywhere else a blank `noted_by` auto-fills
+  - `noted_by` from `noted_by_for()`: a source's `noted_by_from` field (the
+    Schaefer `citation`) gives the first author of the work that first
+    identified the landslide, reusing an existing noted_by spelling with that
+    surname and first initial ("Bretwood Higman", "Chad Hults"), else
+    "J.A. Coe"; failing that, the source's `noted_by`. On a **new** promoted
+    record it is otherwise **cleared, not filled with the editor who promoted it** — everywhere else a blank `noted_by` auto-fills
     with the editor, which here would credit them with noticing something
     somebody else noticed. `canada_pcld` names `Marc-Andre Brideau`, who built
     that inventory. On a **link** it is only filled when blank.
+  - `set` (2026-11-24): column → True written on promotion and on link,
+    then `derived.apply_rules_for_landslide` (insar_other feeds insar_creep →
+    creep behaviour → class). Schaefer 2026 sets `insar_other` (Hig: every
+    record is InSAR deformation; "for now" pending a rethink of the per-study
+    InSAR columns, docs/STATE.md Open threads). Only raises to True; unlink
+    does not undo it (the earlier value is not kept). Canada's
+    `deformation_insar_data` flag is NOT mapped (not asked for).
   - The id is checked against the mirror (`mirrored_row`, by their id) before
     anything is stamped; 404 otherwise. Three DGGS records had been stamped
     with the OBJECTID, which the "Promoted from" card could not find.
   Add a source-specific rule in the registry, not at the call site.
+- **Their outline first** (2026-11-24): promoting from a polygon source
+  fetches their whole outline (`record/<ext_id>/?geom=1`; the map's copy is
+  tile-clipped) and opens the draw tool's name box with it; Add stages it
+  like a traced polygon, Cancel leaves the tool ready to trace. Refine after
+  commit with the live-map outline editor (revise.js).
+- **Unlink**: POST `.../unlink/<ext_id>/` `{landslide_id}` removes one link and
+  its sentence (`remove_promotion_text`, matched by that id); noted_by is left.
+  Offered in the popup's Link list ("Unlink" on a record linked to this one)
+  and on each "Promoted from" card (which then reloads the form, so autosave
+  cannot write the old ongoing work back). `GET api/external/links/<id>/`
+  feeds the cards.
 - **Link to an existing record** (2026-11-24): the popup's *⇄ Link to an
-  existing record…* lists our six nearest non-deprecated records (centroid
-  distance, `api/external/<sid>/<layer>/nearby/<ext_id>/`) or takes an id;
+  existing record…* starts from **overlap** (Hig: "start by assuming it's a
+  landslide that has strong overlap"): `nearby/` returns `overlaps`, our
+  records whose outlines (all roles unioned) touch theirs, with the share of
+  theirs, of ours and IoU (for a point source: our outline contains it).
+  *Strong* = IoU ≥ 0.3, or ≥ 0.8 of theirs inside ours (their deforming patch
+  inside our larger landslide: Gilbert A), or IoU ≥ 0.2 with either share
+  ≥ 0.5 (Pothole Glacier 2016). Schaefer 2026: 99 of 239 overlap one of ours,
+  90 strongly, one with two strong. Strong shown first, partial under it, the
+  six nearest by centroid (`records`) behind "Other records nearby…" (shown
+  directly when nothing overlaps). Opening Link folds the field list away,
+  caps the box at 240 px and pans the map so the popup fits (it ran off the
+  screen). An id can also be typed;
   second click confirms (no dialog); POST `.../link/<ext_id>/`
-  `{landslide_id}`. Re-linking replaces the stamp (one source per record).
-  Written to the edit log as the linking editor.
+  `{landslide_id}`. Adds a link beside any the record has; re-linking the same
+  one rewrites its sentence in place. Written to the edit log as the linking
+  editor.
 - **Backfill**: `python manage.py backfill_promotion_text` (dry run; `--apply`
-  writes; once per environment) rewrites every stamped record to the current
+  writes; once per environment, after `migrate_external_links`) rewrites every linked record to the current
   wording, re-stamps an id that is their OBJECTID, and stamps unstamped
   records whose text says they were promoted with the nearest source point
   (`--max-distance`, default 3 km; `--pair ID:EXT_ID` overrides). Never
@@ -128,6 +205,9 @@ Hig (2026-11-16): a categorical field on every mirrored record, default
   category + optional note per record, keyed by **source, layer and the
   publisher's id**, so it survives a refetch, which replaces the mirror), and
   `ext_review_log` (every change, append-only). No row = unreviewed.
+- **A linked record never reads "Unreviewed"** (2026-12-17): with a link
+  (promotion or Link) and no category, the popup's status and the explorer's
+  Review filter say *In our inventory*.
 - **"Promoted" is never stored**: it is read live from
   `landslides.external_source/external_id`, so it cannot disagree with what
   was actually promoted.
@@ -141,7 +221,7 @@ Hig (2026-11-16): a categorical field on every mirrored record, default
   until the tables exist, so the code can deploy before the migrate command.
 - **UI**: a *Review* box at the top of an editor's popup on a mirrored
   feature: category drop-down, `+` (adding a category files the record under
-  it), note (saved on change), who and when, and a *Promoted as …* line
+  it), note (saved on change), who and when, and an *In our inventory as …* line
   linking our record(s).
 - The review hangs on the layer the editor clicked: a DGGS deposit and the
   DGGS point for the same landslide carry different publisher ids (only 1,687

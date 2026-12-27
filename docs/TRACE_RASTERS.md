@@ -17,3 +17,180 @@ Editors upload a georeferenced image from the map (Reference maps tab → **Trac
 - **UI scaling**: the uploads list is **collapsed by default** behind a summary line ("N uploads · M on map · processing…"); the ＋ Upload control stays visible regardless. Uploading auto-opens the list to show bake progress. A landslide whose info panel is open shows its **linked trace imagery as "Traced from" cards** (tile-derived thumbnail via `_traceThumbUrl` + title + image date); clicking a card enables the overlay and zooms to it — so returning to a record resurfaces its source imagery without hunting the list.
 - **rasterio dependency** (+numpy; requirements.txt) is pyogrio's raster twin — GDAL in the wheel — and is imported **only inside `raster_tiles.py` functions**, never at module import: the site runs fine without it, and a broken wheel breaks only new uploads. The Dockerfile installs `libexpat1` (runtime lib rasterio's bundled GDAL links against; python:slim lacks it).
 - **The tracing itself is the existing draw flow** — nothing changed there: trace → name+role → staged → Commit (same-name attach, 5 km hard-block, etc.) → review.
+
+## Landsat fetch and "Bracket in time" (built and deployed 2026-12-26)
+
+Two things added beside the Sentinel-2 fetch, both for dating an event from
+imagery older than 2015.
+
+**Landsat windows (`inventory/landsat.py`).** Planetary Computer serves
+Landsat Collection 2 as tiled GeoTIFFs, read by range request with a free
+token that needs no account (the USGS bucket on AWS is requester-pays).
+`landsat-c2-l2` is TM / ETM+ / OLI at 30 m from 1982; `landsat-c2-l1` is MSS
+at 60 m from 1972. A row is a public `TraceRaster` like a Sentinel-2 one, with
+the linkage in `source_ref` (`kind` starts with `landsat`, plus `bands` and
+`composite`); `sentinel.build()` sends such a row to `landsat.fetch_window`.
+The default composite is **SWIR / NIR / red**, written as a three-band file
+and baked as `rgb`: ice and snow absorb at 1.6 um and come out cyan, rock
+debris stays brown. MSS has no SWIR and is written red, green, NIR, NIR for
+the baker's positional `nrg`. Asset URLs always come from a server-side
+lookup by scene id (`landsat.item`), and `landsat.sign` refuses anything that
+is not a Planetary Computer blob URL.
+
+**Bracket in time (`inventory/bracket.py`, `bracket.js`).** Opened from
+*Traced imagery* (the line under the Sentinel-2 fetch; same zoom rule). A
+floating panel with three chips: latest scene judged "not there", the
+candidate, earliest judged "it's there". The editor answers *Not there yet* /
+*It's there* / *Can't tell* and the open interval halves; when no scene is
+left between the two, that is the provisional pair, with *Add both to map*
+and a copyable line naming the two scene ids.
+
+- **Answers are on a five-step scale** (Hig, 2026-12-26): definitely not
+  there, probably not, can't tell, probably there, definitely there.
+  Definite answers fix the firm pair. Between those, the "probably" answers
+  are fitted with one step (not there before, there after) that breaks as few
+  of them as possible, and where several steps tie the likely pair spans all
+  of them (`bounds()` in `bracket.js`). The search narrows the likely pair;
+  the result line and the copyable record give both.
+- **Three renderings of a chip** (`m=` on the chip route; *Colour / Bright /
+  Shadow* in the panel's toolbar; all are local stretches, fitted to what is
+  in view). *Shadow* (`_render_dark`, added 2026-12-26) is false colour equalised over the darkest
+  35 % of the view, so cast shadow is spread over the whole scale and lit
+  snow clips to white. Once the editor has switched rendering, all three of
+  the middle image are fetched ahead. *False colour* is a
+  per-band percentile stretch over everything in view, so snow and ice sit in
+  the top few levels. *Ice detail* (`_render_ice`) is grey, with the scale
+  equalised over the bright half of the picture only, in whichever of NIR and
+  red saturates less there, after doubling the fine detail: it is the one to
+  use for relief or shadow in near-white. A linear stretch was tried first
+  and the brightest snowfield set the top, leaving the glacier dark.
+- **Chips fill the panel** (three across, square, growing as it is resized;
+  default view 3 km, 1.5 to 12 km selectable). *« clear* / *clear »* jump to
+  the nearest clear unjudged scene either side of the one showing, anywhere
+  in the record, for choosing a first image; *‹ ›* step one scene.
+- **Getting the dates into a record.** The panel shows the pair as one
+  string, `1982-08-27 to 1983-07-15`, with a Copy button (and the definite
+  pair beside it when "probably" answers make the likely pair tighter).
+  Pasted into either date field of the edit or review form it fills both
+  (`autosave.js`: any pasted text holding two or more dates, first and last
+  taken, saved in the order the per-field bracket check allows). Each chip's
+  date is on its own line. A layer added from the panel carries "event
+  bracketed A to B" in its source note, so the pair survives the panel.
+- **Refining a record's own bracket.** For an editor, a landslide whose info
+  panel shows two different dates gets a *refine this bracketing* link beside
+  them (`map.js` writes it, `trace_rasters.js` catches the click). The panel
+  opens at the record's centroid with its two dates and **All year**, the
+  scenes of those two dates already in the side cards as the definite before
+  and after (a date with no Landsat or Sentinel-2 scene, because it came from
+  other imagery, leaves that side open and says so), and the
+  automatic pass reads every scene in the interval instead of a sample (any
+  search of 160 scenes or fewer does). *Save these dates to #id* writes the
+  likely pair back through the edit form's per-field endpoint, start first,
+  and is enabled only once the pair is tighter than the record's. With a
+  mostly-winter set the reference is a winter one, so the summer scenes at
+  the ends score lower than they would in a whole-record search.
+- **Reviewing, reassigning and toggling** (Hig, 2026-12-26). Any judged scene
+  can be shown again in the middle card (*Review* on the two side cards, or
+  the row of date pills: the definite and likely bounds, every "probably"
+  between the definite pair, and the candidate). The scale under it shows the
+  scene's answer and changes it; *Clear answer* withdraws it. *⇄ Toggle with
+  <date>* swaps the middle image in place with the scene shown before it,
+  drawn in the same frame, because a change that is hard to find glancing
+  between cards shows when the picture flips. When nothing is left to ask,
+  the middle card becomes the before / after of the likely pair with that
+  toggle. Not done: the per-scene shift the survey measures is not applied
+  to chips, so two early (Tier 2) scenes can jump a pixel or three on a flip.
+- **Add to map on the middle card** is always there, for whatever scene is
+  showing, judged or not: the best image to trace from is often not one of
+  the bracketing pair.
+- **Timeline** (bottom of the panel, drawn as one SVG by `drawTimeline`).
+  A row per decade with **at most one dot a month** (thin ticks for every
+  scene were tried first and the colours could not be read): the dot takes
+  the strongest answer among that month's scenes (definite over probable
+  over can't tell over unjudged-clear over unjudged), split in two when the
+  month holds both a "not there" and a "there". Clicking a year label opens
+  that year into a row of its own with a dot for every scene, stacked where
+  they crowd; the years of a bracket two years long or less open by
+  themselves, and so does the year of the scene in the middle (a month dot
+  shows only its strongest answer, so judging a second scene of one month
+  changed nothing on the decade row and the timeline seemed dead). An
+  answered month that still has unjudged scenes carries a small open pip.
+  The dots are small, so a press snaps to the nearest dot within about 18 px
+  and a ring follows the pointer. Colours: definitely not, probably not, probably, definitely,
+  can't tell as a very pale grey circle, and unjudged as an open circle
+  with a hairline outline (larger, heavier line when the scene scored
+  clear). The pale band is the range
+  the search was given; the green band is the bracket so far and the dashed
+  outline the definite one. A filled pointer marks the image showing in the
+  middle and an open one its toggle partner, which the middle card repeats
+  as two date buttons (● showing, ○ the other). A click on a mark shows that
+  scene (an unjudged one becomes the candidate); a drag from one mark to
+  another makes those two the toggle pair. Hit-testing is against the list
+  of what was drawn (`tlItems`), nearest dot centre.
+- **The season is a filter and can change mid-search.** Only scenes in the
+  chosen months are offered. Changing the select keeps every answer. When
+  the season's scenes run out, *Continue with all-year scenes (n)* switches
+  to All year; the candidates are then the unjudged scenes between the
+  definite pair (the likely pair first, then the rest of the definite one).
+- **The range given is where to start, not a limit** (Hig, 2026-12-26). The
+  scene list is always the whole record, 1972 to now. A **year estimate**
+  fills the range: a year either side for a recent event, wider the older it
+  is (`yearRange`: half-width `max(1, round(1 + age / 8))` years, so 2 at 8
+  years back, 4 at 24, 6 at 40). While one side is still open the candidate
+  is aimed at that end of the range; once the answers reach it ("not there"
+  at the late end, or "there" at the early end) the aim moves a year past
+  the last answer, then twice as far each time, to the end of the record. A
+  worse scene costs years in that choice (fair 3, unscored 5, poor 10), so a
+  clear scene a few years off is asked before an unclear one at the target.
+  The survey reads the range first when it holds 160 scenes or fewer, then
+  the sample of every year, and its scores reach the panel in stages.
+- **Which scene is offered** once both sides have an answer: the scene
+  minimising distance from the middle of the interval plus a small penalty
+  for scene cloud cover. In-season scenes first (default Jun 15 to Oct 5),
+  then any with the sun above 12 degrees, then the rest.
+- **An automatic pass runs first** (`inventory/bracket_survey.py`, added the
+  same day at Hig's request: easy sorting by the tool, clear images first,
+  confusing ones last). It reads red and NIR for the four lowest-cloud
+  in-season scenes of each year (then four more for years left without a
+  clear one), builds a cloud-free reference as the per-pixel median, and
+  scores each scene's **clarity** as its correlation with that reference
+  after a high-pass. Clarity is reliable: 0.6 and up kept 88 of 581 summer
+  scenes at the test site, all worth judging. The panel then offers clear
+  scenes (0.6+) before fair (0.4+), before unscored, before poor, and each
+  time the interval narrows it has the scenes inside it scored too. About
+  5.5 minutes for 224 scenes at six reads at once (now ten); the editor can
+  judge meanwhile. Status in `data/bracket_chips/survey_<key>/status.json`,
+  reused for a week.
+- **The tool does not decide "there" or "not there".** Two detectors were
+  tried on the test site and neither is trustworthy. Unsupervised (darkening
+  on bright ground between the scenes before and after each gap) put the
+  true gap first in one configuration and third in two others, and scores
+  about as high over years with no event. Supervised (match each scene to
+  the editor's yes and no examples) fitted the step in the wrong place four
+  times in five. So the top three unsupervised gaps are shown as "weak
+  hints" the editor may click to look at, and nothing acts on them. The
+  numbers are in the module docstring.
+- **Cloud cover rejects nothing.** Landsat's cloud flag calls clean glacier
+  ice cloud: over the test site (62.7018, -152.2500) it passed 36 of 456
+  summer scenes and several of those were overcast. A SWIR-brightness screen
+  was only somewhat better. The eye decides; *Can't tell* sets a scene aside.
+- **Chips are made in a background thread**, never in the request: each is
+  2 to 13 s of remote reads and production has two single-threaded workers.
+  `api/bracket/chip/` answers 202 until the PNG is cached under
+  `data/bracket_chips/` (pruned to the newest 1,500 files); a `.job` marker
+  file keeps the two workers from both starting it. The panel requests the
+  chip for each possible next answer while the editor is looking.
+- **Moving debris.** A click on a chip records "the debris was here on this
+  date". Chips for earlier dates are then centred halfway between the
+  starting point and the mark for the next later date, widened if needed, so
+  the stretch the debris must lie on stays in view. Deliberately simple.
+- **State** (point, dates, answers, marks) is kept in `localStorage`
+  (`ls_bracket_v1`); *Resume last* re-runs the scene search and re-applies it.
+- **Known gaps in the record for Alaska**: almost no Landsat in 1988-91 and
+  1996-98, Landsat 7 striped from mid-2003, MSS scenes are Tier 2 (a pixel or
+  more of misregistration). Snow hides a fall or winter deposit until
+  melt-out, so the last clear "not there" is often the previous summer.
+- **Tested**: endpoints through Django's test client in dev; the search
+  logic by a node run of `bracket.js` against the real scene list with a
+  made-up event date (it reached the tightest clear pair in about 20
+  answers). The panel itself in a browser: by Hig.

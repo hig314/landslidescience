@@ -137,7 +137,62 @@
     <a href="https://doi.org/10.5281/zenodo.20371365" target="_blank" rel="noopener">doi:10.5281/zenodo.20371365</a>.
     CC&nbsp;BY&nbsp;4.0.
   </li>
+  <li>
+    <strong>Deforming bedrock landslides in southern Alaska</strong> &mdash;
+    Schaefer, L.N., Staley, D.M., Kim, J., Barnhart, K.R., and Lu, Z., 2026,
+    supporting data for <em>Environmental drivers of deforming bedrock
+    landslides in southern Alaska</em>, U.S. Geological Survey data release,
+    <a href="https://doi.org/10.5066/P1B64SZT" target="_blank" rel="noopener">doi:10.5066/P1B64SZT</a>;
+    paper in <em>npj Natural Hazards</em>,
+    <a href="https://doi.org/10.1038/s44304-026-00296-3" target="_blank" rel="noopener">doi:10.1038/s44304-026-00296-3</a>.
+    239 landslide outlines mapped from PSInSAR (Sentinel-1, 2019&ndash;2021).
+    CC0 (public domain). Their field names are shown with short labels taken
+    from their data dictionary, and long decimals are rounded in the popup
+    only.
+  </li>
+  <li>
+    <strong>Large slope instabilities, central and eastern Prince William
+    Sound</strong> &mdash; Belair, G.M., Lahusen, S.R., Higman, B., and Staley,
+    D.M., 2026, <em>Inventory of large slope instabilities, central and
+    eastern Prince William Sound, Alaska</em>, U.S. Geological Survey data
+    release,
+    <a href="https://doi.org/10.5066/P13FCEHC" target="_blank" rel="noopener">doi:10.5066/P13FCEHC</a>.
+    206 hand-mapped outlines of bedrock instabilities, and the outline of the
+    area they searched (drawn as a dashed line). CC0 (public domain). The
+    shapefile is in NAD83 / UTM zone 6N and is re-projected for display; its
+    field names, cut at ten characters, are shown with short labels taken
+    from the release&rsquo;s field definitions.
+  </li>
 </ul>
+<p>
+  <strong>How they are drawn on the map.</strong> Outside records use this
+  inventory&rsquo;s colours, by what kind of landslide the publisher&rsquo;s
+  own fields describe, not a colour per dataset: red for obvious creep, yellow
+  for subtle creep that took a measurement to see, green for an instability
+  known only from signs in the shape of the ground, blue for a catastrophic
+  landslide, and grey where their record does not say. They are told from our
+  records by form: theirs are outlines over a dark casing and small
+  dark-edged dots, ours are filled polygons and larger dots. The kind is
+  assigned by one fixed rule per source in this site&rsquo;s code
+  (<code>inventory/external.py</code>) and changes nothing in the mirrored
+  record:
+</p>
+<ul>
+  <li>Schaefer and others (2026): every outline is yellow (deformation seen in
+    PSInSAR).</li>
+  <li>Belair and others (2026): every outline is green (mapped from scarps,
+    cracks and other signs in the ground).</li>
+  <li>Canadian database: yellow where they flag deformation in InSAR, whatever
+    the type; otherwise green for their two slope-deformation types, blue for
+    avalanches, falls, flows and floods, and grey for the rest (rock slides,
+    earth slides and permafrost types, which may be slow or sudden).</li>
+  <li>Alaska DGGS: blue for their avalanche, fall and flow types, grey for the
+    rest, most of which they record as &ldquo;landslide, undifferentiated&rdquo;.</li>
+</ul>
+<p>
+  Zoomed out, each record is one dot, or a small ring for an inventory of
+  outlines; from zoom 7 in, the outlines themselves are drawn.
+</p>
 <p>
   The Inventory tab can also <strong>show one of these inventories in place of
   ours</strong>, with filters on their own fields. Their points are coloured by
@@ -172,18 +227,28 @@
   which of their identifiers it came from, and credits the original observer
   rather than the editor who promoted it. It enters the same review queue as
   any other new record. An existing record of ours can also be <em>linked</em>
-  to one of theirs afterwards, which records the same provenance.
+  to one of theirs afterwards, which records the same provenance, and a record
+  may be linked to several records, in one inventory or several. Where the
+  source inventory cites who first identified the landslide, that first author
+  is credited as the observer. When the source publishes outlines, promotion
+  starts from their outline, which the editor may then revise. A record
+  promoted from or linked to the southern Alaska PSInSAR inventory is marked
+  as showing InSAR deformation (<code>insar_other</code>), since every
+  landslide in it was identified from InSAR deformation; the derived fields
+  that depend on it are recomputed.
 </p>
 <p>
   Either way, the record&rsquo;s <em>ongoing work</em> field gains a sentence
   naming the source inventory, its citation, and the source&rsquo;s own
-  identifier for the record (for the Alaska inventory, also its OBJECTID),
+  identifier for the record (for the DGGS inventory, also its OBJECTID),
   followed by the source&rsquo;s own words where it recorded them, quoted
   verbatim: the Canadian database&rsquo;s <em>Comment</em> and
-  <em>Reference</em>, and the Alaska inventory&rsquo;s source map
+  <em>Reference</em>; the DGGS inventory&rsquo;s source map
   (<em>mapper</em> and <em>data source</em>) and <em>notes</em> (notes that
   only state a confidence level are left out, since its confidence fields say
-  that). Nothing else is copied: our classification and other fields are
+  that); and for the southern Alaska PSInSAR inventory, its name and citation
+  where the landslide was previously identified, its A/B/C confidence in
+  presence and outline, and its average and peak line-of-sight rates. Nothing else is copied: our classification and other fields are
   filled by the editor.
 </p>
 
@@ -263,7 +328,9 @@
 <h4>Landslide susceptibility overlays</h4>
 <p>
   Four published susceptibility models are shown as overlays, coloured on one
-  yellow-to-red scale so they can be read against one another. None of them
+  pale-to-dark purple scale so they can be read against one another (purple
+  rather than the usual yellow to red, so the landslide dots, several of
+  which are red or yellow, stay readable on top). None of them
   is ours, and they answer the question in different ways.
 </p>
 <ul>
@@ -357,9 +424,31 @@
 
 <h4>DEM visualizations (Mapterhorn and ArcticDEM)</h4>
 <p>
-  Four rows under <em>Surface &rarr; DEM visualizations</em> (beside the contours) shade two elevation models in the
+  Six layers under <em>Surface</em> (choose the source, then <em>Visualization</em>, then the type; the group shows one surface layer at a time, with the contours available over any of them) shade two elevation models in the
   browser, with the same Hillshade and Preset (5&nbsp;m elevation bands,
-  slope and hillshade) used for the lidar surveys. Neither model is hosted
+  slope and hillshade) used for the lidar surveys, and a <em>Landscape
+  preset</em> for broad views: the same colours repeating every 100&nbsp;m of
+  elevation, the slope ramp fed with slope measured across 60&nbsp;m (the
+  steepest line through a 60&nbsp;m circle, as in the <em>Slope, 60&nbsp;m</em>
+  layer, but computed for the whole planet from Mapterhorn's terrain on a
+  grid of 38&nbsp;m or finer and kept at about 40&nbsp;m a pixel at
+  60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
+  hillshade over both. In both presets flat ground carries no slope colour
+  (it fades out below 10&deg;), since the bands already show where the
+  ground is flat. The sea in Mapterhorn's terrain is left
+  undrawn, and land below sea level (Death Valley, the Dutch polders) is
+  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
+  ground at exactly 0&nbsp;m that connects to deep water (deeper than
+  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
+  by passages at least about 400&nbsp;m wide. Its limits: water at
+  0&nbsp;m that is cut off from the sea, or reached only by a narrower
+  channel, is drawn as flat ground (a lake, a lagoon behind barrier
+  islands, a tidal creek); marsh that the terrain stores as exactly
+  0&nbsp;m and that lies open to the sea is left undrawn; and where the
+  source resolved the water surface, waves and all, the sea is drawn as
+  ground.
+  Zoomed out, a pixel's slope colour is an average of the colours under it
+  that leans toward the steep ones. A first version (December 2026). Neither model is hosted
   here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP
   1/3&nbsp;arc-second (about 10&nbsp;m) in the United States, the
   Copernicus GLO-30 model (30&nbsp;m) elsewhere, and national lidar where
@@ -373,6 +462,52 @@
   are not contours of the lidar's datum. Both draw just above the basemap, under the lidar
   surveys and the other overlays. Zoomed out they mainly show where there
   is data; ArcticDEM's coarse levels shade faintly.
+</p>
+<p>
+  A fifth row, <strong>ArcticDEM &minus; 3DEP</strong>, maps the height
+  difference between the two models across Alaska: the Polar Geospatial
+  Center's 10&nbsp;m ArcticDEM mosaic (v4.1, satellite stereo from 2007 to
+  2022, a surface model that includes trees and buildings) minus USGS 3DEP as
+  Mapterhorn serves it (in Alaska mostly IfSAR flown about 2010 to 2020), on a
+  grid of about 10&nbsp;m. ArcticDEM's ellipsoidal heights are first moved to
+  NAVD88 (GEOID12B). Green means ArcticDEM is higher (forest canopy, deposits,
+  thickening or advancing ice); purple means it is lower (thinning ice, scars,
+  erosion). The colour saturates at 20&nbsp;m on a square-root scale and fades
+  toward zero, so agreement leaves the map clear. This layer is hosted here
+  (computed once by <code>tools/terrain/demdiff/bake_demdiff.py</code>), and
+  every zoom level is the average of the full-resolution values.
+</p>
+<p>
+  The two models are not in register: they sit a few metres apart horizontally
+  (median about 4&nbsp;m across the state, a tenth of the fitted blocks over 10&nbsp;m), which by itself would colour every slope by the
+  direction it faces. That offset is measured and removed before subtracting.
+  In blocks about 1.2&nbsp;km across, on ground steeper than 12&deg; and off
+  glaciers, the difference is fitted as a horizontal shift of the 3DEP surface
+  plus a constant; the block estimates are filtered, smoothed into one
+  continuous field, and 3DEP is resampled at the shifted positions. Vertical
+  differences are kept. Where lidar surveys hosted here could be used as a
+  third reference, both models were off, ArcticDEM by a median of 2.5&nbsp;m
+  and 3DEP by 3.8&nbsp;m, so the correction is to the pair, not to either one.
+  Limits to keep in mind: each pixel compares two different years that the
+  layer does not state; bands along the edges of ArcticDEM's image strips and
+  errors of either model near sharp ridges remain; on glaciers and flat ground
+  the shift is carried in from neighbouring blocks; grey marks land where
+  ArcticDEM has no real data (its filled areas, lakes included); and within a
+  few kilometres past the Alaska border the reference is whatever Mapterhorn
+  carries there.
+</p>
+
+<p id="display-resolution">
+  <strong>Full resolution</strong> (the box in the top bar). On a
+  high-density display the map's lines and labels are already drawn at the
+  screen's own pixels, but each picture tile of a basemap or overlay is
+  stretched over four. Ticked, those layers load one zoom level deeper, so
+  they are as sharp as an exported image. It loads about four times the
+  tiles, so the map moves more slowly, and it gains nothing once a layer is
+  at its deepest zoom. Layers drawn on request by other agencies' map
+  servers are left as they are. The setting is remembered in your browser
+  and is not part of a link. The switch in the <em>Base maps</em> heading
+  turns the basemap off, leaving the map on white.
 </p>
 
 <h4>DEM statistics overlays</h4>

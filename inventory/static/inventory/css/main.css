@@ -167,57 +167,7 @@ body.inv-map-body {
 .inv-panel.hidden { display: none; }
 
 /* Reference maps panel: grid of thumbnail tiles per basemap. */
-.refmaps-category {
-    padding: 8px 14px 4px;
-    font-size: 11px;
-    color: #666;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-.refmaps-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    padding: 0 14px 10px;
-}
-.refmap-option {
-    cursor: pointer;
-    border: 2px solid transparent;
-    border-radius: 4px;
-    overflow: hidden;
-    background: #fff;
-    transition: border-color 0.12s;
-    display: flex;
-    flex-direction: column;
-    text-align: center;
-}
-.refmap-option:hover { border-color: #c5beae; }
-.refmap-option.active { border-color: #5D4037; }
-.refmap-thumb {
-    width: 100%;
-    height: 64px;
-    object-fit: cover;
-    background: linear-gradient(135deg, #e8e2d5 0%, #d4cdc0 100%);
-    display: block;
-}
-.refmap-thumb-placeholder {
-    width: 100%; height: 64px;
-    display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, #e8e2d5, #d4cdc0);
-    color: #888; font-size: 10px;
-}
-.refmap-label {
-    padding: 3px 4px;
-    font-size: 11px;
-    line-height: 1.2;
-    color: #333;
-    background: #f5efe2;
-}
-.refmap-option.active .refmap-label {
-    background: #5D4037;
-    color: #fff;
-    font-weight: 600;
-}
+/* The basemap cards (.refmaps-*, .refmap-*) are in ls_panels.css: /lidar/ draws them too. */
 
 /* Analysis panel button styling. */
 .inv-analysis-btn {
@@ -1172,3 +1122,12 @@ details[open] > .ov-cat-summary::before { content: '▾ '; }
 #xex-panel .ft-list { padding: 2px 0 2px 4px; }
 #xex-panel .ft-list .ft-row { gap: 5px; }
 #xex-panel .ft-list .ft-label { flex: 1; min-width: 0; }
+
+/* ---- Folding sidebar sections: the .sb-* rules are in ls_panels.css (shared with /lidar/) ---- */
+.inv-nav > li[data-fold] { cursor: pointer; }
+.inv-nav > li[data-fold]::before { content: '\25BE\00a0'; font-size: 9px; color: #8d6e63; }
+.inv-nav > li[data-fold].folded::before { content: '\25B8\00a0'; }
+.inv-nav > li.sb-folded-item { display: none !important; }
+
+/* The add/remove-wiper button: a row of its own between Base maps and Overlays. */
+.sb-wiper { padding: 7px 14px; border-bottom: 1px solid #e4e0d8; }

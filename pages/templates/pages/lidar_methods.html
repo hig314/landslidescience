@@ -67,6 +67,19 @@ Anchors are load-bearing: lidar_preview.html links to them.
   collaborators. <em>Only surveys in view</em> limits the list to surveys
   whose footprint the map currently shows.
 </p>
+<p id="levels">
+  <strong>Levels.</strong> The ground is drawn as a stack, each level filling
+  where the one above it has nothing: a <em>Survey</em>, over a
+  <em>Compilation</em> (several surveys and soundings merged into one
+  topobathy surface, where one exists), over the <em>Base</em>, Mapterhorn's
+  global terrain (USGS 3DEP in Alaska). The three switches at the top of the
+  <em>Surveys</em> tab turn each on or off, and a level is greyed where it has
+  nothing in view. The top level that is on is the subject; the levels under
+  it are drawn the same way but paler, unless <em>Fade the ground outside the
+  survey</em> is unticked. With only the base on, the base is the subject, so
+  the viewer works anywhere on Earth. A link carries the top level as
+  <code>ds</code> and a compilation under it as <code>un</code>.
+</p>
 <p id="points">
   Where a survey's row has a <em>Point cloud</em> link, the points the surface
   was gridded from are available too. The page it opens lists the cloud's
@@ -77,12 +90,27 @@ Anchors are load-bearing: lidar_preview.html links to them.
   plain list of tile addresses. A published revision is never altered; a
   correction is a new revision.
 </p>
+<p id="points-aligned">
+  A revision can change more than the classes. In the Kodiak 2009 survey the
+  flight lines did not agree with each other where they overlap (by up to
+  about 0.4 m horizontally at the edges of a swath), which the surveyor's own
+  surface hides by taking ground from one line at each place. Revision r1 of
+  that cloud moves each line to agree with its neighbours before classifying
+  the ground again, and the 1 m <em>reclassified</em> surface in the list is
+  gridded from it. The revision's page states the model fitted, how well the
+  lines agree before and after, and what the fit cannot show (it has no
+  independent ground control, so absolute position is the delivery's). The
+  model and every parameter are published beside the tiles, and each point
+  keeps the surveyor's class in its user-data field.
+</p>
 
 <h3 id="basemap">2. Basemap and lidar opacity</h3>
 <p>
   The basemaps are the same collection as the
   <a href="/inventory/">inventory map</a>'s, plus any shared map layers you
-  can see there. <strong>Lidar opacity</strong> fades the whole lidar stack
+  can see there, chosen from the same picture cards (<em>Scene</em> tab).
+  The switch in the <em>Basemap</em> heading turns it off altogether: the
+  surveys on white, as with the same switch on the inventory map. <strong>Lidar opacity</strong> fades the whole lidar stack
   &mdash; shading, imagery drape, vegetation height and difference &mdash; so
   the basemap shows through.
 </p>
@@ -166,7 +194,9 @@ Anchors are load-bearing: lidar_preview.html links to them.
     white across 0&ndash;10&deg; resolves near-horizontal ground (benches,
     scarp crowns, terraces); pale from 10&deg; to 32&deg;; then yellow at
     40&deg;, red at 45&deg; and purple at 50&deg;, bracketing the angle of
-    repose. <em>From the archive</em> reads slope from a pyramid pre-computed
+    repose. While the elevation bands are drawn (the Preset), the ramp fades
+    out below 10&deg; and the green is not used: the bands already show
+    where the ground is flat. <em>From the archive</em> reads slope from a pyramid pre-computed
     from the full-resolution survey, in true metres, where one has been built;
     unticked (or where none exists) slope is computed from the elevation tiles
     at the zoom shown, so zoomed out it reflects slope at that coarser
@@ -208,6 +238,24 @@ Anchors are load-bearing: lidar_preview.html links to them.
   covering the view so switching between them is instant; the line under it
   reports what is cached.
 </p>
+<p id="panel">
+  <strong>The panel.</strong> The controls are in three tabs: <em>Surveys</em>
+  (the list, what was flown with the selected survey, traces, soundings and
+  credits), <em>Shading</em> (the layer stack and the difference) and
+  <em>Scene</em> (basemap, 3D terrain, the ground outside the surveys, view
+  locks and a few advanced settings). Each heading folds, and says what is on
+  inside while folded. The tab and the folds are remembered in your browser;
+  they are not part of a link.
+</p>
+<p id="resolution">
+  <strong>Full screen resolution</strong> (<em>Scene</em>, Advanced). On a
+  high-density display the map's lines and labels are already drawn at the
+  screen's own pixels, but each picture tile is stretched over four. Ticked,
+  the shading, imagery and basemap load one zoom level deeper, so they are as
+  sharp as a saved image. It loads and shades about four times the tiles, so
+  the map moves more slowly, and it gains nothing once a layer is at its
+  deepest zoom. Remembered in your browser, not in links.
+</p>
 <p>
   <strong>Go to a location.</strong> The &#8982; button under the zoom
   buttons takes a latitude and longitude (<em>61.21, -149.90</em>, or with
@@ -240,6 +288,43 @@ Anchors are load-bearing: lidar_preview.html links to them.
   CDN. Untick it for the bake alone, flat beyond.
   <strong>Shade the context</strong> hillshades that terrain beneath the
   surveys, because the 3D mesh on its own is too coarse to show detail.
+  The ground outside a survey is always drawn with the same layer stack as
+  the survey itself; around a selected survey it is paler and lower in
+  contrast so the survey reads as the subject, and unticking <strong>Fade the ground outside the survey</strong>
+  (<em>Shading</em> tab) draws it at full strength.
+  <strong id="landscape">Landscape scale</strong> (in the layer stack, and
+  the <em>Landscape</em> button) shades the survey and the ground outside it
+  with the Preset retuned for a whole range seen at once, where bands
+  every 5&nbsp;m and the slope of a single 10&nbsp;m pixel are noise: the same
+  cyclic colours repeating every 100&nbsp;m of elevation, the same slope ramp
+  fed with slope measured across 60&nbsp;m (the steepest line through a
+  60&nbsp;m circle), and hillshade over both in Hard light. Flat ground carries no slope colour, in this and in
+  the Preset: the slope colour fades out below 10&deg;, where the bands
+  already show the flats. The landscape slope is
+  computed once for the whole planet from Mapterhorn's terrain (USGS 3DEP in
+  the United States, Copernicus 30&nbsp;m elsewhere) on a grid of 38&nbsp;m or
+  finer, and kept at about 40&nbsp;m a pixel at 60&deg;&nbsp;N (76&nbsp;m at
+  the equator), so it is a little gentler and softer than the <em>Slope,
+  60&nbsp;m</em> layer of the inventory map, which uses a 9&nbsp;m grid in
+  Alaska. The sea in Mapterhorn's terrain is left
+  undrawn, and land below sea level (Death Valley, the Dutch polders) is
+  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
+  ground at exactly 0&nbsp;m that connects to deep water (deeper than
+  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
+  by passages at least about 400&nbsp;m wide. Its limits: water at
+  0&nbsp;m that is cut off from the sea, or reached only by a narrower
+  channel, is drawn as flat ground (a lake, a lagoon behind barrier
+  islands, a tidal creek); marsh that the terrain stores as exactly
+  0&nbsp;m and that lies open to the sea is left undrawn; and where the
+  source resolved the water surface, waves and all, the sea is drawn as
+  ground. Zoomed out, each
+  pixel's slope colour is an average of the colours under it that leans
+  toward the steep ones. The sun, exaggeration and hillshade strength controls apply; the
+  slope ramp, mod&nbsp;5&nbsp;m and aspect tint are set aside while it is on.
+  On a survey the slope colour is measured from the survey's own surface at
+  about the same 60&nbsp;m scale, so it carries on under water where the
+  survey has bathymetry; outside the surveys it comes from the global land
+  layer and stops at the shore. A first version (December 2026).
 </p>
 <p>
   <strong>Terrain mesh.</strong> <em>Fast</em> samples the same elevations
@@ -348,6 +433,17 @@ Anchors are load-bearing: lidar_preview.html links to them.
   bearing instead.
 </p>
 <p>
+  The shading is two layers over the base, each with its own opacity. Below
+  is the <em>Visualization</em>: <em>Preset</em> (the slope ramp and the
+  mod&nbsp;5&nbsp;m banding of <a href="#layers">section 6</a>),
+  <em>Landscape</em> (the same retuned for broad views, 100&nbsp;m bands
+  and slope across 60&nbsp;m, as <a href="#landscape">Landscape scale</a>),
+  <em>Slope</em>, or none. Starting a comparison from the viewer carries
+  whichever of these it was showing. Above it the optional <em>Hillshade overlay</em> is a
+  grey hillshade, so the colours can be left as a faint tint under the
+  relief; with no visualization it is a plain hillshade over the base.
+</p>
+<p>
   In <em>Together</em> mode a pan, zoom, rotation or tilt in any pane moves
   them all: a pan by the same ground distance in each pane's own screen
   direction, a rotation by the same angle. <em>Frame</em> mode moves one pane
@@ -361,15 +457,42 @@ Anchors are load-bearing: lidar_preview.html links to them.
   the controls it leaves out are hidden, and the settings they would change
   stay as its author left them.
 </p>
+<p id="compare-profiles">
+  <em>Profiles</em> draws a line A to A&prime; in every pane and its
+  elevation profile in an inset, all insets at one horizontal and one
+  vertical scale (true shape, the exaggeration of the 3D view, or a free
+  height). Each inset shows its own pane's profile in black and the other
+  panes' in grey. <em>Line up at</em> sets where they coincide along the
+  distance axis: at A, at their middles, or at A&prime;; distances are
+  counted from that point. <em>Heights</em> sets how the grey profiles are
+  placed vertically: with the middle of their height range on this pane's,
+  passing through this pane's profile at the line-up point, or at their true
+  elevation. Only with true elevation does the height axis apply to every
+  profile in the inset; otherwise it is for the pane's own.
+  <em>Modal slope</em> is the commonest slope along a line: the slope at each
+  of 160 evenly spaced samples is taken across its two neighbours (a
+  baseline of one eightieth of the line), and the mode is the peak of the
+  distribution of those slopes in angle, smoothed over 2&deg;. It is written
+  in the inset and drawn as a dashed line at that slope, through the stretch
+  of the profile that has it; the line is as steep as the profile is drawn,
+  so it follows the inset's vertical exaggeration.
+</p>
 <p>
   Scale bars and north arrows are drawn on the ground, so they foreshorten and
   follow the relief like everything else in the pane; a bar's length is a
   horizontal ground distance, and on a slope it covers a longer distance along
   the ground. A bar is set square to its pane's look direction unless turned.
-  <em>Export</em> redraws every pane at two or four times the screen
+  The <em>&#8599;</em> in a pane's header opens that pane in the lidar
+  viewer at the same place, direction, scale, tilt and shading.
+  <em>&#9707;</em> splits a pane in two, side by side over the same ground.
+  <em>Save image</em> redraws every pane at two or four times the screen
   resolution, from more detailed tiles, with the titles, the shared settings
   and the credits, as a PNG (lossless) or a JPEG (quality 90, several times
-  smaller).
+  smaller). The SVG choices give the same sheet for an illustration program:
+  the titles, labels, profile insets, key and credits are text and lines
+  that can be edited, and each pane's picture is set in as an image at the
+  chosen resolution (PNG, or JPEG for a smaller file). Scale bars, north
+  arrows and profile lines drawn on the ground are part of that picture.
 </p>
 <p id="compare-layers">
   <em>Landslides</em> and <em>overlays</em> come from the

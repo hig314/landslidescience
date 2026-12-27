@@ -116,10 +116,11 @@
 
   // Radius interpolates by zoom; size_inclusion=false halves it. `scale` shrinks
   // the whole thing (the red patchy center uses scale≈0.45 to sit inside the dot).
-  function pointRadius(P, scale) {
+  function pointRadius(P, scale, wrap) {
     scale = scale || 1;
     function r(base) {
-      return ['case', ['==', ['get', 'size_inclusion'], true], base * scale, base * 0.5 * scale];
+      var e = ['case', ['==', ['get', 'size_inclusion'], true], base * scale, base * 0.5 * scale];
+      return wrap ? wrap(e) : e;   // wrap: rewrites the radius at every zoom stop (the casing)
     }
     return ['interpolate', ['linear'], ['zoom'],
       4, r(P.rSm), 8, r(P.rMd), 12, r(P.rLg)];
@@ -196,6 +197,36 @@
     ];
   }
 
+  // The casing (2026-11-25): drawn UNDER the dots so they stay readable
+  // over a coloured overlay: a dark glow, strongest at the dot's outer edge
+  // (outside its own stroke) and fading outward. Sharp on one side only
+  // (Hig: every contrast edge costs the reader, so the casing has no outer
+  // line of its own). The fade is steep at first and then gentle: one
+  // blurred circle fades evenly and read as a thick stroke, so the glow is
+  // several stacked, each [reach in px, opacity]. Where they overlap at the
+  // dot's edge they add up to about 0.5. Layers of their own (below
+  // 'points'), so the stroke keeps its meaning (the precursory-creep halo).
+  // They follow the landslide filter (map.js _landslideFilterLayers).
+  var CASING_STEPS = [[1.5, 0.25], [4, 0.19], [10, 0.14]];
+  var CASING_IDS = CASING_STEPS.map(function (st, i) { return 'points-casing' + (i ? '-' + i : ''); });
+  function pointCasingLayers(P, o) {
+    o = o || {};
+    return CASING_STEPS.map(function (st, i) {
+      var w = st[0];
+      function outer(e) { return ['+', e, classStrokeWidth(), w]; }
+      var paint = {
+        'circle-color': '#000000',
+        'circle-opacity': st[1],
+        'circle-radius': pointRadius(P, 1, outer),
+        // circle-blur is a share of the radius: fade over the outer w px.
+        'circle-blur': pointRadius(P, 1, function (e) { return ['/', w, outer(e)]; })
+      };
+      if (o.pitchMap) { paint['circle-pitch-alignment'] = 'map'; paint['circle-pitch-scale'] = 'map'; }
+      return { id: CASING_IDS[i], type: 'circle', source: 'landslides',
+               layout: { 'circle-sort-key': pointSortKey() }, paint: paint };
+    });
+  }
+
   // A key to the colours above, for pages without the inventory sidebar's
   // per-class list: [{label, items: [{label, fill, stroke?, dot?}]}].
   function legend(P) {
@@ -235,6 +266,37 @@
     '#e377c2', '#17becf', '#bcbd22', '#393b79', '#ad494a', '#637939', '#7b4173', '#3182bd',
     '#e6550d', '#31a354'];
   var EXT_BLANK = '#c9c5bd';
+
+  // ---- outside inventories on the map: OUR colour language, by kind ------
+  // (Hig, 2026-12-15.) A mirrored record is drawn by what kind of landslide
+  // its publisher's fields say it is (inventory/external.py SYMBOL KINDS
+  // sends `_kind`), not by which dataset it came from. `dot` is the fill of
+  // a point and is the colour our own dot of that kind has; `line` is the
+  // outline of a polygon, saturated because a line has to carry the colour
+  // on a few pixels, over a dark `casing`. Ours stay told apart by form: our
+  // polygons are filled and our dots have a white edge and a glow; theirs
+  // are outlines, and smaller dots with a dark edge.
+  var EXT_KINDS = {
+    obvious:  { dot: DEFAULTS.obvious,   line: '#ff5a4d', casing: '#4a0d0b', label: 'obvious creep' },
+    subtle:   { dot: DEFAULTS.subtle,    line: '#ffd000', casing: '#4a3b00', label: 'subtle creep (measured, as by InSAR)' },
+    geomorph: { dot: DEFAULTS.geomorph,  line: '#4fd35f', casing: '#0f3d16', label: 'geomorphic signs only' },
+    cat:      { dot: DEFAULTS.catModern, line: '#6f9bf0', casing: '#0f1f47', label: 'catastrophic' },
+    other:    { dot: '#c9c5bd',          line: '#d8d4cc', casing: '#333333', label: 'their record does not say' }
+  };
+  var EXT_KIND_ORDER = ['other', 'geomorph', 'cat', 'subtle', 'obvious'];   // drawn bottom to top
+  // A paint expression on `_kind`: which = 'dot' | 'line' | 'casing'.
+  function extKindColor(which) {
+    var e = ['match', ['get', '_kind']];
+    Object.keys(EXT_KINDS).forEach(function (k) { if (k !== 'other') e.push(k, EXT_KINDS[k][which]); });
+    e.push(EXT_KINDS.other[which]);
+    return e;
+  }
+  function extKindSortKey() {
+    var e = ['match', ['get', '_kind']];
+    EXT_KIND_ORDER.forEach(function (k, i) { if (k !== 'other') e.push(k, i); });
+    e.push(0);
+    return e;
+  }
 
   // ---- glacier extents: colour by YEAR of the observation ----------------
   // /glaciers/ draws every dated outline and terminus line with one ramp, so
@@ -277,11 +339,16 @@
     GLACIER_YEAR_STOPS: GLACIER_YEAR_STOPS,
     glacierYearColor: glacierYearColor,
     glacierYearCss: glacierYearCss,
+    EXT_KINDS: EXT_KINDS,
+    extKindColor: extKindColor,
+    extKindSortKey: extKindSortKey,
     EXT_FAMILIES: EXT_FAMILIES,
     EXT_CATEGORICAL: EXT_CATEGORICAL,
     EXT_BLANK: EXT_BLANK,
     palette: palette,
     landslideLayers: landslideLayers,
+    pointCasingLayers: pointCasingLayers,
+    CASING_IDS: CASING_IDS,
     legend: legend,
     classFill: classFill,
     classStroke: classStroke,

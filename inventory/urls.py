@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import (analysis, bcortho, dist, external, insar, opera, permafrost, photos, review, scarps, soundings, susc_dggs, table_data,
+from . import (analysis, bcortho, bracket, dist, external, insar, opera, permafrost, photos, review, scarps, soundings, susc_dggs, table_data,
                trace_views, views)
 
 app_name = 'inventory'
@@ -44,6 +44,12 @@ urlpatterns = [
     path('api/trace_rasters/upload/', trace_views.trace_upload, name='trace_upload'),
     path('api/sentinel/search/', trace_views.sentinel_search, name='sentinel_search'),
     path('api/sentinel/add/', trace_views.sentinel_add, name='sentinel_add'),
+    # Bracketing an event in time across Landsat + Sentinel-2 (inventory/bracket.py).
+    path('api/bracket/scenes/', bracket.scenes, name='bracket_scenes'),
+    path('api/bracket/chip/', bracket.chip, name='bracket_chip'),
+    path('api/bracket/add/', bracket.landsat_add, name='bracket_add'),
+    path('api/bracket/survey/', bracket.survey, name='bracket_survey'),
+    path('api/bracket/survey/status/', bracket.survey_status, name='bracket_survey_status'),
     path('api/trace_rasters/<int:raster_id>/status/', trace_views.trace_status,
          name='trace_status'),
     path('api/trace_rasters/<int:raster_id>/rebuild/', trace_views.trace_rebuild,
@@ -91,10 +97,14 @@ urlpatterns = [
     path('api/external/', external.api_external_sources, name='api_external_sources'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/explore/$', external.api_external_explore,
             name='api_external_explore'),
+    path('api/external/links/<int:landslide_id>/', external.api_landslide_links,
+         name='api_landslide_links'),
     path('api/external/review/categories/', external.api_external_review_categories,
          name='api_external_review_categories'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/$',
             external.api_external, name='api_external'),
+    re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/overview/$',
+            external.api_external_overview, name='api_external_overview'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/record/'
             r'(?P<ext_id>[^/]+)/$',
             external.api_external_record, name='api_external_record'),
@@ -109,6 +119,9 @@ urlpatterns = [
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/link/'
             r'(?P<ext_id>[^/]+)/$',
             external.api_external_link, name='api_external_link'),
+    re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/unlink/'
+            r'(?P<ext_id>[^/]+)/$',
+            external.api_external_unlink, name='api_external_unlink'),
     re_path(r'^api/external/(?P<sid>[a-z0-9_]+)/(?P<layer>[a-z0-9_]+)/nearby/'
             r'(?P<ext_id>[^/]+)/$',
             external.api_external_nearby, name='api_external_nearby'),

@@ -42,13 +42,16 @@ probe"); `/traffic/services/` shows the current state.
 | Mirrored third-party inventories, promotion | [docs/EXTERNAL_INVENTORIES.md](docs/EXTERNAL_INVENTORIES.md) |
 | Explorer `/inventory/table/` | [docs/EXPLORER.md](docs/EXPLORER.md) |
 | `/files/`, photo drops `/drops/`, field photos | [docs/FILES_DROPS_PHOTOS.md](docs/FILES_DROPS_PHOTOS.md) |
+| `/probability/`: site-specific hazard analyses hosted from the ProbHaz repository (gated until published; data in the private bucket) | [docs/PROBABILITY.md](docs/PROBABILITY.md) |
 | `/glaciers/` | [docs/GLACIERS.md](docs/GLACIERS.md); generalisation + retreat histories plan in [GLACIERS_PLAN.md](GLACIERS_PLAN.md) |
+| `/models/`: interactive models (e.g. the geomorph sandbox's) hosted as frozen folders, published by the source's script; framed by decks with `?embed=1` | [docs/MODELS.md](docs/MODELS.md) |
 | Talks at `/decks/`: decks stored, presented and edited here (draft → published → revise by copy), presenter notes, `decks_rt/` | [docs/DECKS.md](docs/DECKS.md) |
 | Groups, permissions, the two sign-in doors, sessions | [docs/ACCOUNTS.md](docs/ACCOUNTS.md) |
 | Refresh dev from prod, robots/indexing, Umami analytics, Tethys relationship | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
 | Collaborator write-only data staging | [DATA_DROP.md](DATA_DROP.md) |
 | Topobathy compositing (the other work stream) | `tools/lidar/TOPOBATHY_PLAN.md` |
 | Required strength / Scoops3D (exploratory; overlay row off behind `CREQ_ACTIVE`) | `tools/terrain/scoops/README.md` |
+| Pre-failure surfaces and failure volumes of large landslides (exploratory; not on the site) | `tools/terrain/prefailure/README.md` |
 
 A phrase like "CLAUDE.md §The analysis panel" in older notes, code comments
 or memory means the section of that name in the `docs/` file above.
@@ -68,6 +71,7 @@ one is silent.
   Basemaps and tile-URL transforms: `basemaps.js`. Colours and point styling:
   `ls_colors.js`. Glacier overlays: `ls_overlays.js`. Who owns a click, drag,
   cursor, Escape: `ls_tools.js` (register, never another `map.on('click')`).
+  Corrections to Terra Draw's own clicks and drags: `td_tweaks.js`.
   URL state: `ls_hash.js` + the `_VIEW_PARAMS` table in `map.js`. Filterable
   landslide properties: `_FILTER_PROPS_SQL` in `views.py` (feeds points and
   polygons). Public visibility: `views.public_landslide_filter`. Layer
@@ -128,16 +132,18 @@ pushing untested code to GH.
 
 | App | Purpose |
 |---|---|
-| `pages` | Editable site content (homepage, `/tracyarm2025/`). `Page` model in SQLite, edited via `/admin/`. |
+| `pages` | Homepage and `/contact/` (templates), and editable content (`/tracyarm2025/`: `Page` model in SQLite, edited via `/admin/`). |
 | `inventory` | Public landslide inventory map. Reads `tethys_db.landslides` (PostGIS) over the shared Docker network via raw psycopg2 — no Django ORM models for landslide data. The only Django model in this app is `LandslideEditMeta` (audit log, in SQLite). |
 | `files` | Admin-managed public file hosting. `HostedFile` model in SQLite; bytes stored under `data/media/`; served (unlisted) at `/files/<name>`. See *Hosted files* below. |
+| `modelpages` | `/models/`: interactive models copied in from their source repositories (docs/MODELS.md). No database. |
 | `drops` | Photo drops: upload links for folders of photos. `Drop`/`DropFile` in SQLite; bytes in a **private R2 bucket**, never on the droplet. See *Photo drops* below. |
 
 ## URL map
 
 | Path | Audience | Notes |
 |---|---|---|
-| `/` | public | Homepage (Page model, edited from /admin/) |
+| `/` | public | Homepage: one link and one sentence per sub-site (`pages/home.html`, a template; the `home` Page row is no longer read) |
+| `/contact/` | public | Point of contact, phone, email, mailing address (`pages/contact.html`); linked from every shared header and the `pages` footer |
 | `/tracyarm2025/` | public | Time-aware embargo page (Page model) |
 | `/inventory/` | public | Public landslide inventory map |
 | `/inventory/table/` | public | Inventory explorer — spreadsheet-style filter / sort / cross-tab |
@@ -152,6 +158,7 @@ pushing untested code to GH.
 | `/inventory/manage/settings/` | inventory_editors + Hig | Map display settings (colors, point sizes) |
 | `/inventory/export/` | public | Download zip of GeoJSON + QGIS .qml styles |
 | `/inventory/api/review/*`, `/inventory/tiles/review/…` | any signed-in account | Imagery review history: log, meta, share, point, tiles — one's own, or another's after they opt in (see *Imagery review history*) |
+| `/probability/`, `/probability/<site>/` | public index; a project is public once published, else any account that may see restricted data | Hazard analyses built in ProbHaz; see docs/PROBABILITY.md |
 | `/lidar/` | public | Standalone lidar/bathymetry viewer + the ranged `pmtiles`/`cog`/catalogue routes |
 | `/lidar/compare/` | public | Terrain comparison: small multiples at one ground scale/tilt/VE/shading, linked navigation, ground-draped scale bar + north arrow, PNG export. State only in the URL; public catalogue only. `/lidar/compare/spike/` = same page (dev-time address). See *Terrain comparison* in State of play |
 | `/lidar/compare/saved/` | public | Saved comparisons list (`pages.SavedComparison`); edited in `/admin/pages/savedcomparison/` |
@@ -169,6 +176,7 @@ pushing untested code to GH.
 | `/drops/` | inventory_editors + Hig | Photo drops: create upload links, see what arrived |
 | `/drops/<slug>/` | anyone with the link (+ optional passphrase) | Folder uploader — browser → private R2 directly, nothing through the droplet |
 | `/drops/<slug>/files/` | any signed-in account | Gallery of a drop; `links.txt` = presigned URLs for bulk download |
+| `/models/`, `/models/<name>/` | public | Interactive models, one frozen folder each in `modelpages/site/` (`modelpages/views.py`); `?embed=1` may be framed (a slide in a deck). See docs/MODELS.md |
 | `/decks/`, `/decks/<name>/` | published decks public; drafts, `notes.json` and all writes **owner only** (404 otherwise) | Talks: shown and edited in place from `data/decks/` (`landslidescience/decks_serve.py`); a published deck is constant, revised through a copy |
 | `/admin/` | site_admins (Page + HostedFile perms) + Hig | Django admin — Page + HostedFile models + User/Group management |
 

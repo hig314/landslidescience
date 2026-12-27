@@ -65,9 +65,11 @@
     });
   }
 
-  function save(field) {
+  // `force` writes the server's form of the value back even while the field
+  // has the focus (a pasted bracket fills the field the cursor is in).
+  function save(field, force) {
     setStatus(field, 'saving', 'saving…');
-    fetch(cfg.url, {
+    return fetch(cfg.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': cfg.csrftoken },
       body: JSON.stringify({ name: field.name, value: valueOf(field) })
@@ -75,7 +77,7 @@
       .then(function (res) {
         if (res.ok && res.j.ok) {
           // Server may normalize the value (e.g. date → "14-Sep-2010").
-          if (res.j.value != null && field !== document.activeElement) {
+          if (res.j.value != null && (force || field !== document.activeElement)) {
             field.value = res.j.value;
             field._lsBaseline = res.j.value;
           }
@@ -93,10 +95,50 @@
           }
           if (res.j.warning) setStatus(field, 'warning', '✓ saved. ' + res.j.warning);
           else setStatus(field, 'saved', '✓ saved');
-        } else {
-          setStatus(field, 'error', (res.j && res.j.error) || 'save failed');
+          return true;
         }
-      }).catch(function () { setStatus(field, 'error', 'save failed'); });
+        setStatus(field, 'error', (res.j && res.j.error) || 'save failed');
+        return false;
+      }).catch(function () { setStatus(field, 'error', 'save failed'); return false; });
+  }
+
+  // A date bracket pasted into either date field fills both. The map's
+  // "Bracket in time" panel copies "1982-08-27 to 1983-07-15"; any text holding
+  // two or more dates works (the first and the last are taken), in ISO or in
+  // the form's own 14-Sep-2010. A single date pastes as usual.
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  function datesIn(text) {
+    var out = [], m, re = /(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[- ]([A-Za-z]{3})[A-Za-z]*[- ](\d{4})/g;
+    while ((m = re.exec(text || ''))) {
+      if (m[1]) out.push(m[1] + '-' + m[2] + '-' + m[3]);
+      else if (MON[m[5].toLowerCase()]) {
+        out.push(m[6] + '-' + ('0' + MON[m[5].toLowerCase()]).slice(-2) + '-' + ('0' + m[4]).slice(-2));
+      }
+    }
+    return out;
+  }
+  function iso(v) { var d = datesIn(v); return d.length ? d[0] : ''; }
+  var dMin = form.querySelector('[name="date_min"]'), dMax = form.querySelector('[name="date_max"]');
+  if (dMin && dMax) {
+    [dMin, dMax].forEach(function (field) {
+      field.addEventListener('paste', function (e) {
+        var text = (e.clipboardData || window.clipboardData).getData('text');
+        var d = datesIn(text);
+        if (d.length < 2) return;                 // one date: an ordinary paste
+        var a = d[0], b = d[d.length - 1];
+        if (a > b) { var t = a; a = b; b = t; }
+        e.preventDefault();
+        // Each save is checked against the other date as stored, so the order
+        // matters: the new start goes first unless it is past the old end.
+        var oldMax = iso(dMax._lsBaseline || dMax.value);
+        var order = (!oldMax || a <= oldMax) ? [[dMin, a], [dMax, b]] : [[dMax, b], [dMin, a]];
+        order.forEach(function (o) { o[0].value = o[1]; o[0]._lsBaseline = o[1]; });
+        save(order[0][0], true).then(function (ok) {
+          if (ok) return save(order[1][0], true);
+          setStatus(order[1][0], 'error', 'not saved: the other date was refused');
+        });
+      });
+    });
   }
 
   // A role/primary change re-runs the cascade server-side; the response says

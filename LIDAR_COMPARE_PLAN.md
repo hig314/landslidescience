@@ -267,7 +267,7 @@ panes, profiles, per-pane shading.
 
 Spike at **`/lidar/compare/spike/`** (dev only, 404 unless DEBUG;
 `pages/lidar_compare_spike.html`, `lidar_serve.compare_spike`). URL params:
-`n` panes (1–12), `sh` preset|hillshade|slope|none, `m` frame|together, `res`
+`n` panes (1–12), `sh` preset|slope|none (`hillshade` in older links: see the end of this file), `hs` hillshade layer opacity, `m` frame|together, `res`
 m/px, `p` tilt, `ex` VE×10, `bm`, `op`, `sr`, `az`, `lk` locks, `pn` panes,
 `cache` shading-cache size. The perf box reports what is below.
 
@@ -489,3 +489,47 @@ shows one, landslides on, and its overlays this page has (a toast names the
 rest). Not yet: OPERA / NRCan / DIST / geology / shaded relief / contours
 (each needs code that lives in `map.js`), the Hugonnet smoothed variant
 (`~s`), clicking a landslide, `/inventory/<slug>/` links (no hash).
+
+**Hillshade as its own layer (2026-12-14, Hig: a way to show the Preset
+colours more faintly).** Hillshade left the `sh` list and became a second
+raster layer per pane (`hill`), directly above the colours (`shade`) and
+below the overlays, with its own opacity: `hs=<pct>`, present = on. `sh` is
+now preset | slope | none. The grammar stays additive: a link with
+`sh=hillshade&op=N` reads as `sh=none&hs=N`, the same picture (`/lidar/`'s
+*Start comparison* still writes that form). Preset and Slope keep the
+hillshade they composite into their own tile, so their look without the new
+layer is unchanged. Both controls sit under existing `ui=` ids (the box in
+`shade`, the slider in `shadeop`), so a link that offered those still offers
+the hillshade. Cost: with both layers on, each pane shades two tiles per map
+tile from one decoded elevation tile; shading throughput is the bottleneck at
+nine panes (§11).
+
+**Profile alignment and modal slope (2026-12-15, Hig).** Three more fields
+on `pf=` (`pf=<mode>,<w>,<h>,<ax>,<ay>,<ms>`; absent in older links, which
+keep their look). `ax` a | m | b: the profiles coincide at A, at their
+middles, or at A′, inside a window as long as the longest line; distance
+ticks count from that point. `ay` r | t | p: the other panes' profiles are
+shifted so the middle of their height range matches the pane's own (`r`, the
+rule since round 8 and what an old link means), not at all (`t`, true
+elevation: every inset then has the same height axis), or to pass through
+the pane's profile at the alignment point (`p`). The vertical window of an
+inset now holds every profile as shifted into it (`pfShift`), and the
+tallest window sets the shared vertical scale; under `r` that is the same
+geometry as before. `ms` = 1: modal slope per profile (`pfModal`): slope at
+each sample across its two neighbours (baseline L/80), mode of a 2° Gaussian
+density on a 0.5° grid, signed A→A′; shown as its magnitude and as a dashed
+line through the mean position of the samples within 2° of it. Hig asked
+for "A end + true elevation" as the default; the default stayed `a` + `r`
+because that is how every existing link draws (true elevation flattens
+profiles from sites at different heights into slivers of one tall window).
+
+**SVG export (2026-12-15, Hig).** Two more export formats, `svg` and `svgj`:
+the same sheet, built beside the canvas in `exportPng` (`V` collects it).
+Title, caption, pane titles, north marks, A / A′ labels, the key
+(`drawLegend`'s `sv` argument) and the credits are text and shapes; each
+profile inset is its own SVG set in whole; each pane's picture is an
+`<image>` at the chosen 2× / 4× (PNG, or JPEG 0.92 painted on white for
+`svgj`). What is draped on the ground (scale bar, north arrow, profile
+line) stays in the picture. Written for Illustrator as well as browsers: no
+`rgba()` colours, text on the alphabetic baseline, `xlink:href` only (a
+second `href` would double the file).

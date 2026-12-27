@@ -445,6 +445,7 @@ def sentinel_add(request):
         return JsonResponse({'ok': False, 'error': 'That scene no longer covers this '
                              'point — search again.'}, status=400)
 
+    from .bracket import bracket_note
     cc = pick['cloud_cover']
     title = (payload.get('title') or '').strip() or f"Sentinel-2 {pick['date']}"
     row = TraceRaster.objects.create(
@@ -453,7 +454,8 @@ def sentinel_add(request):
         status=TraceRaster.STATUS_PROCESSING,
         source_note=(f"Copernicus {_LEVEL_LABEL.get(collection, collection)}"
                      f" · {pick['scene']}"
-                     + (f" · cloud {cc:.0f}%" if cc is not None else ''))[:300],
+                     + (f" · cloud {cc:.0f}%" if cc is not None else '')
+                     + bracket_note(payload.get('bracket')))[:300],
         source_ref={'kind': collection, 'scene': pick['scene'],
                     'datetime': pick['datetime'], 'centre': [lon, lat],
                     'half_m': half, 'cloud_cover': cc, 'assets': pick['assets']})

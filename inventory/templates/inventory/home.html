@@ -82,6 +82,8 @@
     .inv-menu-btn { display: block; width: 100%; text-align: left; border: none; background: none;
       font: inherit; color: inherit; padding: 6px 12px; cursor: pointer; }
     .inv-menu-btn:hover { background: #f0ebe9; }
+    .inv-hires { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #777; cursor: pointer; white-space: nowrap; }
+    .inv-hires input { margin: 0; }
     .inv-deck { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #777; }
     .inv-deck button { font: inherit; padding: 2px 8px; border: 1px solid #d6c8c2; border-radius: 4px;
       background: #f0ebe9; color: #5D4037; cursor: pointer; }
@@ -104,7 +106,9 @@ Deck buttons in the top bar (site admins; the same two as on /lidar/compare/):
 this view as a live figure for the Presentation tool, or as the next step of
 one already on a slide. Also in the Reader's controls panel.
 {% endcomment %}
-{% block header_extra %}{% if is_site_admin and not embed %}
+{% block header_extra %}{% if not embed %}
+  <label class="inv-hires" title="Draws imagery, relief and overlays at your screen's own pixels (sharper on a high-density display). Loads about four times the tiles, so the map moves more slowly. Remembered in this browser; changing it reloads the page."><input type="checkbox" id="ls-hires"> Full resolution</label>
+{% endif %}{% if is_site_admin and not embed %}
   <span class="inv-deck" title="Copy this view for the Presentation tool">Deck
     <button type="button" data-deck-copy="slide" title="Copy this view as a live figure: paste it onto a slide in the Presentation tool.">slide</button>
     <button type="button" data-deck-copy="step" title="Copy this view as the next step of a figure already on a slide: select the figure there and paste.">step</button>
@@ -162,7 +166,7 @@ one already on a slide. Also in the Reader's controls panel.
   {# ---- Tabs ---- #}
   <nav class="inv-tabs" role="tablist">
     <button class="inv-tab active" data-tab="inventory" role="tab" aria-selected="true">Inventory</button>
-    <button class="inv-tab" data-tab="refmaps" role="tab" aria-selected="false">Reference maps</button>
+    <button class="inv-tab" data-tab="refmaps" role="tab" aria-selected="false">Layers</button>
     <button class="inv-tab" data-tab="analysis" role="tab" aria-selected="false">Analysis</button>
   </nav>
 
@@ -195,7 +199,7 @@ one already on a slide. Also in the Reader's controls panel.
         <input type="checkbox" id="cb-limit-view"> Limit counts to map view
       </label>
     </li>
-    <li data-ctl="classes" class="nav-item title">
+    <li data-ctl="classes" class="nav-item title" data-fold="classes">
       Class
       <span class="class-toggle-all">
         <a href="#" id="class-all">all</a> /
@@ -305,7 +309,7 @@ one already on a slide. Also in the Reader's controls panel.
     (map.js _ft*). The list is rendered here from the vocabulary so a value
     added in the form appears as a filter on the next load.
     {% endcomment %}
-    <li data-ctl="features" class="nav-item nav-class-header" title="Must have (✓), no preference (·), or exclude (✗) each feature. Records with no features recorded count as not having any.">Landslide features</li>
+    <li data-ctl="features" class="nav-item nav-class-header" data-fold="features" title="Must have (✓), no preference (·), or exclude (✗) each feature. Records with no features recorded count as not having any.">Landslide features</li>
     <li data-ctl="features" class="nav-item filter-control ft-list" id="ft-filter">
       {% for g in feature_groups %}
         <div class="ft-group">{{ g.title }}</div>
@@ -321,7 +325,7 @@ one already on a slide. Also in the Reader's controls panel.
     </li>
 
     {# ---- Include-only checkboxes (attributes that are not features) ---- #}
-    <li data-ctl="include" class="nav-item nav-class-header">Include only</li>
+    <li data-ctl="include" class="nav-item nav-class-header" data-fold="include">Include only</li>
     <li data-ctl="include" class="nav-item filter-control">
       <label class="nav-filter-label small"><input type="checkbox" id="cb-stream"> Dammed streams</label>
       <label class="nav-filter-label small"><input type="checkbox" id="cb-site-volume"> Site-specific volume</label>
@@ -352,6 +356,8 @@ one already on a slide. Also in the Reader's controls panel.
 
     <li data-ctl="include" class="nav-item separator"></li>
 
+    {# ---- The range filters, as one folding group (sb_sections.js) ---- #}
+    <li data-ctl="sliders" class="nav-item nav-class-header" data-fold="sliders" style="font-weight:600;">Size, age and susceptibility</li>
     {# ---- Source area slider (dual: min + max bounds) ---- #}
     <li data-ctl="sliders" class="nav-item nav-class-header">Source area</li>
     <li data-ctl="sliders" class="nav-item filter-control">
@@ -428,14 +434,28 @@ one already on a slide. Also in the Reader's controls panel.
   </ul>
   </section>
 
-  {# ---- Reference maps panel: populated by JS (basemap hierarchy + overlays) ---- #}
+  {% comment %}
+  Layers panel (was "Reference maps"; the tab key is still `refmaps`, which
+  links carry). Top-level sections that fold (sb_sections.js): each header
+  says what is on inside it, so a folded section still reports itself. The
+  per-pane sections (base maps, overlays, elevation & imagery) are built into
+  #refmaps-content by map.js _paneSections, the same builder the wiper's
+  right-pane panel uses; the sections below are shared by both panes. The
+  open/closed state is remembered per browser.
+  {% endcomment %}
   <section class="inv-panel hidden" data-panel="refmaps" data-ctl="refmaps">
     <div id="refmaps-content">
       <p style="font-size:12px; color:#888; padding:10px 14px;">Loading…</p>
     </div>
-    <hr style="border:none; border-top:1px solid #e0d8ca; margin:10px 14px;">
-    <div style="padding:0 14px 10px;">
-      <div style="font-size:11px; color:#666; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">Reference layers</div>
+    <details class="sb-sec" data-sec="ext">
+      <summary title="Landslide inventories published by others, mirrored here unchanged and drawn in this inventory's colours."><span class="sb-title">Other inventories</span><span class="sb-status"></span></summary>
+      <div class="sb-body sb-pad">
+        <div id="ext-inventories"></div>
+      </div>
+    </details>
+    <details class="sb-sec" data-sec="ref">
+      <summary><span class="sb-title">Reference layers</span><span class="sb-status"></span></summary>
+      <div class="sb-body sb-pad">
       <label class="nav-filter-label small" title="Magenta: Alaska Quaternary faults and folds, statewide (DGGS DDS 3; Koehler 2013). Orange: USGS 2021 fault traces mapped at 1:10,000 on ArcticDEM (Bender &amp; Haeussler), interior and western Alaska, revising or adding to the USGS database. Blue: NSHM 2023 Alaska fault sections (Bender, Haeussler &amp; Powers), simplified model lines with slip rate, dip and rake — the one GIS source for the Susitna basin scarps. Click a line for its attributes.">
         <input type="checkbox" id="cb-faults" checked>
         Faults &amp; folds
@@ -451,14 +471,8 @@ one already on a slide. Also in the Reader's controls panel.
         Lake soundings
         <span style="color:#888; font-size:10px;">&nbsp;(depths &amp; contours)</span>
       </label>
-      <div id="ext-inventories" style="margin-top:10px;"></div>
-      <div style="font-size:11px; color:#888; margin:8px 0 2px;">
-        Susceptibility &amp; OPERA velocity moved to the
-        <strong>Overlays</strong> section (Reference maps tab) — with per-pane
-        wiper placement and opacity.
       </div>
-    </div>
-
+    </details>
   </section>
 
   {# ---- Analysis panel: chart toggles + limit-counts ---- #}
@@ -786,12 +800,14 @@ one already on a slide. Also in the Reader's controls panel.
   scarps.js so they can ask LSTools.blocked() rather than keep their own
   guards. See the file header for the policy.
 {% endcomment %}
+<script src="{% static 'inventory/js/ls_hires.js' %}"></script>
 <script src="{% static 'inventory/js/ls_tools.js' %}"></script>
 <script src="{% static 'inventory/js/ls_float.js' %}"></script>
 <script src="{% static 'inventory/js/ls_goto.js' %}"></script>
 {% if is_inventory_editor %}
 <script src="https://unpkg.com/terra-draw@1.0.0/dist/terra-draw.umd.js"></script>
 <script src="https://unpkg.com/terra-draw-maplibre-gl-adapter@1.0.0/dist/terra-draw-maplibre-gl-adapter.umd.js"></script>
+<script src="{% static 'inventory/js/td_tweaks.js' %}"></script>
 {% comment %}
   Revising an existing outline on the live map, against the whole overlay
   stack, rather than in the form's 360 px preview. Editor-only, like the
@@ -826,6 +842,8 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/vendor/maplibre-gl-demshade.iife.js' %}"></script>
 <script src="{% static 'inventory/js/dem_shade_bridge.js' %}"></script>
 <script src="{% static 'inventory/js/slope_scales.js' %}"></script>
+<script src="{% static 'inventory/js/landscape_shade.js' %}"></script>
+<script src="{% static 'inventory/js/dem_diff.js' %}"></script>
 <script src="{% static 'inventory/js/ls_colors.js' %}"></script>
 <script src="{% static 'inventory/js/basemaps.js' %}"></script>
 <script src="{% static 'inventory/js/ls_overlays.js' %}"></script>
@@ -841,6 +859,8 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/external_inv.js' %}"></script>
 <script src="{% static 'inventory/js/ext_explore.js' %}"></script>
 <script src="{% static 'inventory/js/dist.js' %}"></script>
+{# Bracket in time: Landsat + Sentinel-2 chips judged by eye; opened from the Traced imagery section. Editor-only. #}
+{% if is_inventory_editor %}<script src="{% static 'inventory/js/bracket.js' %}"></script>{% endif %}
 <script src="{% static 'inventory/js/trace_rasters.js' %}"></script>
 <script src="{% static 'inventory/js/draw_ui.js' %}"></script>
 <script src="{% static 'inventory/js/lidar_ui.js' %}"></script>
@@ -849,5 +869,7 @@ one already on a slide. Also in the Reader's controls panel.
 <script src="{% static 'inventory/js/charts.js' %}"></script>
 {# Reader's controls (ui=), embed mode and the deck protocol; map.js calls into it. #}
 <script src="{% static 'inventory/js/embed_ui.js' %}"></script>
+{# Folding sections of the sidebar and their "what is on" notes. #}
+<script src="{% static 'inventory/js/sb_sections.js' %}"></script>
 <script src="{% static 'inventory/js/map.js' %}"></script>
 {% endblock %}

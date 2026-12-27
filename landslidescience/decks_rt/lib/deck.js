@@ -1,5 +1,5 @@
 /*
- * lib/deck.js — renders decks/<name>/deck.json on reveal.js used as a plain 16:9 stage.
+ * lib/deck.js — renders decks/<name>/deck.json on reveal.js used as a plain stage (deck.width × deck.height: 1920 × 1080, or 1920 × 1440 for a 4:3 screen).
  *
  * deck.json:
  *   { title, width, height, slides: [ slide, … ] }      (published: true in a copy made by tools/publish.py;
@@ -34,7 +34,16 @@
  *                                             fit = the whole image's rectangle relative to the
  *                                             frame, which crops it; absent = fills the frame
  *     video  { src, autoplay }
- *     shape  { fill, radius }                 radius in percent (50 = ellipse)
+ *            text also: fill (a background colour), fillOp (its opacity, percent), glow (a colour: a halo
+ *                       round the letters, to set text over a picture), glowSize (px, default 8), glowStrength (1-6)
+ *     shape  { shape: rect | oval | path, fill, fillOp, stroke, strokeW, strokeOp, dash: dash | dot,
+ *              corner, radius, pts, closed, arrow: end | start | both }
+ *                                             drawn as SVG (drawShape). fill / stroke: a colour, absent = none;
+ *                                             fillOp / strokeOp: opacity in percent (absent = 100); strokeW in px
+ *                                             (default 4). A box's or oval's line lies inside its frame. corner: a
+ *                                             box's corner radius in px; radius (from the importer): in percent of
+ *                                             the frame, 50 = an oval. A path's pts are [fx, fy] fractions of the
+ *                                             frame (so it scales with it); its line and arrowheads may reach past it.
  *     live   { src, steps | states, fallback }
  *                                             another page in an iframe, stepped by the clicker. states: one view
  *                                             string per click, sent to the page (which includes lib/deck-embed.js);
@@ -63,7 +72,7 @@
   "use strict";
   var W = 1920, H = 1080, deck = null;
   var BASE = (document.currentScript && document.currentScript.src || "").replace(/[^\/]*$/, "");   // lib/
-  var RT = window.DECK_RT = { editing: false };      // what lib/editor.js works through
+  var RT = window.DECK_RT = { editing: false, blobs: {} };      // what lib/editor.js works through
   var slidesEl = document.querySelector(".reveal .slides");
 
   function el(tag, cls, parent) {
@@ -74,11 +83,171 @@
   }
   function family(f) { return '"' + f + '", "Helvetica Neue", Helvetica, Arial, sans-serif'; }
 
+  // ---- loading ----
+  // Pictures are fetched in the order the talk needs them, not all at once: the slide showing
+  // first, then the next, the one before, and so on to AHEAD slides on; one slide at a time, so
+  // that on a weak connection the slide on screen never waits behind pictures for later. Only
+  // when those are in is the offline copy filled (RT.whenIdle, lib/offline.js), and it gives way
+  // again whenever the page asks for something (lib/sw.js). A picture that fails is asked for
+  // again, at longer intervals, for as long as it is on a slide. Movies: see near().
+  // On the site a file is asked for as deck.json's site.files says ("v=…&w=…": its version, so
+  // the browser may keep it for good, and the width of the display copy to send).
+  var AHEAD = [0, 1, -1, 2, 3, -2], busy = null, idle = false, mark = null, markTimer = 0;
+  function url(p) {
+    if (RT.blobs[p]) return RT.blobs[p];   // a picture added offline, not on the server yet (see "this device's copy")
+    var q = deck && deck.site && deck.site.files && deck.site.files[p];
+    return q ? p + "?" + q : p;
+  }
+  function fetchInto(n, done) {          // start one picture; done() when it has arrived, or failed for the first time
+    var p = n.getAttribute("data-kn-src"), tries = 0, told = false;
+    if (p == null) { if (done) done(); return; }
+    n.removeAttribute("data-kn-src");
+    n.knPath = p; n.knPending = true;
+    function tell() { n.knPending = false; if (!told) { told = true; shown(); if (done) done(); } }
+    n.addEventListener("load", function () { n.knFailed = false; tell(); });
+    n.addEventListener("error", function () {
+      n.knFailed = true; tell();
+      var u = n.getAttribute("src");
+      setTimeout(function () {             // again, unless it was given another address or left the slide
+        if (n.isConnected && n.knFailed && n.getAttribute("src") === u) { n.removeAttribute("src"); n.src = u; }
+      }, Math.min(30000, 2000 * Math.pow(2, tries++)));
+    });
+    n.src = url(p);
+  }
+  function fetchSlide(sec, done) {       // every picture of a slide that has not been asked for yet
+    var ns = sec ? Array.prototype.slice.call(sec.querySelectorAll("[data-kn-src]")) : [], left = ns.length;
+    if (!left) { if (done) done(); return 0; }
+    ns.forEach(function (n) { fetchInto(n, function () { if (!--left && done) done(); }); });
+    return ns.length;
+  }
+  function pump() {                      // the next slide near the one showing that still has pictures to fetch
+    if (busy || !window.Reveal || !Reveal.isReady()) return;
+    var i = Reveal.getIndices().h, secs = slidesEl.querySelectorAll(":scope > section"), sec = null;
+    for (var k = 0; k < AHEAD.length && !sec; k++) {
+      var c = secs[i + AHEAD[k]];
+      if (c && c.querySelector("[data-kn-src]")) sec = c;
+    }
+    if (!sec) {
+      if (!idle) { idle = true; RT.idle = true; if (RT.whenIdle) RT.whenIdle(); }
+      return;
+    }
+    busy = sec;
+    fetchSlide(sec, function () { busy = null; pump(); });
+  }
+  function near() {                      // on arriving at a slide
+    var cur = Reveal.getCurrentSlide(), i = Reveal.getIndices().h;
+    Array.prototype.forEach.call(cur.querySelectorAll("img"), function (n) { n.setAttribute("fetchpriority", "high"); });
+    fetchSlide(cur);                       // at once, whatever else is on its way
+    // a movie starts to arrive when its slide is the next one; before that not a byte of it is asked for
+    Array.prototype.forEach.call(slidesEl.querySelectorAll(":scope > section"), function (sec, j) {
+      if (Math.abs(j - i) <= 1) Array.prototype.forEach.call(sec.querySelectorAll("video"), function (v) { if (v.preload !== "auto") v.preload = "auto"; });
+    });
+    shown();
+    pump();
+    lives();
+    clearTimeout(aheadTimer);              // after this slide's own dissolve: the next one's pictures, decoded
+    var nx = slidesEl.querySelectorAll(":scope > section")[i + 1], wait = RT.arriving || 0;
+    aheadTimer = setTimeout(function () { ahead(nx); }, wait * 1000 + 200);
+  }
+  var aheadTimer = 0;
+  // Live pages (a map, a figure) are started for the slides within three of the one showing, as
+  // reveal did, but only once the talk has rested on a slide: 0.4 s, or the slide's dissolve.
+  // Flipping through the talk (to answer a question) started every page it passed, each thrown
+  // away again: measured 2026-12-09, 25 slides at 150 ms each started 7 pages and froze the slides
+  // for about half a second three times. One further than three away is let go.
+  var liveTimer = 0;
+  function lives() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () {
+      var i = Reveal.getIndices().h;
+      Array.prototype.forEach.call(slidesEl.querySelectorAll("iframe.kn-live[data-kn-live]"), function (fr) {
+        var sec = fr.closest("section"), far = !sec || Math.abs(+sec.getAttribute("data-i") - i) > 3;
+        if (!far) { if (!fr.getAttribute("src")) fr.src = fr.getAttribute("data-kn-live"); }
+        else if (fr.getAttribute("src")) {
+          fr.setAttribute("src", "about:blank"); fr.removeAttribute("src"); fr.knShown = false; fr.knLoaded = false;
+          var fb = fr.parentNode.querySelector(".kn-fallback");
+          if (fb) fb.style.display = "";
+        }
+      });
+    }, Math.max(400, (RT.arriving || 0) * 1000 + 100));
+  }
+  function shown() {                     // "Loading…" while the slide on screen waits for a picture (after a moment: most arrive at once)
+    if (!window.Reveal || !Reveal.isReady()) return;
+    var cur = Reveal.getCurrentSlide();
+    var waiting = !!cur && Array.prototype.some.call(cur.querySelectorAll("img"), function (n) { return n.knPending || n.knFailed; });
+    if (!waiting) { clearTimeout(markTimer); markTimer = 0; if (mark) mark.style.opacity = 0; return; }
+    if (markTimer || (mark && mark.style.opacity === "1")) return;
+    markTimer = setTimeout(function () {
+      markTimer = 0;
+      if (!mark) { mark = el("div", "kn-loading", document.body); mark.textContent = "Loading…"; void mark.offsetWidth; }
+      mark.style.opacity = 1;
+    }, 700);
+  }
+  // ---- pictures on screen in time ----
+  // Chrome draws a large picture it has not decoded yet some frames after the rest of the slide
+  // (measured 2026-12-09: 140 to 555 ms, with frames going on meanwhile), once per picture: a cut
+  // showed the background first, a dissolve faded onto a slide whose picture then popped in.
+  // So (1) the next slide's pictures are decoded while the one before it is showing (ahead), and
+  // (2) the slide being left stays on top until the pictures of the new one have been painted
+  // (settle; used by the slide change below). The browser says when a picture was painted
+  // (Element Timing: Chrome); elsewhere its decoding and two frames stand in for that.
+  var canTime = false, waiters = [];
+  try {
+    if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf("element") >= 0) {
+      new PerformanceObserver(function (l) {
+        l.getEntries().forEach(function (e) { if (e.element) e.element.knPainted = true; });
+        waiters.slice().forEach(function (w) { w(); });
+      }).observe({ type: "element", buffered: true });
+      canTime = true;
+    }
+  } catch (e) {}
+  // (3) Every picture is marked decoding="sync": the browser then holds a frame back until the
+  // pictures in it are decoded, instead of drawing the frame without them and adding them later.
+  // That also covers what (1) and (2) cannot see: a slide come back to long after its first visit
+  // (its decoded pictures long since dropped; seen at the talk, 2026-12), the copy that fades out
+  // in a dissolve, a picture a build brings in.
+  function timed(im) { im.decoding = "sync"; if (canTime) im.setAttribute("elementtiming", "kn"); return im; }
+  function ahead(sec) {                  // decode a slide's pictures before it is shown
+    if (!sec) return;
+    Array.prototype.forEach.call(sec.querySelectorAll("img"), function (n) {
+      if (n.knPainted || n.knDecoded || !n.decode) return;
+      function go() { if (n.knDecoded) return; n.knDecoded = true; n.decode().catch(function () { n.knDecoded = false; }); }
+      if (n.complete && n.naturalWidth) go(); else n.addEventListener("load", go, { once: true });
+    });
+  }
+  function unpainted(sec) {              // the pictures of a slide that would be seen now and have never been painted
+    var box = slidesEl.getBoundingClientRect();
+    return Array.prototype.filter.call(sec.querySelectorAll("img"), function (n) {
+      if (n.knPainted || n.knFailed) return false;      // (one still on its way counts: a jump to a far slide)
+      var r = n.parentNode.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) return false;
+      return getComputedStyle(n).visibility !== "hidden";      // not one a build has yet to bring in
+    });
+  }
+  function settle(ims, then) {           // then(), once those pictures are on screen; at most 0.6 s
+    var over = false, cap = setTimeout(fin, 600);
+    function fin() { if (over) return; over = true; clearTimeout(cap); var k = waiters.indexOf(look); if (k >= 0) waiters.splice(k, 1); then(); }
+    function look() { if (ims.every(function (n) { return n.knPainted || n.knFailed; })) fin(); }
+    if (canTime) { waiters.push(look); look(); }
+    else Promise.all(ims.map(function (n) { return n.decode ? n.decode().catch(function () {}) : null; })).then(function () {
+      requestAnimationFrame(function () { requestAnimationFrame(function () { ims.forEach(function (n) { n.knPainted = true; }); fin(); }); });
+    });
+  }
+  RT.url = url;
+  RT.files = function (files) {          // after a save: a picture that is now shown larger is asked for again, larger
+    if (!deck.site || !files) return;
+    deck.site.files = files;
+    Array.prototype.forEach.call(slidesEl.querySelectorAll("img"), function (n) {
+      if (n.knPath != null && n.getAttribute("src") && n.getAttribute("src") !== url(n.knPath)) n.src = url(n.knPath);
+    });
+  };
+  RT.fetchAll = function (root) { Array.prototype.forEach.call(root.querySelectorAll("[data-kn-src]"), function (n) { fetchInto(n); }); };
+
   // ---- building a slide from its elements ----
   function frame(node, e) {
     node.style.left = e.x + "px"; node.style.top = e.y + "px";
     node.style.width = e.w + "px"; node.style.height = e.h + "px";
-    if (e.rot) node.style.transform = "rotate(" + (-e.rot) + "deg)";
+    node.style.transform = e.rot ? "rotate(" + (-e.rot) + "deg)" : "";      // rot: degrees, anticlockwise (Keynote's sense)
     if (e.op != null && e.op !== 100) node.style.opacity = e.op / 100;
     return node;
   }
@@ -89,12 +258,63 @@
     if (s.size) node.style.fontSize = s.size + "px";
     if (s.color) node.style.color = s.color;
   }
+  var NS = "http://www.w3.org/2000/svg", arrows = 0;
+  function svgEl(tag, parent, attrs) {
+    var n = document.createElementNS(NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (attrs[k] != null) n.setAttribute(k, attrs[k]); });
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function rgba(c, op) {                  // a colour at an opacity in percent (absent: as it is)
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c || "");
+    if (op == null || !m) return c;
+    return "rgba(" + parseInt(m[1], 16) + "," + parseInt(m[2], 16) + "," + parseInt(m[3], 16) + "," + op / 100 + ")";
+  }
+  function glow(e) {                       // a soft halo round the letters: the same blurred shadow, stacked to make it stronger
+    var one = "0 0 " + (e.glowSize == null ? 8 : e.glowSize) + "px " + e.glow, n = Math.max(1, Math.min(6, e.glowStrength || 2)), out = [];
+    while (out.length < n) out.push(one);
+    return out.join(", ");
+  }
+  function drawShape(n, e) {               // (again after any change of frame or style: the editor calls RT.drawShape)
+    n.textContent = "";
+    var w = e.w, h = e.h, line = e.stroke ? (e.strokeW == null ? 4 : +e.strokeW) : 0, kind = e.shape || (e.radius >= 50 ? "oval" : "rect");
+    var svg = svgEl("svg", n, { width: w, height: h, "class": "kn-svg" }), g;
+    var st = { fill: e.fill || "none", "fill-opacity": e.fillOp != null ? e.fillOp / 100 : null,
+               stroke: e.stroke || "none", "stroke-width": line || null, "stroke-opacity": e.strokeOp != null ? e.strokeOp / 100 : null,
+               "stroke-linejoin": "round", "stroke-linecap": e.dash === "dot" || kind === "path" ? "round" : "butt" };
+    if (e.dash === "dash") st["stroke-dasharray"] = 3 * line + " " + 2 * line;
+    else if (e.dash === "dot") st["stroke-dasharray"] = "0.01 " + 2 * line;
+    if (kind === "path") {
+      var p = (e.pts || []).map(function (q) { return (q[0] * w).toFixed(1) + "," + (q[1] * h).toFixed(1); });
+      st.d = p.length ? "M" + p.join("L") + (e.closed ? "Z" : "") : "";
+      g = svgEl("path", svg, st);
+      if (e.arrow && e.stroke && !e.closed) {   // arrowheads in the line's colour, sized by its width
+        var id = "kn-ar" + (++arrows), m = svgEl("marker", svgEl("defs", svg), { id: id, viewBox: "0 0 10 10", refX: 4, refY: 5,
+          markerWidth: 4, markerHeight: 4, markerUnits: "strokeWidth", orient: "auto-start-reverse" });
+        svgEl("path", m, { d: "M0,0 L10,5 L0,10 z", fill: e.stroke, "fill-opacity": st["stroke-opacity"] });
+        if (e.arrow === "end" || e.arrow === "both") g.setAttribute("marker-end", "url(#" + id + ")");
+        if (e.arrow === "start" || e.arrow === "both") g.setAttribute("marker-start", "url(#" + id + ")");
+      }
+    } else if (kind === "oval") {
+      st.cx = w / 2; st.cy = h / 2; st.rx = Math.max(0, (w - line) / 2); st.ry = Math.max(0, (h - line) / 2);
+      g = svgEl("ellipse", svg, st);
+    } else {
+      st.x = line / 2; st.y = line / 2; st.width = Math.max(0, w - line); st.height = Math.max(0, h - line);
+      if (e.corner) { st.rx = st.ry = Math.min(e.corner, st.width / 2, st.height / 2); }
+      else if (e.radius) { st.rx = e.radius / 100 * w; st.ry = e.radius / 100 * h; }
+      g = svgEl("rect", svg, st);
+    }
+    return n;
+  }
   function build(e, stack) {
     var n;
-    if (e.type === "text" || e.type === "shape") {
+    if (e.type === "shape") {
+      n = drawShape(el("div", "kn-el kn-shape", stack), e);
+    } else if (e.type === "text") {
       n = el("div", "kn-el kn-text", stack);
-      if (e.fill) n.style.background = e.fill;
+      if (e.fill) n.style.background = rgba(e.fill, e.fillOp);
       if (e.radius) n.style.borderRadius = e.radius + "%";
+      if (e.glow) n.style.textShadow = glow(e);
       if (e.type === "text") {
         styleText(n, e);
         n.style.textAlign = e.align || "left";
@@ -124,21 +344,22 @@
       }
     } else if (e.type === "image") {
       n = el("div", "kn-el kn-image", stack);
-      var im = el("img", "", n);
-      im.setAttribute("data-src", e.src); im.alt = "";
+      var im = timed(el("img", "", n));
+      im.setAttribute("data-kn-src", e.src); im.alt = "";
       if (e.flip) im.style.transform = e.flip === "h" ? "scaleX(-1)" : "scaleY(-1)";
       if (e.fit) { im.style.left = e.fit[0] + "px"; im.style.top = e.fit[1] + "px"; im.style.width = e.fit[2] + "px"; im.style.height = e.fit[3] + "px"; }
     } else if (e.type === "video") {
       n = el("video", "kn-el", stack);
-      n.setAttribute("data-src", e.src); n.playsInline = true;
+      n.setAttribute("data-src", url(e.src)); n.playsInline = true;
+      n.preload = "none";               // nothing is fetched until its slide is next (near(), below)
       if (e.autoplay) n.setAttribute("data-autoplay", "");
     } else if (e.type === "live") {
       n = el("iframe", "kn-el kn-live", stack);
-      n.setAttribute("data-src", e.src); n.setAttribute("data-preload", ""); n.allow = "fullscreen";
-      n.addEventListener("load", function () { if (RT.liveLoaded) RT.liveLoaded(n); });
+      n.setAttribute("data-kn-live", e.src); n.allow = "fullscreen";      // started by lives(), not by reveal
+      n.addEventListener("load", function () { n.knLoaded = !!n.getAttribute("src"); try { if (n.knLoaded && RT.esc) n.contentWindow.addEventListener("keydown", RT.esc, true); } catch (e) {} if (n.knLoaded && RT.liveLoaded) RT.liveLoaded(n); });   // knLoaded: lib/pdf.js waits for it
       if (e.fallback) {                 // shown until the page reports ready (no network, slow tiles)
-        var fb = frame(el("img", "kn-el kn-fallback", stack), e);
-        fb.setAttribute("data-src", e.fallback); fb.alt = "";
+        var fb = timed(frame(el("img", "kn-el kn-fallback", stack), e));
+        fb.setAttribute("data-kn-src", e.fallback); fb.alt = "";
       }
     } else return null;
     n.knEl = e;
@@ -219,8 +440,8 @@
     stack.innerHTML = "";
     if (s.use === "flat" || !s.elements) {
       (s.flat || []).forEach(function (src, j) {
-        var im = el("img", "kn-flat" + (j ? " fragment" : ""), stack);
-        im.setAttribute("data-src", src); im.alt = "";
+        var im = timed(el("img", "kn-flat" + (j ? " fragment" : ""), stack));
+        im.setAttribute("data-kn-src", src); im.alt = "";
       });
       (s.elements || []).forEach(function (e) { if (e.type === "video") build(e, stack); });
     } else {
@@ -255,7 +476,27 @@
     }).catch(function () {});
     el("script", "", document.body).src = BASE + "offline.js";
   }
+  // The live figures that are pages of this site (maps), whose files lib/mapsw.js can keep:
+  // [{i: slide index, e, key, scope}]. key names the figure in the saved caches: the element's
+  // id if it has one, else its page and its place among the figures of that page.
+  RT.maps = function () {
+    var out = [], nth = {};
+    deck.slides.forEach(function (s, i) {
+      (s.elements || []).forEach(function (e) {
+        if (e.type !== "live" || !e.src || /^live\//.test(e.src)) return;
+        var u;
+        try { u = new URL(e.src, location.href); } catch (err) { return; }
+        var scope = u.pathname.replace(/[^\/]*$/, "");
+        if (u.origin !== location.origin || scope === "/" || /^\/decks\//.test(scope)) return;
+        var page = scope.replace(/^\/|\/$/g, "").replace(/[^A-Za-z0-9]+/g, "-");
+        nth[page] = (nth[page] || 0) + 1;
+        out.push({ i: i, e: e, scope: scope, key: e.id ? "id." + String(e.id).replace(/[^A-Za-z0-9_-]/g, "") : page + "." + nth[page] });
+      });
+    });
+    return out;
+  };
   function say(text) {                 // a line at the bottom of the window for a few seconds
+    Array.prototype.forEach.call(document.querySelectorAll(".kn-say"), function (o) { o.remove(); });      // one at a time
     var n = el("div", "kn-say", document.body);
     n.textContent = text;
     setTimeout(function () { n.remove(); }, 6000);
@@ -263,23 +504,33 @@
 
   function start() {
     W = deck.width || W; H = deck.height || H;
+    document.documentElement.style.setProperty("--kn-w", W + "px");      // deck.css draws the stage at this size
+    document.documentElement.style.setProperty("--kn-h", H + "px");
     document.title = deck.title || document.title;
     deck.slides.forEach(section);
     if (deck.published) published();
     else if (deck.site) {
       el("script", "", document.body).src = BASE + "offline.js";
       if (deck.site.owner) el("script", "", document.body).src = BASE + "sitemenu.js";      // ☰: edit, publish, copy
+      if (deck.site.owner && RT.maps().length) el("script", "", document.body).src = BASE + "practice.js";   // keeping what the maps fetch
     }
+
+    // Keys that are the deck's, not reveal's (lib/editor.js puts this back when it closes): K compares
+    // with Keynote's render (reveal would step back), F is RT.full, and for the presenter P and T
+    // belong to lib/present.js (reveal's P steps back).
+    RT.mine = !deck.published && (!deck.site || !!deck.site.owner);
+    RT.keys = RT.mine ? { 75: null, 70: null, 80: null, 84: null } : { 75: null, 70: null };
+    RT.say = say;
 
     Reveal.initialize({
       width: W, height: H, margin: 0, minScale: 0.05, maxScale: 8,
       controls: false, progress: false, slideNumber: false, hash: true, hashOneBasedIndex: true, center: false,
       transition: "none", backgroundTransition: "none", viewDistance: 3,
-      keyboard: { 75: null }                    // K compares with Keynote's render here; reveal would also step back
+      keyboard: RT.keys                         // reveal's own K, F (and P, for the presenter) are not used: see RT.keys
     }).then(function () {
       var overlay = el("div", "", slidesEl);
       overlay.id = "kn-dissolve";
-      var timer = null;
+      var timer = null, turns = 0;
 
       function index(sec) { return +sec.getAttribute("data-i"); }
       function data(sec) { return deck.slides[index(sec)]; }
@@ -346,7 +597,8 @@
         return end;
       }
       function paint() { Array.prototype.forEach.call(slidesEl.querySelectorAll(":scope > section"), function (sec) { apply(sec, { quiet: true }); }); }
-      RT.plan = plan; RT.apply = apply; RT.paint = paint;
+      RT.plan = plan; RT.apply = apply; RT.paint = paint; RT.clicksOf = clicksOf;
+      RT.clickCount = function (s) { return groups(plan(s)).length - 1; };      // how many clicks a slide's builds take
       RT.stageAt = function (sec, c) { return stateAt(sec, data(sec), c).stage; };
       RT.stage = function (sec) { return stateAt(sec, data(sec), clicksOf(sec)).stage; };
       RT.clicks = function (i) {           // the build order of slide i changed: as many steps as it has clicks
@@ -369,6 +621,7 @@
         var d = ev.data, fr = d && frameOf(ev.source);
         if (!fr || typeof d.type !== "string") return;
         if (d.type === "deck-key" || d.type === "deck:key") {
+          if (RT.fullAgain) RT.fullAgain();
           if (RT.editing) return;                  // while editing, keys in a figure do not turn the slide
           if (d.key === "e" || d.key === "E") {    // E pressed inside the figure: the deck's, like E anywhere else
             release();
@@ -391,7 +644,7 @@
       };
 
       // ---- the editor (lib/editor.js), loaded the first time E is pressed ----
-      RT.frame = frame; RT.slidesEl = slidesEl; RT.fillStack = fillStack;
+      RT.frame = frame; RT.drawShape = drawShape; RT.glow = glow; RT.rgba = rgba; RT.slidesEl = slidesEl; RT.fillStack = fillStack;
       RT.resync = function (i) {             // after slides were added, removed or reordered
         Array.prototype.forEach.call(slidesEl.querySelectorAll(":scope > section"), function (n) { n.remove(); });
         deck.slides.forEach(section);
@@ -399,21 +652,38 @@
         Reveal.sync();
         Reveal.slide(Math.max(0, Math.min(i, deck.slides.length - 1)));
         paint();
+        near();
       };
       RT.render = function (i) {             // rebuild slide i from its data, in place
         var sec = slidesEl.querySelector('section[data-i="' + i + '"]');
         fill(sec, deck.slides[i]);
-        Array.prototype.forEach.call(sec.querySelectorAll("[data-src]"), function (n) { n.src = n.getAttribute("data-src"); n.removeAttribute("data-src"); });
+        RT.fetchAll(sec);
+        Array.prototype.forEach.call(sec.querySelectorAll("[data-src]"), function (n) { if (n.tagName === "VIDEO") n.preload = "auto"; n.src = n.getAttribute("data-src"); n.removeAttribute("data-src"); });
+        Array.prototype.forEach.call(sec.querySelectorAll("iframe[data-kn-live]"), function (n) { n.src = n.getAttribute("data-kn-live"); });
         Reveal.syncFragments(sec);
         apply(sec, { quiet: true });
         return sec;
       };
+      // The overview (Esc) is one row of small slides: a scroll (two fingers, or a wheel; either
+      // direction) runs along it, one slide per 60 px, so a flick crosses the talk.
+      var owed = 0;
+      document.addEventListener("wheel", function (ev) {
+        if (!Reveal.isOverview() || ev.ctrlKey) { owed = 0; return; }
+        ev.preventDefault();
+        var d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+        owed += ev.deltaMode === 1 ? d * 40 : d;
+        var n = owed < 0 ? Math.ceil(owed / 60) : Math.floor(owed / 60);
+        if (!n) return;
+        owed -= n * 60;
+        var h = Math.max(0, Math.min(deck.slides.length - 1, Reveal.getIndices().h + n));
+        if (h !== Reveal.getIndices().h) Reveal.slide(h);
+      }, { passive: false });
       document.addEventListener("keydown", function (ev) {
         if (deck.published) return;            // a published copy is not edited
         if (ev.key !== "e" && ev.key !== "E" || ev.metaKey || ev.ctrlKey || ev.altKey || RT.editorLoaded) return;
         if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
         if (deck.site && !deck.site.edit) {
-          if (deck.site.owner) say(RT.notesMissing ? "The presenter notes could not be loaded, so editing is off: reload with a connection." :
+          if (deck.site.owner) say(RT.notesMissing ? "The presenter notes could not be loaded, so editing is off: reload with a connection (once it has been opened with one, this device can edit it offline)." :
             "A published deck is not edited in place. Make a copy to revise it: /decks/");
           return;
         }
@@ -421,6 +691,131 @@
         var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
         el("script", "", document.body).src = BASE + "editor.js";
       });
+      // A slide's notes retyped in the presenter window (lib/present.js): the editor keeps and saves
+      // them as any change, loaded without being opened if it was not there yet.
+      RT.canNote = function () { return RT.mine && !(deck.site && !deck.site.edit); };
+      RT.note = function (i, text) {
+        var s = deck.slides[i];
+        if (!s || !RT.canNote()) return;
+        if (RT.noteIn) { RT.noteIn(s, text); return; }
+        (RT.noteQ = RT.noteQ || []).push([s, text]);
+        if (RT.editorLoaded) return;
+        RT.editorLoaded = true; RT.quiet = "notes";
+        var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
+        el("script", "", document.body).src = BASE + "editor.js";
+      };
+
+      // ---- full screen (F), and what only the presenter sees (P, T: lib/present.js) ----
+      // reveal's own F asks the browser and says nothing when it is refused. This one says why,
+      // and how to get there by hand. With the presenter window open and a second screen, the
+      // slides go to that screen (RT.projector, lib/present.js).
+      var BYHAND = "By hand: drag this window to the screen it should fill, then the browser's own View \u25B8 Enter Full Screen " +
+                   "(Chrome: with Always Show Toolbar in Full Screen unticked).";
+      RT.full = function () {
+        var d = document, root = d.documentElement;
+        if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+        var req = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (!req) { say("This browser cannot put a page full screen. " + BYHAND); return; }
+        var to = RT.projector ? RT.projector() : null;
+        var answered = false;                // some browsers (a page shown inside another app) neither enter nor refuse
+        setTimeout(function () {
+          if (!answered && !(d.fullscreenElement || d.webkitFullscreenElement)) say("The browser did not answer the request for full screen. " + BYHAND);
+        }, 1500);
+        function refused(e) { answered = true; say("The browser refused full screen" + (e && e.message ? " (" + e.message + ")" : "") + ". Press F again in this window. " + BYHAND); }
+        function ask(opt, or) {
+          var p;
+          try { p = req.call(root, opt); } catch (e) { or(e); return; }
+          if (p && p.then) p.then(null, or);
+        }
+        if (to) ask({ screen: to }, function () { ask(undefined, refused); });      // the other screen; failing that, this one
+        else ask(undefined, refused);
+      };
+      // ---- Esc while something on a slide is full screen itself ----
+      // A movie in a map's record (or any figure's own full-screen control) goes full screen on top
+      // of the slides. The browser's Esc then leaves every layer at once, the slides' too (seen at
+      // the talk, 2026-12). So while the slides are full screen Esc is asked for as an ordinary key
+      // (Keyboard Lock: Chrome and Edge; leaving full screen is then F, or Esc held down), and an
+      // Esc with something on top takes off that layer only. RT.esc also listens inside a figure of
+      // this site (set where its frame is made): the key goes to the page that has the focus.
+      // Where Esc cannot be had (other browsers) and it has taken the slides out with the layer on
+      // top, the next key or click puts the slides back.
+      var fsLocked = false, fsNested = false, fsAgain = false, d0 = document;
+      function fsNow() { return d0.fullscreenElement || d0.webkitFullscreenElement || null; }
+      RT.esc = function (ev) {
+        if (ev.key !== "Escape") return;
+        var d = ev.currentTarget.document || d0, f = d.fullscreenElement;
+        if (!f || f === d0.documentElement) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        try { d.exitFullscreen(); } catch (e) {}
+      };
+      window.addEventListener("keydown", RT.esc, true);
+      function fsChange() {
+        var f = fsNow(), kb = navigator.keyboard;
+        if (f) {
+          fsNested = f !== d0.documentElement;
+          if (!fsNested && kb && kb.lock) kb.lock(["Escape"]).then(function () { fsLocked = true; }, function () { fsLocked = false; });
+        } else {
+          if (fsNested && !fsLocked) fsAgain = true;
+          fsNested = false; fsLocked = false;
+          if (kb && kb.unlock) kb.unlock();
+        }
+      }
+      d0.addEventListener("fullscreenchange", fsChange);
+      d0.addEventListener("webkitfullscreenchange", fsChange);
+      RT.fullAgain = function (ev) {         // a key or a click (also a key a figure passes on) after Esc took the slides out too
+        if (!fsAgain || (ev && (ev.key === "Escape" || /^f$/i.test(ev.key || "")))) return;
+        fsAgain = false;
+        if (fsNow()) return;
+        var root = d0.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen, p;
+        try { p = req && req.call(root); if (p && p.then) p.then(null, function () {}); } catch (e) {}
+      };
+      window.addEventListener("keydown", RT.fullAgain, true);
+      window.addEventListener("pointerdown", RT.fullAgain, true);
+      // ?keys in the address: every key press is reported in a line at the bottom, as the window gets it
+      // and again if it reaches the document, to find what keeps a key from the deck.
+      if (/[?&]keys\b/.test(location.search)) {
+        var seen = function (where) {
+          return function (ev) {
+            var a = document.activeElement, t = ev.target || {};
+            say(where + ": key \u201C" + ev.key + "\u201D code " + ev.code + " (" + ev.keyCode + ")" +
+                (ev.metaKey ? " cmd" : "") + (ev.ctrlKey ? " ctrl" : "") + (ev.altKey ? " alt" : "") + (ev.shiftKey ? " shift" : "") +
+                (ev.isComposing ? " composing" : "") + (ev.defaultPrevented ? " prevented" : "") +
+                ", target " + (t.tagName || "document") + ", focus on " + (a ? a.tagName : "nothing") + (document.hasFocus() ? "" : ", page not focused"));
+          };
+        };
+        window.addEventListener("keydown", seen("Key"), true);
+        document.addEventListener("keydown", function () {       // one line: the later arrival adds to it
+          var all = document.querySelectorAll(".kn-say"), n = all[all.length - 1];
+          if (n) n.textContent += "  \u2192 reached the deck";
+        });
+        say("Key report on: press a key.");
+      }
+      // The talk as a PDF, one page per click (lib/pdf.js; on the site ☰ ▸ Export PDF…).
+      RT.pdf = function (o) {
+        if (RT.pdfStart) { RT.pdfStart(o); return; }
+        if (RT.pdfAsked !== undefined) return;
+        RT.pdfAsked = o || null;
+        var sc = el("script", "", document.body);
+        sc.onerror = function () { RT.pdfAsked = undefined; sc.remove(); say("The PDF export could not be loaded (no connection?)."); };
+        sc.src = BASE + "pdf.js";
+      };
+      function present(what) {
+        if (RT.present) { RT.present[what](); return; }
+        if (RT.presentAsked) return;
+        RT.presentAsked = what;
+        var sc = el("script", "", document.body);
+        sc.onerror = function () { RT.presentAsked = null; sc.remove(); say("The presenter's tools could not be loaded (no connection?)."); };
+        sc.src = BASE + "present.js";
+      }
+      document.addEventListener("keydown", function (ev) {
+        var t = ev.target || {}, k = (ev.key || "").toLowerCase();
+        if (ev.metaKey || ev.ctrlKey || ev.altKey || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "")) return;
+        if (k === "f") RT.full();              // with Shift too: a capital F is the same key to the person pressing it
+        else if (!RT.mine || RT.editing) return;
+        else if (k === "p") present("console");
+        else if (k === "t") present("mark");
+      });
+      try { if (RT.mine && sessionStorage.getItem("kn-present:" + location.pathname)) present("resume"); } catch (e) {}      // showing before a reload
 
       // ---- compare with Keynote's render: K cycles off → on → half ----
       document.addEventListener("keydown", function (ev) {
@@ -443,17 +838,20 @@
         var st = prev && prev.querySelector(".kn-stack");
         clearTimeout(timer);
         overlay.style.display = "none"; overlay.innerHTML = "";
-        if (forward && d > 0 && st && !st.querySelector("iframe") && !RT.editing) {
+        // The copy also stays, without fading, over a slide whose pictures have never been painted
+        // (a cut too), until they are: see "pictures on screen in time".
+        var fade = forward && d > 0, turn = ++turns, held = false;
+        RT.arriving = fade ? d : 0;
+        if (st && !st.querySelector("iframe") && !RT.editing && !Reveal.isOverview() &&
+            (fade || Array.prototype.some.call(cur.querySelectorAll("img"), function (n) { return !n.knPainted; }))) {
           var copy = st.cloneNode(true);
           Array.prototype.forEach.call(copy.querySelectorAll("video"), function (v) { v.removeAttribute("data-autoplay"); });
+          Array.prototype.forEach.call(copy.querySelectorAll("img[elementtiming]"), function (n) { n.removeAttribute("elementtiming"); });
           overlay.appendChild(copy);
           overlay.style.transition = "none";
           overlay.style.opacity = 1;
           overlay.style.display = "block";
-          void overlay.offsetWidth;
-          overlay.style.transition = "opacity " + d + "s linear";
-          overlay.style.opacity = 0;
-          timer = setTimeout(function () { overlay.style.display = "none"; overlay.innerHTML = ""; }, d * 1000 + 50);
+          held = true;
         }
         if (prev) panzoom(prev, false, false);
         var p = data(cur).panzoom;
@@ -464,6 +862,21 @@
         }
         if (prev) stop(prev);
         apply(cur, { play: !!forward && !RT.editing && clicksOf(cur) === 0, replay: !!forward });
+        if (held) {
+          var off = function () { overlay.style.display = "none"; overlay.innerHTML = ""; };
+          var late = unpainted(cur), t0 = performance.now();
+          var on = function () {
+            if (turn !== turns) return;
+            RT.lastHold = Math.round(performance.now() - t0);
+            if (!fade) { off(); return; }
+            void overlay.offsetWidth;
+            overlay.style.transition = "opacity " + d + "s linear";
+            overlay.style.opacity = 0;
+            timer = setTimeout(off, d * 1000 + 50);
+          };
+          if (late.length) settle(late, on); else on();
+        }
+        near();
       });
       Reveal.on("fragmentshown", function (ev) {
         var sec = ev.fragment.closest("section");
@@ -474,20 +887,85 @@
         if (ev.fragment.classList.contains("kn-pz")) panzoom(sec, false, true); else apply(sec, {});
       });
       paint();
+      near();
       var cur0 = Reveal.getCurrentSlide(), p0 = cur0 && data(cur0).panzoom;
       if (p0) panzoom(cur0, !!cur0.querySelector(".kn-pz.visible") || p0.on !== "click", false);
     });
   }
 
+  // ---- this device's copy (IndexedDB "kn-decks", keys prefixed with the deck's folder) ----
+  // Kept by lib/editor.js when a save cannot reach the server (offline editing):
+  //   unsent        {text: the whole deck.json, base: X-Mtime it was based on, at, since}
+  //   file:<path>   a picture added offline (a Blob), shown through RT.blobs until it is sent
+  //   notes         the owner's notes as last loaded, so that the deck can be edited offline
+  // At the start an unsent copy is used instead of the deck that came (from the server or the
+  // offline copy), unless the server's is newer than the one it was based on: then it is used
+  // all the same and the editor's first save meets the usual conflict (keep it, or drop it).
+  var FOLDER = location.pathname.replace(/[^\/]*$/, ""), DB = null;
+  function idb(mode, fn) {
+    if (!DB) DB = new Promise(function (ok, no) {
+      if (!window.indexedDB) { no(new Error("no IndexedDB")); return; }
+      var q = indexedDB.open("kn-decks", 1);
+      q.onupgradeneeded = function () { q.result.createObjectStore("kv"); };
+      q.onsuccess = function () { ok(q.result); };
+      q.onerror = function () { no(q.error); };
+    });
+    return DB.then(function (d) {
+      return new Promise(function (ok, no) {
+        var t = d.transaction("kv", mode), r = fn(t.objectStore("kv"));
+        t.oncomplete = function () { ok(r ? r.result : undefined); };
+        t.onerror = t.onabort = function () { no(t.error); };
+      });
+    });
+  }
+  RT.store = {
+    get: function (k) { return idb("readonly", function (st) { return st.get(FOLDER + k); }); },
+    put: function (k, v) { return idb("readwrite", function (st) { st.put(v, FOLDER + k); }); },
+    del: function (k) { return idb("readwrite", function (st) { st.delete(FOLDER + k); }); },
+    keys: function (pre) {
+      return idb("readonly", function (st) { return st.getAllKeys(IDBKeyRange.bound(FOLDER + pre, FOLDER + pre + "\uffff")); })
+        .then(function (ks) { return (ks || []).map(function (k) { return k.slice(FOLDER.length); }); });
+    }
+  };
+  RT.newer = function (a, b) {             // is version a (X-Mtime, nanoseconds as text) later than b
+    a = String(a || ""); b = String(b || "");
+    return a.length !== b.length ? a.length > b.length : a > b;
+  };
+  function local(d) {                      // the deck as this device has it
+    if (d.published || (d.site && !d.site.edit)) return Promise.resolve(d);
+    return RT.store.keys("file:").then(function (ks) {
+      return Promise.all(ks.map(function (k) {
+        return RT.store.get(k).then(function (b) { if (b) { RT.blobs[k.slice(5)] = URL.createObjectURL(b); RT.unsentFiles = (RT.unsentFiles || []).concat(k.slice(5)); } });
+      }));
+    }).then(function () { return RT.store.get("unsent"); }).then(function (u) {
+      if (!u || !u.text) return d;
+      var mine = JSON.parse(u.text);
+      if (d.site) mine.site = d.site;
+      RT.unsent = u;
+      RT.unsentStale = RT.newer(RT.mtime, u.base);       // changed on the server since: the editor will ask
+      RT.mtime = u.base;
+      return mine;
+    }).catch(function () { return d; });
+  }
   fetch("deck.json", { cache: "no-store" }).then(function (r) { RT.mtime = r.headers.get("X-Mtime"); return r.json(); }).then(function (d) {
     if (!d.site || !d.site.owner) return d;
     // the owner's notes, before anything is drawn: the editor saves the whole deck, notes included
     return fetch("notes.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (n) {
+      RT.store.put("notes", n).catch(function () {});
+      return n;
+    }, function () {                       // no connection: the notes this device last had
+      return RT.store.get("notes").then(function (n) { if (!n) throw new Error("none kept"); RT.notesKept = true; return n; });
+    }).then(function (n) {
       d.slides.forEach(function (s, i) { if (n[i] != null) s.notes = n[i]; });
       return d;
     }).catch(function () { RT.notesMissing = true; d.site.edit = false; return d; });     // never save a deck whose notes are absent
-  }).then(function (d) {
+  }).then(local).then(function (d) {
     deck = d; window.DECK = d; start();
+    if (RT.unsent && !RT.editorLoaded) {   // changes kept on this device: the editor sends them (without opening)
+      RT.editorLoaded = RT.quiet = true;
+      var css = el("link", "", document.head); css.rel = "stylesheet"; css.href = BASE + "editor.css";
+      el("script", "", document.body).src = BASE + "editor.js";
+    }
   }).catch(function (e) {
     document.body.innerHTML = '<p style="color:#fff;font:20px sans-serif;padding:40px">Could not load deck.json: ' + e + "</p>";
   });

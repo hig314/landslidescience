@@ -354,7 +354,6 @@
         function _buildRasterUI() {
             var wrap = document.createElement('div');
             wrap.id = 'raster-overlays-ui';
-            wrap.style.cssText = 'margin-top:12px;';
             _fillRasterUI(wrap);
             return wrap;
         }
@@ -389,11 +388,7 @@
         }
 
         function _fillRasterUI(wrap) {
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category';
-            hdr.textContent = 'Elevation & imagery overlays';
-            wrap.appendChild(hdr);
-
+            // (The heading is the folding section's own, in home.html.)
             var far = map.getZoom() < RASTER_UI_ZOOM;
             var hint = document.createElement('div');
             hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:6px;line-height:1.35;';
@@ -457,14 +452,9 @@
         // trace-raster header comment) rather than an oversight here.
         function _buildRasterUIRight() {
             var wrap = document.createElement('div');
-            wrap.style.cssText = 'margin-top:12px;';
             var cmap = _swipe.map;
             if (!cmap) return wrap;
-
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category';
-            hdr.textContent = 'Elevation overlays';
-            wrap.appendChild(hdr);
+            // (The heading is the folding section's own: map.js _paneSections.)
 
             wrap.appendChild(_fpCheckbox('lidar', 'Lidar footprints', cmap));
 

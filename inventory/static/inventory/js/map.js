@@ -439,7 +439,7 @@
     // ---------------------------------------------------------------------------
     var map = new maplibregl.Map({
         container: 'map',
-        style: _initialBasemap.style ? _initialBasemap.style : buildRasterStyle(_initialBasemap),
+        style: LSHiRes.style(_initialBasemap.style ? _initialBasemap.style : buildRasterStyle(_initialBasemap)),
         center: (_initialHash.lon != null && _initialHash.lat != null)
                 ? [_initialHash.lon, _initialHash.lat] : [-153, 62],
         zoom: (_initialHash.zoom != null) ? _initialHash.zoom : 4,
@@ -452,6 +452,10 @@
         dragRotate: false, pitchWithRotate: false, touchPitch: false,
         transformRequest: LSBasemaps.transformRequest   // resolves quadkey/subdomain QMS tiles
     });
+    // "Full resolution" (ls_hires.js): raster sources added from here on, and
+    // styles set by a basemap change, ask for one zoom deeper when it is on.
+    LSHiRes.attach(map);
+    LSHiRes.bind(document.getElementById('ls-hires'));
     // Console handles for inspecting layer state (nothing in the code reads them).
     window.__lsMap = map;
     window.__lsSwipeMap = function () { return _swipe.map; };
@@ -740,7 +744,9 @@
     // pixel-for-pixel. Bump OPERA_TILE_V whenever the proxy cache is purged
     // for a refreshed mosaic.
     // ---------------------------------------------------------------------------
-    var OPERA_TILE_V = '1';
+    // '2' (2026-12-21): ASF replaced both mosaics on 2026-11-05; the cache was
+    // a mix of the two, so coverage changed with zoom (Katmai, descending).
+    var OPERA_TILE_V = '2';
     // ColorBrewer PRGn diverging (5-class), replacing ASF's blue-red (which
     // is what their portal shows, kept in git history at b1ec96d^ if a
     // match-the-portal mode is ever wanted). Red is semantically ambiguous
@@ -834,6 +840,8 @@
         // raster panel degrades to "no lidar" rather than throwing if absent.
         if (window.DemShade) DemShade.register(maplibregl);
         if (window.LSSlope) LSSlope.register(maplibregl);
+        if (window.LSLandscape) LSLandscape.register(maplibregl);
+        if (window.LSDemDiff) LSDemDiff.register(maplibregl);
     }
 
     function _operaSourceDef(track) {
@@ -932,6 +940,17 @@
           sub: 'the lidar Preset (mod-5 m bands, slope, hillshade) on the same tiles · bands are noise until zoomed in',
           keyNote: 'The lidar viewer\u2019s Preset shading, computed in the browser from Mapterhorn\u2019s global terrain tiles.',
           underlay: true, sourceDef: function () { return _reliefSourceDef('mapterhorn', 'preset'); }, defOpacity: 1 },
+        // The Preset retuned for a whole range at once (2026-12-24, Hig; a first
+        // try): bands every 100 m and the 60 m slope statistic in place of the
+        // 5 m bands and the pixel's own slope. landscape_shade.js.
+        { id: 'relief-mt-land', layerId: 'ov-relief-mt-land', sourceId: 'ov-relief-mt-land-src',
+          label: 'Landscape preset — Mapterhorn (global)',
+          sub: 'the Preset for broad views: bands every 100 m, slope over 60 m, hillshade',
+          keyNote: 'The lidar viewer\u2019s Preset retuned for broad views, on Mapterhorn\u2019s global terrain tiles: ' +
+                   'the same cyclic colours repeating every 100 m of elevation instead of 5 m, the same slope ramp ' +
+                   'fed with slope measured across 60 m (the steepest line through a 60 m circle, computed for ' +
+                   'the whole planet from the same tiles), and hillshade over both.',
+          underlay: true, sourceDef: function () { return _reliefSourceDef('mapterhorn', 'landscape'); }, defOpacity: 1 },
         { id: 'relief-adem-hs', layerId: 'ov-relief-adem-hs', sourceId: 'ov-relief-adem-hs-src',
           label: 'Hillshade — ArcticDEM 2 m',
           sub: 'PGC mosaic, WorldView stereo 2007–2022 · Alaska and the north · ~0.5 s a tile from PGC\u2019s service',
@@ -942,6 +961,69 @@
           sub: 'the lidar Preset on ArcticDEM · bands follow ellipsoidal heights, so they are not NAVD88 contours',
           keyNote: 'The lidar viewer\u2019s Preset shading of ArcticDEM, read live from the Polar Geospatial Center\u2019s image service. Heights are WGS84 ellipsoidal.',
           underlay: true, sourceDef: function () { return _reliefSourceDef('arcticdem', 'preset'); }, defOpacity: 1 },
+        // The same difference baked for all of Alaska with the horizontal
+        // misfit removed (tools/terrain/demdiff/bake_demdiff.py): value tiles
+        // in /overlays/dem_diff_adem_3dep.pmtiles, coloured by dem_diff.js.
+        // No `bounds`: the western Aleutians are past the antimeridian.
+        { id: 'dem-diff-adem-3dep', layerId: 'ov-dem-diff-adem-3dep', sourceId: 'ov-dem-diff-adem-3dep-src',
+          label: 'ArcticDEM − 3DEP (elevation difference)',
+          sub: 'green: ArcticDEM higher · purple: lower · ±20 m, square-root scale · horizontal offset between the two removed · grey: no ArcticDEM data',
+          keyNote: 'ArcticDEM (Polar Geospatial Center 10 m mosaic v4.1, satellite stereo 2007–2022, a surface model) ' +
+                   'minus USGS 3DEP as Mapterhorn serves it (IfSAR in Alaska, about 2010–2020), both as NAVD88 ' +
+                   'heights on a ~10 m grid. Green: ArcticDEM is higher (trees, deposits, thickening or advancing ' +
+                   'ice). Purple: lower (thinning ice, scars, erosion). Colour saturates at 20 m on a square-root ' +
+                   'scale and fades out toward zero. The two DEMs sit a few metres apart horizontally (median about ' +
+                   '4 m), which on its own paints every slope by its aspect; that offset was measured in 1.2 km ' +
+                   'blocks (off glaciers, on ground steeper than 12\u00b0), smoothed into one field, and removed ' +
+                   'before subtracting. Vertical differences are kept. Every zoom is the average of the ' +
+                   'full-resolution values. Grey: land where ArcticDEM has no real data (its filled areas, lakes ' +
+                   'included). Each pixel compares two different, unstated years. Bands along the edges of ' +
+                   'ArcticDEM\u2019s image strips, and errors of either DEM near sharp ridges, are left as they are.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://bake/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 3, maxzoom: 12,
+                       attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85 },
+        { id: 'relief-adem-land', layerId: 'ov-relief-adem-land', sourceId: 'ov-relief-adem-land-src',
+          label: 'Landscape preset — ArcticDEM',
+          sub: 'the Preset for broad views: bands every 100 m of ellipsoidal height and hillshade from ArcticDEM, slope over 60 m from Mapterhorn',
+          keyNote: 'The lidar viewer\u2019s Preset retuned for broad views, on ArcticDEM read live from the Polar ' +
+                   'Geospatial Center\u2019s image service: colour bands every 100 m of height (WGS84 ellipsoidal, so ' +
+                   'not NAVD88 contours) and hillshade from ArcticDEM; the slope colour is slope measured across ' +
+                   '60 m on Mapterhorn\u2019s terrain (USGS 3DEP in Alaska, Copernicus 30 m in Canada and beyond).',
+          underlay: true, sourceDef: function () { return _reliefSourceDef('arcticdem', 'landscape'); }, defOpacity: 1 },
+        // ArcticDEM minus 3DEP (2026-12-17, prototype): subtracted in the
+        // browser by dem_diff.js from the two DEMs the profile tool reads.
+        // Not an underlay: it is a quantity, drawn with the other overlays.
+        { id: 'dem-diff-adem', layerId: 'ov-dem-diff-adem', sourceId: 'ov-dem-diff-adem-src',
+          label: 'ArcticDEM − 3DEP, live (dev prototype)',
+          sub: 'height difference, live from both services · green: ArcticDEM higher · purple: lower · ±50 m, square-root scale · zoom 11 and closer',
+          keyNote: 'ArcticDEM (PGC mosaic, satellite stereo 2007–2022, a surface model) minus USGS 3DEP as Mapterhorn ' +
+                   'serves it (IfSAR bare earth in Alaska), both as NAVD88 heights. Green: ArcticDEM is higher ' +
+                   '(trees, deposits, advancing or thickening ice). Purple: lower (thinning ice, scars, erosion). ' +
+                   'Colour saturates at 50 m on a square-root scale and fades out toward zero; grey is land where ' +
+                   'ArcticDEM has no data. Drawn from zoom 11: every tile is the full-resolution difference averaged, ' +
+                   'which a live read can only afford that far out. Each pixel compares ' +
+                   'two different, unstated years; steep ground shows false bands where the two DEMs are a few ' +
+                   'metres out of register; ArcticDEM\u2019s fill over lakes is not masked. Outside Alaska the ' +
+                   'reference is Copernicus 30 m, not 3DEP.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://adem-mt/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 11, maxzoom: 13, attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85, zoomFrom: 11 },
+        { id: 'dem-diff-adem-fit', layerId: 'ov-dem-diff-adem-fit', sourceId: 'ov-dem-diff-adem-fit-src',
+          label: 'ArcticDEM − 3DEP, live, shift removed (dev prototype)',
+          sub: 'the same after sliding one DEM onto the other · ±20 m, square-root scale · zoom 11 and closer',
+          keyNote: 'As the row above, but first the horizontal offset between the two DEMs (typically 5 to 9 m) is ' +
+                   'measured within each tile from how the difference follows slope direction, and removed. ' +
+                   'Vertical differences are kept. Colour saturates at 20 m, not 50. The fit is made in blocks ' +
+                   'about 1.2 km across, each on its own, so small steps at block edges are the fit, not the ' +
+                   'ground; a block with too little sloping ground is left uncorrected. Bands along the edges ' +
+                   'of ArcticDEM\u2019s image strips are left as they are.',
+          sourceDef: function () {
+              return { type: 'raster', tiles: ['lsdemdiff://adem-mt-fit/{z}/{x}/{y}'], tileSize: 512,
+                       minzoom: 11, maxzoom: 13, attribution: RELIEF_ATTR.arcticdem + ' · ' + RELIEF_ATTR.mapterhorn };
+          }, defOpacity: 0.85, zoomFrom: 11 },
         { id: 'sp-contours', layerId: 'ov-sp-contours', sourceId: 'ov-sp-contours-src',
           label: 'Contours', sub: 'interval by zoom: 1000 m (z≤6) · 500 · 200 · 100 (z10) · 50 · 20 · 10 m (z≥14) · labels every 5th line',
           keyNote: 'Elevation contours from USGS 3DEP (Mapterhorn), drawn as you zoom: 1000 m lines at state scale, 10 m lines at site scale, with the heavier line labelled.',
@@ -1125,6 +1207,13 @@
     // archive is: the dev machine (with the archive under data/overlays/). The
     // category is skipped while its only id is absent.
     var CREQ_ACTIVE = /^(127\.0\.0\.1|localhost)$/.test(window.location.hostname);
+    // The two live ArcticDEM − 3DEP rows (dem_diff.js, read from both
+    // services and subtracted in the page) are the prototypes the baked row
+    // came from: slow, zoom 11 inward only. Kept on the dev machine, for
+    // looking at the uncorrected difference and at zoom 13.
+    if (!CREQ_ACTIVE) {
+        OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'dem-diff-adem' && ov.id !== 'dem-diff-adem-fit'; });
+    }
     if (!CREQ_ACTIVE) {
         OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'sp-creq-20-200'; });
     }
@@ -1353,7 +1442,9 @@
                     { maxzoom: 16 });
             }
         }
-        return { type: 'raster', tiles: [DemShade.url(src, LIDAR_PRESETS[preset].opts)], tileSize: 256,
+        var tiles = preset === 'landscape' && window.LSLandscape
+            ? LSLandscape.url(src) : DemShade.url(src, LIDAR_PRESETS[preset === 'landscape' ? 'preset' : preset].opts);
+        return { type: 'raster', tiles: [tiles], tileSize: 256,
                  minzoom: 0, maxzoom: src === 'mapterhorn' ? 14 : 16, attribution: RELIEF_ATTR[src] };
     }
     function _contourSourceDef() {
@@ -1793,6 +1884,7 @@
         var _ldefs = _landslideLayerDefs();
         map.addLayer(_ldefs[0], bId);   // points
         map.addLayer(_ldefs[1], bId);   // points-patchy (red center)
+        window.LSColors.pointCasingLayers(_palette).forEach(function (d) { map.addLayer(d, 'points'); });   // the dark glow under the dots
         ensurePinLabel();               // editor-only field labels (re-added with the layers)
         map.addLayer(_ldefs[2], bId);   // polygon-fill
         map.addLayer(_ldefs[3], bId);   // polygon-outline
@@ -1852,9 +1944,45 @@
     // ---------------------------------------------------------------------------
     // Basemap switching
     // ---------------------------------------------------------------------------
+    // A deck step that changes the basemap dissolves into it, as a slide
+    // would: the map as it was is laid over it as a picture, which fades once
+    // the new basemap is drawn (or at once, over the flight, when the step
+    // also moves the camera).
+    var _deckDissolve = false, _DISSOLVE_MS = 1000;
+    function _dissolveFrom() {
+        var src = map.getCanvas(), shot = document.createElement('canvas');
+        try {
+            map.redraw();                    // drawn now, so the picture can be taken before the browser clears it
+            shot.width = src.width; shot.height = src.height;
+            shot.getContext('2d').drawImage(src, 0, 0);
+        } catch (e) { return null; }
+        shot.className = 'deck-dissolve';
+        shot.style.cssText = 'position:absolute;left:0;top:0;width:' + src.clientWidth + 'px;height:' + src.clientHeight + 'px;pointer-events:none;';
+        var cc = map.getCanvasContainer();
+        cc.parentNode.insertBefore(shot, cc.nextSibling);
+        var gone = false;
+        function fade(ms) {
+            if (gone) return;
+            gone = true;
+            shot.style.transition = 'opacity ' + ms + 'ms ease';
+            requestAnimationFrame(function () { shot.style.opacity = '0'; });
+            setTimeout(function () { shot.remove(); }, ms + 100);
+        }
+        function drawn() {                   // the new basemap and the data on it are in
+            if (map.getSource('landslides') && map.areTilesLoaded()) fade(_DISSOLVE_MS);
+            else map.once('idle', drawn);
+        }
+        setTimeout(function () {
+            if (map.isMoving()) fade(Math.max(_DISSOLVE_MS, _DECK_FLY_MS * 0.6));
+            else map.once('idle', drawn);
+        }, 0);
+        setTimeout(function () { fade(_DISSOLVE_MS); }, 6000);   // never left over the map
+        return shot;
+    }
     function setBasemap(id) {
         var bm = findBasemap(id);
         if (!bm || id === _currentBasemap) return;
+        if (_deckDissolve && !map.__drawPolyOpen) _dissolveFrom();
         // While a polygon is mid-draw, a basemap switch (setStyle) would wipe the
         // in-progress geometry. Staged components survive (re-added on style.load),
         // so switching between polygons is fine — only block during an open draw.
@@ -1870,6 +1998,7 @@
         document.querySelectorAll('.refmap-option').forEach(function (b) {
             b.classList.toggle('active', b.dataset.id === id);
         });
+        _bmOnSync();
         map.once('idle', function () {
             if (!map.getSource('landslides')) initDataLayers();
         });
@@ -1951,23 +2080,20 @@
         var rm = document.getElementById('refmaps-content');
         if (rm) {
             rm.innerHTML = '';
-            if (window._isInventoryEditor) rm.appendChild(_buildQmsSearchUI());
-            REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-                var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-                if (!inCat.length) return;
-                var hdr = document.createElement('div');
-                hdr.className = 'refmaps-category'; hdr.textContent = cat;
-                rm.appendChild(hdr);
-                var grid = document.createElement('div');
-                grid.className = 'refmaps-grid';
-                inCat.forEach(function (bm) { grid.appendChild(_buildBasemapCard(bm)); });
-                rm.appendChild(grid);
+            // The per-pane sections (base maps, overlays, elevation & imagery)
+            // come from the builder the two pane panels use: _paneSections.
+            _paneSections(rm, {
+                scope: '', side: 'left', card: _buildBasemapCard,
+                qms: !!window._isInventoryEditor,
+                // The wiper is one button between base maps and overlays,
+                // not a section to unfold first (Hig, 2026-12-17).
+                wiper: _buildSwipeUI,
+                // Lidar DEMs + editor GeoTIFF uploads share one zoom-gated
+                // section; _buildRasterUI nests the upload UI inside itself.
+                rasters: _buildRasterUI,
+                hint: 'Semi-transparent rasters over the basemap. With a wiper added, these ' +
+                      'control the LEFT side; the wiper’s own panel controls the right.'
             });
-            rm.appendChild(_buildSwipeUI());   // swipe/compare controls
-            rm.appendChild(_buildOverlaysUI()); // susceptibility + OPERA raster overlays
-            // Lidar DEMs + editor GeoTIFF uploads share one zoom-gated section;
-            // _buildRasterUI nests the (editor-only) upload UI inside itself.
-            rm.appendChild(_buildRasterUI());
             _lidarFetch();
             _extEnsureRegistry();
         }
@@ -2019,7 +2145,7 @@
                     'style="flex:1;font-size:13px;padding:4px 8px;border:1px solid #ccc;border-radius:3px;">' +
                 '<button id="qms-box-go" type="button" style="font-size:13px;padding:4px 12px;border:1px solid #bbb;border-radius:3px;background:#f4f4f4;cursor:pointer;">Search</button>' +
             '</div>' +
-            '<div style="padding:0 10px 6px;font-size:11px;color:#999;line-height:1.35;">Raster/TMS layers. Only EPSG:3857 aligns on this map (others flagged). Added layers appear in the Reference-maps panel.</div>' +
+            '<div style="padding:0 10px 6px;font-size:11px;color:#999;line-height:1.35;">Raster/TMS layers. Only EPSG:3857 aligns on this map (others flagged). Added layers appear under Base maps in the Layers tab.</div>' +
             '<div id="qms-box-results" style="flex:1;overflow:auto;border-top:1px solid #eee;"></div>';
         var host = (document.getElementById('hist-panel') && document.getElementById('hist-panel').parentNode)
                    || (document.getElementById('map') && document.getElementById('map').parentNode)
@@ -2292,11 +2418,12 @@
     function _landslideFilterLayers() {
         return [
             { id: 'points' },
+        ].concat(window.LSColors.CASING_IDS.map(function (id) { return { id: id }; })).concat([
             { id: 'points-patchy', base: window.LSColors.PATCHY_FILTER },
             { id: 'polygon-fill' },
             { id: 'polygon-outline' },
             { id: 'pin-label' },
-        ];
+        ]);
     }
     function _applyLandslideFilter(m, userFilter) {
         if (!m) return;
@@ -2341,6 +2468,7 @@
         if (!cmap.getSource('polygons'))
             cmap.addSource('polygons', { type: 'geojson', data: _polygonsData || { type: 'FeatureCollection', features: [] } });
         _landslideLayerDefs().forEach(function (def) { if (!cmap.getLayer(def.id)) cmap.addLayer(def); });
+        window.LSColors.pointCasingLayers(_palette).forEach(function (d) { if (!cmap.getLayer(d.id)) cmap.addLayer(d, 'points'); });
         if (!cmap.getLayer('polygon-hover')) cmap.addLayer(_polygonHoverDef());
         if (!cmap.getSource('survey-circles'))
             cmap.addSource('survey-circles', { type: 'geojson', data: _surveyCirclesData || { type: 'FeatureCollection', features: [] } });
@@ -2427,11 +2555,12 @@
         var bm = findBasemap(_swipe.basemapId) || findBasemap(DEFAULT_BASEMAP_ID);
         _swipe.basemapId = bm.id;
         var cmap = new maplibregl.Map({
-            container: cont, style: _swipeStyleFor(bm),
+            container: cont, style: LSHiRes.style(_swipeStyleFor(bm)),
             center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(),
             interactive: false, attributionControl: false,
             transformRequest: LSBasemaps.transformRequest,
         });
+        LSHiRes.attach(cmap);
         _swipe.map = cmap;
         cmap.on('style.load', function () {
             if (typeof cmap.setProjection === 'function') { try { cmap.setProjection({ type: 'globe' }); } catch (e) {} }
@@ -2487,6 +2616,7 @@
         }
         if (_swipe.on) _wiperPanelShow(); else _wiperPanelHide();
         _leftPanelSync();
+        _bmOnSync();
     }
     // Restore a wiper carried in the URL hash (or the saved localStorage view).
     // Called at startup and again after promoted QMS layers merge — a shared
@@ -2694,6 +2824,27 @@
         line2.appendChild(opLbl);
         line2.appendChild(op);
         row.appendChild(line2);
+
+        // A row that only draws from some zoom inward (`zoomFrom`, the live
+        // DEM difference) says so while it is on and the map is further out;
+        // otherwise a ticked row over an empty map reads as broken.
+        if (ov.zoomFrom) {
+            var zHint = document.createElement('div');
+            zHint.style.cssText = 'display:none;margin-top:4px;padding:3px 5px;border-radius:3px;' +
+                                  'background:#fff4d6;color:#6b4e00;font-size:10px;line-height:1.3;';
+            row.appendChild(zHint);
+            var zHooked = false;
+            var zUpd = function () {
+                var m = window.__lsMap;
+                if (m && !zHooked) { zHooked = true; m.on('zoomend', zUpd); }
+                var out = cb.checked && m && m.getZoom() < ov.zoomFrom;
+                zHint.style.display = out ? 'block' : 'none';
+                if (out) zHint.textContent = 'Not drawn at this zoom (' + m.getZoom().toFixed(1) + '). Zoom in to ' +
+                                             ov.zoomFrom + ' or closer.';
+            };
+            cb.addEventListener('change', zUpd);
+            setTimeout(zUpd, 1500);
+        }
 
         // Optional data-variant checkbox (e.g. thinning's smoothed build).
         // Global, not per-pane: both panes' rows show the same state, and
@@ -2968,6 +3119,157 @@
     // unfolded (Hig, 2026-10-10). A group the user unfolds by hand stays
     // unfolded until the next change. The per-browser remembered toggles
     // this replaced (ls_ov_cats) are no longer read.
+    // A category drawn as a picker (ls_overlays.js `picker`; Surface is the
+    // one): two toggles and a pull-down choose ONE of its rows, and that row
+    // is drawn below with its usual box, opacity and key. The picker says
+    // which layer; the row's box says whether it is on. Changing the picker
+    // while a layer of the group is on swaps to the chosen one; with none on
+    // it only changes the row offered. The rows are the ordinary ones
+    // (_overlayRow), all built and all but the chosen hidden, so state, the
+    // URL and the analysis axes work as for any row. A stored view with
+    // several of the group on still shows every one that is on; the next
+    // choice here leaves one. `extras` rows are listed below, always.
+    // Returns the function that brings the picker into line with the state.
+    function _ovPicker(det, c, side, scope) {
+        var P = c.picker, have = {}, rowEl = {};
+        c.ovs.forEach(function (ov) { have[ov.id] = ov; });
+        var combos = {};       // 'src:kind' -> [[id, label, group], ...] present on this page
+        var whereIs = {};      // id -> 'src:kind'
+        Object.keys(P.options).forEach(function (k) {
+            combos[k] = P.options[k].filter(function (o) { return have[o[0]]; });
+            combos[k].forEach(function (o) { whereIs[o[0]] = k; });
+        });
+        var extras = (P.extras || []).filter(function (id) { return have[id]; });
+        var onIds = function () {
+            return c.ovs.filter(function (ov) {
+                return whereIs[ov.id] && _ovState[ov.id] && _ovState[ov.id][side];
+            }).map(function (ov) { return ov.id; });
+        };
+        var first = function (k) { return combos[k] && combos[k][0] && combos[k][0][0]; };
+        var sel = null, lastIn = {};
+        P.sources.some(function (s) {
+            return P.kinds.some(function (kd) { sel = first(s.key + ':' + kd.key); return !!sel; });
+        });
+        if (!sel) {            // nothing of the tree on this page: plain rows
+            c.ovs.forEach(function (ov) { det.appendChild(_overlayRow(ov, side, scope)); });
+            return null;
+        }
+
+        var box = document.createElement('div');
+        box.style.cssText = 'margin:2px 0 6px;';
+        var seg = function (items, onPick) {
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'display:flex;margin-bottom:4px;border:1px solid #cfc6c0;border-radius:4px;overflow:hidden;';
+            var btns = items.map(function (it, i) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = it.label;
+                b.style.cssText = 'flex:1;font:inherit;font-size:11px;padding:3px 4px;border:0;cursor:pointer;' +
+                                  (i ? 'border-left:1px solid #cfc6c0;' : '');
+                b.addEventListener('click', function () { if (!b.disabled) onPick(it.key); });
+                wrap.appendChild(b);
+                return b;
+            });
+            box.appendChild(wrap);
+            return function (active, enabled) {
+                items.forEach(function (it, i) {
+                    var on = it.key === active, ok = enabled(it.key);
+                    btns[i].disabled = !ok;
+                    btns[i].style.background = on ? '#5D4037' : '#fff';
+                    btns[i].style.color = on ? '#fff' : (ok ? '#5D4037' : '#bbb');
+                    btns[i].style.fontWeight = on ? '600' : '400';
+                    btns[i].style.cursor = ok ? 'pointer' : 'default';
+                    btns[i].title = ok ? '' : 'Nothing of this kind is available here.';
+                });
+            };
+        };
+        var parts = function () { var p = whereIs[sel].split(':'); return { src: p[0], kind: p[1] }; };
+        // Moving between sources or kinds keeps the place in the list where
+        // the two lists are the same (hillshade stays hillshade); otherwise
+        // it returns to what was last chosen there.
+        var jump = function (k) {
+            if (!first(k)) return;
+            var from = combos[whereIs[sel]], i = -1;
+            from.forEach(function (o, j) { if (o[0] === sel) i = j; });
+            var same = from.length === combos[k].length && from.every(function (o, j) { return o[1] && o[1] === combos[k][j][1]; });
+            choose(same ? combos[k][i][0] : (lastIn[k] || first(k)));
+        };
+        var paintSrc = seg(P.sources, function (key) { jump(key + ':' + parts().kind); });
+        var paintKind = seg(P.kinds, function (key) { jump(parts().src + ':' + key); });
+        var dd = document.createElement('select');
+        dd.style.cssText = 'width:100%;font-size:12px;padding:2px;';
+        dd.title = 'Which surface layer this pane shows. One at a time.';
+        dd.addEventListener('change', function () { choose(dd.value); });
+        box.appendChild(dd);
+        var note = document.createElement('div');
+        note.style.cssText = 'font-size:10px;color:#999;margin-top:3px;line-height:1.3;';
+        box.appendChild(note);
+        det.appendChild(box);
+
+        c.ovs.forEach(function (ov) {
+            if (!whereIs[ov.id]) return;
+            rowEl[ov.id] = _overlayRow(ov, side, scope);
+            det.appendChild(rowEl[ov.id]);
+        });
+        extras.forEach(function (id) { det.appendChild(_overlayRow(have[id], side, scope)); });
+        // Rows of the group that are in neither list still get drawn.
+        c.ovs.forEach(function (ov) {
+            if (!whereIs[ov.id] && extras.indexOf(ov.id) < 0) det.appendChild(_overlayRow(ov, side, scope));
+        });
+
+        var shownFor = null;
+        function sync() {
+            var on = onIds();
+            if (on.length && on.indexOf(sel) < 0) sel = on[0];
+            var k = whereIs[sel], p = parts();
+            lastIn[k] = sel;
+            paintSrc(p.src, function (key) { return !!first(key + ':' + p.kind); });
+            paintKind(p.kind, function (key) { return !!first(p.src + ':' + key); });
+            if (shownFor !== k) {
+                shownFor = k;
+                dd.innerHTML = '';
+                var grp = null, grpName = null;
+                combos[k].forEach(function (o) {
+                    var el = document.createElement('option');
+                    el.value = o[0]; el.textContent = o[1] || have[o[0]].label;
+                    if (o[2]) {
+                        if (grpName !== o[2]) {
+                            grp = document.createElement('optgroup'); grp.label = grpName = o[2];
+                            dd.appendChild(grp);
+                        }
+                        grp.appendChild(el);
+                    } else { grpName = null; dd.appendChild(el); }
+                });
+            }
+            dd.value = sel;
+            note.textContent = (P.notes && P.notes[k]) || '';
+            note.style.display = note.textContent ? '' : 'none';
+            Object.keys(rowEl).forEach(function (id) {
+                rowEl[id].style.display = (id === sel || on.indexOf(id) >= 0) ? '' : 'none';
+            });
+        }
+        function choose(id) {
+            if (!rowEl[id]) return;
+            var on = onIds();
+            sel = id;
+            if (!on.length) { sync(); return; }
+            on.forEach(function (o) { if (o !== id) _ovState[o][side] = false; });
+            if (!_ovState[id][side]) {
+                // Through the row's own box, so everything a tick does happens.
+                var cb = rowEl[id].querySelector('input[type=checkbox]');
+                cb.checked = true;
+                cb.dispatchEvent(new Event('change'));
+            } else {
+                _ovSaveState();
+                _ovApplyAll();
+                _ovSyncUI();
+                if (_mapReady) writeHashState();
+                _anOverlaysChanged();
+            }
+        }
+        return sync;
+    }
+
     function _ovRenderGrouped(container, side, scope, onlyAxes) {
         var byId = {};
         OVERLAYS.forEach(function (ov) { byId[ov.id] = ov; });
@@ -2981,7 +3283,7 @@
         var cats = _OV_CATS.map(function (c) {
             if (!c.subs) return leaf(c);
             var subs = c.subs.map(leaf).filter(function (s) { return s.ovs.length; });
-            return { key: c.key, label: c.label, subs: subs,
+            return { key: c.key, label: c.label, subs: subs, picker: c.picker,
                      ovs: [].concat.apply([], subs.map(function (s) { return s.ovs; })) };
         });
         // Anything unlisted still renders (a new overlay must never silently
@@ -3009,12 +3311,15 @@
             sum.className = 'refmaps-category ov-cat-summary' + (nested ? ' ov-subcat-summary' : '');
             det.appendChild(sum);
             if (nested) det.className = 'ov-subcat';
-            if (c.subs) c.subs.forEach(function (s) { det.appendChild(group(s, true)); });
+            var pick = null;
+            if (c.picker) pick = _ovPicker(det, c, side, scope);
+            else if (c.subs) c.subs.forEach(function (s) { det.appendChild(group(s, true)); });
             else c.ovs.forEach(function (ov) { det.appendChild(_overlayRow(ov, side, scope)); });
             var fold = function () {
                 var n = activeHere();
                 det.open = n > 0;
                 sum.textContent = c.label + (n ? ' · ' + n + ' on' : '');
+                if (pick) pick();
             };
             _ovRowSync[(scope || side) + '-cat-' + c.key] = fold;
             fold();
@@ -3026,37 +3331,114 @@
         });
     }
 
-    // Sidebar Overlays section — controls the LEFT (main) pane; the wiper's
-    // right pane gets an identical section in its own floating panel.
-    function _buildOverlaysUI() {
-        var wrap = document.createElement('div');
-        wrap.style.cssText = 'margin-top:12px;';
-        var hdr = document.createElement('div');
-        hdr.className = 'refmaps-category'; hdr.textContent = 'Overlays';
-        wrap.appendChild(hdr);
-        var hint = document.createElement('div');
-        hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:5px;line-height:1.35;';
-        hint.textContent = 'Semi-transparent rasters over the basemap. With a wiper added, these ' +
-                           'control the LEFT side; the wiper’s own panel controls the right.';
-        wrap.appendChild(hint);
-        _ovRenderGrouped(wrap, 'left');
-        return wrap;
+    // The per-pane sections of a layer panel, built once for all three places
+    // that show them: the sidebar's Layers tab (left pane), the wiper's
+    // right-pane panel, and the analysis left-pane panel. Folding, the
+    // remembered open state and each header's "what is on" note are
+    // sb_sections.js; `scope` keeps each panel's state apart ('' sidebar,
+    // 'r:' right, 'l:' left panel).
+    //   o.side       'left' | 'right': the pane the overlay rows control
+    //   o.ovScope    _ovRowSync scope, when a second panel shows the same side
+    //   o.card       basemap card builder for that pane
+    //   o.qms        show the editor's QuickMapServices search
+    //   o.axesOnly   list only overlays that can be an analysis axis
+    //   o.rasters    builder of the elevation & imagery list, or none
+    //   o.wiper      builder of the add/remove-wiper button (sidebar only)
+    //   o.hint       a line above the overlay groups
+    //   o.openOverlays  overlays unfolded and base maps folded by default
+    //                   (the analysis panels, where the overlay is the point)
+    // Basemap on/off (2026-12-25, Hig): no basemap is the Blank White
+    // basemap, reached by the switch in the Base maps header (there whether
+    // the section is folded or not) instead of by a card, on each pane, and
+    // the same control as /lidar/'s. Off folds the section; on unfolds it. The URL still says base=blank (or
+    // the wiper's equivalent), so stored views are unchanged. Ticking it
+    // again returns to the basemap the pane last showed.
+    var _bmLast = { left: null, right: null }, _bmOnBoxes = [];
+    function _bmOnSync() {
+        if (!_bmOnBoxes) return;      // called by an early setBasemap, before the line above has run
+        _bmOnBoxes = _bmOnBoxes.filter(function (b) { return document.contains(b.cb); });
+        var cur = { left: _currentBasemap, right: _swipe.basemapId };
+        ['left', 'right'].forEach(function (s) { if (cur[s] && cur[s] !== 'blank') _bmLast[s] = cur[s]; });
+        _bmOnBoxes.forEach(function (b) { b.cb.checked = cur[b.side] !== 'blank'; });
+    }
+    function _bmOnBox(side, sec) {
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'sb-switch';
+        cb.setAttribute('data-nocount', '');
+        cb.title = 'Basemap on or off. Off is the map on white, so the landslides or a see-through overlay read without anything behind them.';
+        var sum = sec.querySelector('summary'), title = sum.querySelector('.sb-title');
+        sum.insertBefore(cb, title.nextSibling);
+        cb.addEventListener('change', function () {
+            var id = cb.checked ? (_bmLast[side] || DEFAULT_BASEMAP_ID) : 'blank';
+            if (side === 'right') _swipeEnable(id); else setBasemap(id);
+            _bmOnSync();
+            sec.open = cb.checked;
+        });
+        _bmOnBoxes.push({ cb: cb, side: side });
+        _bmOnSync();
+        if (!cb.checked) sec.open = false;     // off starts folded
+    }
+
+    function _paneSections(host, o) {
+        var S = window.LSSections;
+        var base = S.make(o.scope + 'base', 'Base maps', !o.openOverlays);
+        _bmOnBox(o.side, base.el);
+        if (o.qms) base.body.appendChild(_buildQmsSearchUI());
+        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
+            // Blank White has no card: it is the box above, unticked.
+            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat && bm.id !== 'blank'; });
+            if (!inCat.length) return;
+            var hdr = document.createElement('div');
+            hdr.className = 'refmaps-category'; hdr.textContent = cat;
+            base.body.appendChild(hdr);
+            var grid = document.createElement('div');
+            grid.className = 'refmaps-grid';
+            inCat.forEach(function (bm) { grid.appendChild(o.card(bm)); });
+            base.body.appendChild(grid);
+        });
+        host.appendChild(base.el);
+        if (o.wiper) host.appendChild(o.wiper());
+
+        var ov = S.make(o.scope + 'overlays', 'Overlays', !!o.openOverlays);
+        if (o.hint) {
+            var hint = document.createElement('div');
+            hint.style.cssText = 'font-size:11px;color:#777;margin:4px 14px 5px;line-height:1.35;';
+            hint.textContent = o.hint;
+            ov.body.appendChild(hint);
+        }
+        _ovRenderGrouped(ov.body, o.side, o.ovScope, o.axesOnly);
+        // The header's count comes from the overlay state, not from ticked
+        // boxes: a row has option boxes of its own.
+        ov.el._sbCount = function () {
+            return OVERLAYS.filter(function (x) {
+                return _ovState[x.id] && _ovState[x.id][o.side];
+            }).length;
+        };
+        host.appendChild(ov.el);
+
+        if (o.rasters) {
+            var ra = S.make(o.scope + 'rasters', 'Elevation & imagery', false);
+            ra.body.appendChild(o.rasters());
+            ra.el._sbCount = function () {
+                var n = Object.keys(o.side === 'right' ? _lidarActiveR : _lidarActive).length;
+                if (o.side === 'left' && _traceActive && typeof _traceActive === 'object')
+                    n += Object.keys(_traceActive).length;
+                return n;
+            };
+            host.appendChild(ra.el);
+        }
+        S.sync();
     }
 
     function _buildSwipeUI() {
         var wrap = document.createElement('div');
-        wrap.style.cssText = 'margin-top:12px;';
-        var hdr = document.createElement('div');
-        hdr.className = 'refmaps-category'; hdr.textContent = 'Compare (wiper)';
-        wrap.appendChild(hdr);
-        var hint = document.createElement('div');
-        hint.style.cssText = 'font-size:11px;color:#777;margin-bottom:5px;line-height:1.35;';
-        hint.textContent = 'Split the map with a draggable divider. A panel appears on the right ' +
-                           'to control the right side (basemap + overlays); this sidebar controls the left.';
-        wrap.appendChild(hint);
+        wrap.className = 'sb-wiper';
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'wiper-toggle-btn';
+        btn.title = 'Split the map with a draggable divider to compare two base maps or overlays. ' +
+                    'A panel appears on the right to control the right side; this sidebar controls the left.';
         btn.textContent = _swipe.on ? '✕ Remove wiper' : '＋ Add wiper';
         btn.style.cssText = 'width:100%;font-size:12px;padding:5px 8px;border:1px solid #5D4037;' +
                             'border-radius:3px;background:#fff;color:#5D4037;cursor:pointer;font-weight:600;';
@@ -3143,23 +3525,9 @@
                              : 'Controls the right side of the divider. The left sidebar controls the left.';
         p.appendChild(hint);
 
-        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-            if (!inCat.length) return;
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category'; hdr.textContent = cat;
-            p.appendChild(hdr);
-            var grid = document.createElement('div');
-            grid.className = 'refmaps-grid';
-            inCat.forEach(function (bm) { grid.appendChild(_wiperBasemapCard(bm)); });
-            p.appendChild(grid);
-        });
-
-        var ovHdr = document.createElement('div');
-        ovHdr.className = 'refmaps-category'; ovHdr.textContent = 'Overlays';
-        p.appendChild(ovHdr);
-        _ovRenderGrouped(p, 'right', null, an);
-        p.appendChild(_buildRasterUIRight());
+        _paneSections(p, { scope: 'r:', side: 'right', card: _wiperBasemapCard,
+                           axesOnly: an, rasters: _buildRasterUIRight,
+                           openOverlays: an });
     }
     function _wiperPanelShow() {
         _wiperPanelEnsure().style.display = '';
@@ -3203,7 +3571,7 @@
         title.textContent = 'Left pane · x axis';
         var x = document.createElement('button');
         x.type = 'button'; x.textContent = '✕';
-        x.title = 'Hide this panel (the sidebar’s Reference maps tab controls the left pane too)';
+        x.title = 'Hide this panel (the sidebar’s Layers tab controls the left pane too)';
         x.style.cssText = 'border:none;background:none;font-size:15px;color:#888;cursor:pointer;padding:0 2px;';
         x.addEventListener('click', function () { _leftPanelHidden = true; _leftPanelHide(); });
         head.appendChild(title); head.appendChild(x);
@@ -3213,22 +3581,8 @@
         hint.textContent = 'Controls the left side of the divider. Its one overlay is the plot’s x axis; choosing another replaces it.';
         p.appendChild(hint);
 
-        REFMAPS_CATEGORY_ORDER.forEach(function (cat) {
-            var inCat = BASEMAPS.filter(function (bm) { return bm.category === cat; });
-            if (!inCat.length) return;
-            var hdr = document.createElement('div');
-            hdr.className = 'refmaps-category'; hdr.textContent = cat;
-            p.appendChild(hdr);
-            var grid = document.createElement('div');
-            grid.className = 'refmaps-grid';
-            inCat.forEach(function (bm) { grid.appendChild(_buildBasemapCard(bm)); });
-            p.appendChild(grid);
-        });
-
-        var ovHdr = document.createElement('div');
-        ovHdr.className = 'refmaps-category'; ovHdr.textContent = 'Overlays';
-        p.appendChild(ovHdr);
-        _ovRenderGrouped(p, 'left', 'lpanel', true);
+        _paneSections(p, { scope: 'l:', side: 'left', ovScope: 'lpanel',
+                           card: _buildBasemapCard, axesOnly: true, openOverlays: true });
     }
     // Hidden by its own ✕ until the analysis panel is next opened. Called on
     // every analysis-panel state change, so it rebuilds the DOM only when the
@@ -3341,6 +3695,9 @@
         writeUrlState: function () { writeUrlState(); }
     });
 
+
+    // Folding sidebar sections and their "what is on" notes: sb_sections.js.
+    window.LSSections.init({ map: map });
 
     // Sidebar tab switching: one panel visible at a time. Shared by the tab
     // buttons and the URL hash (`tab=` restore); unknown keys are ignored.
@@ -4964,7 +5321,18 @@
         if (d.stream_damming)    attrs.push(['Stream dam', esc(d.stream_damming)]);
 
         var dateMin = fmtDate(d.date_min), dateMax = fmtDate(d.date_max);
-        if (dateMin && dateMax && dateMin !== dateMax) attrs.push(['Date', dateMin + '\u2013' + dateMax]);
+        if (dateMin && dateMax && dateMin !== dateMax) {
+            // Editors: open the Bracket-in-time panel on this record's own dates
+            // (bracket.js; the click is caught in trace_rasters.js).
+            var refine = '';
+            if (window._isInventoryEditor && window.LSBracket && d.centroid_lat != null && d.centroid_lon != null) {
+                refine = ' <a href="#" class="ls-bracket-refine" data-id="' + d.id + '" data-name="' + esc(d.unique_name) +
+                         '" data-lat="' + (+d.centroid_lat).toFixed(5) + '" data-lon="' + (+d.centroid_lon).toFixed(5) +
+                         '" data-start="' + dateMin + '" data-end="' + dateMax +
+                         '" title="Look through every Landsat and Sentinel-2 scene between these two dates to tighten them">refine this bracketing</a>';
+            }
+            attrs.push(['Date', dateMin + '\u2013' + dateMax + refine]);
+        }
         else if (dateMin) attrs.push(['Date', dateMin]);
         else if (d.year_text) attrs.push(['Date', esc(d.year_text)]);
 
@@ -5842,7 +6210,9 @@
         };
         map.once('moveend', arrived);
         setTimeout(arrived, _DECK_FLY_MS + 600);
-        _applyViewState(parseHashState('#' + String(str || '').replace(/^#/, '')), 'deck');
+        _deckDissolve = _deckAnimate;
+        try { _applyViewState(parseHashState('#' + String(str || '').replace(/^#/, '')), 'deck'); }
+        finally { _deckDissolve = false; }
         _syncSwipeUI();
         _lastHash = '#' + _viewStateString('url');
     }

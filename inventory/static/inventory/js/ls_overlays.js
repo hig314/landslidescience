@@ -135,25 +135,30 @@
         return row(id, label, sub, 0.7, function () { return slopeSourceDef(sid); });
     }
 
+    // Susceptibility is purple (2026-11-25): the purple arm of the InSAR ramp
+    // (OPERA_RAMP in map.js), pale to dark, because yellow-orange-red sat
+    // under the pink and yellow landslide dots. The archives are the
+    // `_purple` ones, recoloured from the yellow-red bakes by
+    // tools/recolor_susc_archives.py; colours in tools/susc_purple_ramps.py.
     function bakedOverlays() {
         var rows = [
             // The two USGS models keep their original layer/source ids: the
             // trace-raster and lidar insertion chains name 'susc-*-layer'.
             { id: 'susc-lw',    layerId: 'susc-lw-layer',   sourceId: 'susc-lw',
               label: 'Susceptibility — lw',  sub: 'USGS Belair et al. 2024, 90 m',
-              sourceDef: function () { return archive('susc_lw', 10, SUSC_ATTR.lw); }, defOpacity: 1 },
+              sourceDef: function () { return archive('susc_lw_purple', 10, SUSC_ATTR.lw); }, defOpacity: 1 },
             { id: 'susc-n10',   layerId: 'susc-n10-layer',  sourceId: 'susc-n10',
               label: 'Susceptibility — n10', sub: 'USGS Belair et al. 2024, 90 m',
-              sourceDef: function () { return archive('susc_n10', 10, SUSC_ATTR.n10); }, defOpacity: 1 },
+              sourceDef: function () { return archive('susc_n10_purple', 10, SUSC_ATTR.n10); }, defOpacity: 1 },
             // The state's own model (rock strength x slope class). Baked from
             // the raster recovered from DGGS's MapServer, coloured from
-            // tools/dggs_susc_color.txt on the USGS pair's YlOrRd scale. z12 is
+            // tools/dggs_susc_color.txt on the USGS pair's scale. z12 is
             // the 20 m grid's own ceiling; the client overzooms above it.
             { id: 'susc-dggs', layerId: 'ov-susc-dggs', sourceId: 'ov-susc-dggs-src',
               label: 'Susceptibility — DGGS',
               sub: 'Alaska DGGS PIR 2025-3 · rock strength × slope · 20 m',
               sourceDef: function () {
-                  return archive('susc_dggs', 12, 'Deep-seated landslide susceptibility: Alaska DGGS, ' +
+                  return archive('susc_dggs_purple', 12, 'Deep-seated landslide susceptibility: Alaska DGGS, ' +
                                                   'Wikstrom Jones & Larsen 2025 (PIR 2025-3)');
               }, defOpacity: 0.8 },
             // NASA's global map (Stanley & Kirschbaum 2017, 2023 update), five
@@ -162,7 +167,7 @@
               label: 'Susceptibility — NASA global',
               sub: 'Stanley & Kirschbaum 2017 (2023 update) · slope, geology, faults, roads, forest loss · ~1 km, 72°N–60°S',
               sourceDef: function () {
-                  return archive('susc_nasa', 8, 'Global landslide susceptibility: NASA GSFC, ' +
+                  return archive('susc_nasa_purple', 8, 'Global landslide susceptibility: NASA GSFC, ' +
                                                  'Stanley & Kirschbaum 2017 (2023 update)', 0);
               }, defOpacity: 0.8 },
             // Surface properties (2026-10-09): the 60 m terrain grids the
@@ -247,7 +252,38 @@
         // values a pixel carries (an axis can be one); visualizations are
         // pictures of the DEM. The keys 'sp' / 'relief' are only fold-state
         // names, so they stay.
-        { key: 'surface', label: 'Surface', subs: [
+        //
+        // `picker` (2026-12-25, Hig: the group had grown awkward) is how the
+        // inventory sidebar draws it instead of the nested lists: one
+        // surface layer at a time, chosen as source / kind / type. It names
+        // the SAME rows by id, so stored links and views are unchanged, and
+        // /lidar/compare/ still reads `subs`. Each option is [id, label in
+        // the pull-down (omitted = the row's own), optional group heading].
+        // The statistics are the 60 m grids made from 3DEP, which is what
+        // Mapterhorn serves in Alaska; ArcticDEM's one statistic is its
+        // difference from 3DEP. `extras` are rows that sit over any of them.
+        { key: 'surface', label: 'Surface',
+          picker: {
+            sources: [{ key: 'mt', label: 'Mapterhorn / 3DEP' }, { key: 'adem', label: 'ArcticDEM' }],
+            kinds: [{ key: 'vis', label: 'Visualization' }, { key: 'stat', label: 'Statistics' }],
+            options: {
+              'mt:vis': [['relief-mt-hs', 'Hillshade'], ['relief-mt-pre', 'Preset, 5 m bands'],
+                         ['relief-mt-land', 'Landscape preset, 100 m bands']],
+              'adem:vis': [['relief-adem-hs', 'Hillshade'], ['relief-adem-pre', 'Preset, 5 m bands'],
+                           ['relief-adem-land', 'Landscape preset, 100 m bands']],
+              'mt:stat': [['sp-elev'], ['sp-slope-local'], ['sp-slope'], ['sp-slope-200'], ['sp-slope-500'],
+                          ['sp-slope-1k'], ['sp-slope-2k'], ['sp-aspect'], ['sp-north'],
+                          ['sp-creq-20-200', null, 'Exploratory'], ['lf-ridge-r500', null, 'Exploratory'],
+                          ['lf-ridge-n500', null, 'Exploratory'], ['lf-valley-f', null, 'Exploratory']],
+              'adem:stat': [['dem-diff-adem-3dep', 'Difference from 3DEP'], ['dem-diff-adem'], ['dem-diff-adem-fit']]
+            },
+            notes: {
+              'mt:stat': 'Statistics are 60 m grids of Alaska made from USGS 3DEP, the DEM Mapterhorn serves there.',
+              'adem:stat': 'ArcticDEM\u2019s statistic is its height difference from 3DEP.'
+            },
+            extras: ['sp-contours']
+          },
+          subs: [
             { key: 'sp',     label: 'DEM statistics',
               ids: ['sp-elev', 'sp-slope-local', 'sp-slope', 'sp-slope-200', 'sp-slope-500',
                     'sp-slope-1k', 'sp-slope-2k', 'sp-aspect', 'sp-north'] },
@@ -256,7 +292,7 @@
             { key: 'landform', label: 'Landform statistics (exploratory)',
               ids: ['lf-ridge-r500', 'lf-ridge-n500', 'lf-valley-f'] },
             { key: 'relief', label: 'DEM visualizations',
-              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-adem-hs', 'relief-adem-pre', 'sp-contours'] },
+              ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-mt-land', 'relief-adem-hs', 'relief-adem-pre', 'relief-adem-land', 'dem-diff-adem-3dep', 'dem-diff-adem', 'dem-diff-adem-fit', 'sp-contours'] },
         ] },
         // 'dist-alert' stays listed although it is retired: absent ids are
         // skipped, so this needs no edit if DIST_ALERT_ACTIVE is flipped back on.

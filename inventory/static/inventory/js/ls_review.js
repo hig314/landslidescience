@@ -319,7 +319,7 @@
                 'padding:10px 12px;font:12px/1.45 system-ui,sans-serif;color:#444;';
             d.innerHTML = '<div style="font-weight:600;color:#5d4037;margin-bottom:4px;">Imagery review history</div>' +
                 'While you are signed in, this map records which imagery you look at, where, and for how long, ' +
-                'so you can see what you have already reviewed (Reference maps → Overlays → Review history). ' +
+                'so you can see what you have already reviewed (Layers → Overlays → Review history). ' +
                 'It is private to you unless you share it. Anonymous visitors are never recorded.' +
                 '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">' +
                 '<button type="button" data-a="1">Share with other signed-in users</button>' +

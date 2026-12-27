@@ -7,9 +7,21 @@
  *   click             select (again in the same spot: the element underneath); Shift-click adds
  *   drag              move; snaps to the slide's edges and centre and to other elements
  *                     (Cmd held: no snapping; Shift: along one axis)
+ *   Alt-drag          move a copy; the original stays. Alt-arrow: a copy nudged 1 px (with
+ *                     Shift: 10). The copies are on top and selected. Not for a live figure.
  *   handles           resize, as in Keynote: Shift keeps the proportions (from any handle),
- *                     Alt resizes about the centre
+ *                     Alt resizes about the centre. With several things selected (a group, or
+ *                     any selection of more than one) the corner handles of the box round them
+ *                     all scale every one by the same amount about the opposite corner (Alt:
+ *                     the centre): places, sizes, picture crops and text sizes together.
+ *   rotate            just outside a corner or the middle of a side of the selection the pointer
+ *                     becomes a turning arrow:
+ *                     drag to rotate about the centre (Shift: to multiples of 45°; several things
+ *                     turn together, by 45° steps). A rotated thing keeps its handles, which
+ *                     resize it along its own sides. Not for a live figure; a rotated picture
+ *                     cannot be cropped.
  *   arrows            nudge 1 px (Shift: 10); with nothing selected, previous / next slide
+ *   Esc, Shift-Cmd-A  select nothing (then the arrows change slide); Cmd-A selects everything
  *   double-click, Enter   retype a text box; Esc or a click elsewhere finishes
  *   Cmd-Z, Shift-Cmd-Z    undo, redo (per editing session)
  *   Cmd-C / X / V / D     copy, cut, paste, duplicate. A paste lands exactly where the
@@ -27,14 +39,29 @@
  * (stacking order, group), Animate (build the selection in or out, the build order).
  *   Opacity           the slider in the bar sets how opaque the selection is. Turn an image down to
  *                     see what is under it while lining the two up, then back to 100.
- *   Crop              (bar, double-click an image, or Enter on one) the image's frame becomes a
+ *   Text…             (bar, with text selected or being typed) the Text panel: font, size (A− A+:
+ *                     10%), bold, italic, colour, alignment, background (and its opacity) and a
+ *                     glow round the letters for text over a picture. It applies to every selected
+ *                     text box; while retyping one with some words selected, font, size, style and
+ *                     colour go to those words only. A size change scales the line spacing with it.
+ *   Shapes            Insert ▸ Shape: a box, an oval, or a path (click its points; Shift keeps a
+ *                     line straight or at 45°; double-click or Enter ends it, a click on its first
+ *                     point closes it, Delete takes back the last point, Esc gives it up). A
+ *                     selected path shows its points: drag one to move it, double-click one to
+ *                     remove it, double-click the line to add one. Double-clicking a shape, or
+ *                     bar ▸ Style…, opens the panel for
+ *                     every selected shape: fill and line colour (or None), their opacity, line
+ *                     width and style, a box's corners, a path's arrowheads and whether it is
+ *                     closed. New shapes take the style last set there.
+ *   Crop              (bar, double-click an image where no text lies on it, or Enter on one) the image's frame becomes a
  *                     mask: the handles move the mask's edges over the image, which stays where it
  *                     is and shows faintly beyond them; dragging inside, or the arrows, slide the
  *                     image under the mask. Enter, Esc or a click elsewhere finishes. Resizing an
  *                     image outside crop mode scales the picture and its crop together.
  *
  * S opens the slide sorter: click, Shift-click (a range) or Cmd-click slides; drag to
- * reorder; Cmd-C / X / V / D and Delete work on slides; double-click or Enter opens one.
+ * reorder; Cmd-C / X / V / D and Delete work on slides; double-click or Enter opens one, and
+ * closing it (S, Esc, Done) goes to the slide clicked last.
  * In the slide view, Cmd-C with nothing selected copies the slide itself.
  * Copies cross decks: slides or elements copied in one deck paste into another (in another
  * tab or after opening it), and the images, movies and renders they use are copied into
@@ -48,6 +75,12 @@
  * remove) and Use: operate the page in place. The view it is left in becomes the step that
  * was showing; Capture step keeps the current view as a new step instead. (Reading the
  * view needs the page to include lib/deck-embed.js.)
+ * A figure that plays its own stages (`steps`, or one stage, as the relief figures) shows
+ * Settings… instead: every control of its page (read from its #controls, same origin only),
+ * at the value it has now; a change writes name=value into its address (embed=1 is kept),
+ * ✕ takes it out; Keep for this slide writes them all as the figure has them now (lvKeep: also what its
+ * own sliders changed); Open page; and Play time… (the build order, where stage 1's play time is
+ * the element's `dur`).
  *
  * All builds of a slide are shown while editing. Geometry is in slide pixels (1920 × 1080).
  */
@@ -56,7 +89,7 @@
   var RT = window.DECK_RT, deck = window.DECK, W = deck.width || 1920, H = deck.height || 1080;
   var on = false, sel = [], layer = null, bar = null, undo = [], redo = [], timer = 0;
   var mtime = RT.mtime, blocked = false, typing = null, drag = null;
-  var sorter = null, picks = [], anchor = null, sdrag = null;
+  var sorter = null, picks = [], anchor = null, sdrag = null, sLast = null;
   var using = null, liveAt = 0, asking = null;
   var cropping = null, opBefore = null, liveFor = null, cycled = null;
   var HERE = location.pathname.replace(/[^\/]*$/, "");
@@ -106,18 +139,132 @@
     out.push(" ]", "}");
     return out.join("\n") + "\n";
   }
-  function status(t, bad) { if (bar) { bar.status.textContent = t; bar.status.className = "kn-ed-status" + (bad ? " bad" : ""); } }
-  function save() {
-    timer = 0;
-    if (blocked) return;
-    var head = csrf(mtime ? { "X-Base-Mtime": mtime } : {});
-    return fetch("deck.json", { method: "PUT", body: dump(), headers: head }).then(function (r) {
-      if (r.status === 204) { mtime = r.headers.get("X-Mtime") || mtime; if (!timer) status("Saved"); }
-      else if (r.status === 409) { blocked = true; status("deck.json was changed on disk. Reload the page to go on editing; changes since the last save are not kept.", true); }
-      else status("Not saved (" + r.status + "). Editing needs tools/serve.py.", true);
-    }).catch(function () { status("Not saved: the server did not answer.", true); });
+  function status(t, bad) { if (RT.onStatus) RT.onStatus(t, bad); if (bar) { bar.status.textContent = t; bar.status.className = "kn-ed-status" + (bad ? " bad" : ""); } }
+  // ---------------------------------------------------------------- saving
+  // One PUT at a time: each is based on the version the one before it made (X-Base-Mtime), so a
+  // change made while a save is on its way waits for the answer. (Two at once: the second was
+  // refused as "changed elsewhere", and nothing after it was saved. 2026-11-26.)
+  // A save that fails is tried again, and says so where it cannot be missed (notice); so
+  // does a real conflict (the deck saved from another tab or window), with the choice of
+  // which version to keep. Leaving the page with unsaved changes asks first.
+  var saving = false, again = false, pending = false, failed = 0, retry = 0, since = 0, note = null;
+  function notice(text, buttons, kind) {   // a box under the bar, also after Done (red; kind "off": blue, "ok": green); no text: gone
+    if (note) { note.remove(); note = null; }
+    if (!text) return;
+    note = mk("div", "kn-ed-notice" + (kind ? " kn-ed-" + kind : ""), document.body);
+    mk("div", "", note, text);
+    (buttons || []).forEach(function (b) { var n = mk("button", "", note, b[0]); n.title = b[1]; n.onclick = b[2]; });
   }
-  function touch() { status("Saving…"); clearTimeout(timer); timer = setTimeout(save, 500); }
+  function clock(t) { var d = new Date(t); return d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function conflict() {
+    blocked = true;
+    status("Not saved", true);
+    notice("NOT SAVED. This deck was saved from somewhere else (another tab, window or device?) after " +
+      (held ? "the changes kept on this device began" : "this page loaded it") + ". Nothing done here since " + clock(since || Date.now()) + " is saved.", [
+      ["Keep this page's version", "Save what is on this page over the other version (which is kept in the deck's history)", function () { save(true); }],
+      ["Reload: take the other version", "Give up the changes made on this page since then", function () { drop().then(function () { pending = false; location.reload(); }); }]]);
+  }
+  // ---- offline editing ----
+  // A save that cannot reach the server keeps the whole deck on this device instead (RT.store,
+  // IndexedDB, set up by deck.js, which loads it back at the next start, with or without a
+  // connection), and so does a picture added meanwhile (file:<path>, shown through RT.blobs).
+  // A blue box says so for as long as it lasts. It is sent when the connection is back (the
+  // browser's "online", or the next try): the pictures first, then the deck, based on the
+  // version the device's copy began from; one changed elsewhere meanwhile is the conflict above.
+  var offline = false, held = null, upFiles = (RT.unsentFiles || []).slice();
+  if (RT.unsent) { offline = true; held = RT.unsent.text; pending = true; since = RT.unsent.since || RT.unsent.at; }
+  function offNote() {
+    var t = "OFFLINE EDITING. The site cannot be reached, so changes are kept on this device" +
+      (held ? " (last kept " + clock(RT.keptAt || Date.now()) + ")" : "") + " and sent when the connection is back. " +
+      "Keep using this browser: other devices do not see them until then.";
+    notice(t, [["Try now", "Send to the site now", function () { save(); }]], "off");
+    status("Offline: kept on this device", true);
+  }
+  function keep() {                        // the deck as it is now, on this device
+    var text = dump();
+    if (text === held) return Promise.resolve(true);
+    return RT.store.put("unsent", { text: text, base: mtime, at: Date.now(), since: since }).then(function () {
+      held = text; RT.keptAt = Date.now(); return true;
+    }, function () { return false; });
+  }
+  function drop() {                        // the device's copy is not needed any more
+    var ks = upFiles.slice();
+    held = null; offline = false; upFiles = [];
+    return Promise.all([RT.store.del("unsent")].concat(ks.map(function (k) { return RT.store.del("file:" + k); }))).catch(function () {});
+  }
+  function goOffline(why) {                // the server cannot be reached: keep, say so, try again
+    failed++; again = false; offline = true;
+    keep().then(function (ok) {
+      if (ok) offNote();
+      else notice("NOT SAVED since " + clock(since) + ": " + why + " This browser could not keep a copy either: keep this page open.", [["Try now", "", function () { save(); }]]);
+    });
+    clearTimeout(retry);
+    retry = setTimeout(save, Math.min(15000, 3000 * failed));
+  }
+  function upload() {                      // pictures added offline, one at a time
+    if (!upFiles.length) return Promise.resolve();
+    var p = upFiles[0];
+    return RT.store.get("file:" + p).then(function (b) {
+      if (!b) { upFiles.shift(); return; }
+      return fetch(p, { method: "PUT", body: b, headers: csrf({ "Content-Type": b.type || "application/octet-stream" }) }).then(function (r) {
+        if (!r.ok) { var e = new Error("the server answered " + r.status + " for " + p); e.status = r.status; throw e; }
+        upFiles.shift();
+        return RT.store.del("file:" + p);
+      });
+    }).then(upload);
+  }
+  window.addEventListener("online", function () { if (offline || failed) save(); });
+  window.addEventListener("offline", function () { if (on && !offline) { offline = true; if (pending) keep(); offNote(); } });
+  function fail(why) {
+    failed++; again = false;
+    keep();                                // (a copy on this device whatever went wrong)
+    status("Not saved", true);
+    notice("NOT SAVED to the site since " + clock(since) + ": " + why + " The changes are kept on this device meanwhile. Trying again every few seconds.",
+      [["Try now", "", function () { save(); }]]);
+    clearTimeout(retry);
+    retry = setTimeout(save, Math.min(20000, 2000 * failed));
+  }
+  function save(force) {
+    clearTimeout(timer); timer = 0; clearTimeout(retry); retry = 0;
+    if (force !== true) force = false;     // (also called by timers, with their own argument)
+    if (blocked && !force) return;
+    if (saving) { again = true; return; }
+    if (navigator.onLine === false) { goOffline("no connection."); return; }
+    saving = true; again = false;
+    var head = csrf(mtime && !force ? { "X-Base-Mtime": mtime } : {}), back = offline || !!held;
+    return upload().then(function () {
+      return fetch("deck.json", { method: "PUT", body: dump(), headers: head });
+    }).then(function (r) {
+      saving = false;
+      if (r.status === 204 || r.status === 200) {
+        mtime = r.headers.get("X-Mtime") || mtime;
+        failed = 0; blocked = false; notice(null);
+        if (back) {
+          drop();
+          notice("Back online: the changes kept on this device are saved on the site.", [], "ok");
+          setTimeout(function () { if (note && note.classList.contains("kn-ed-ok")) notice(null); }, 6000);
+        }
+        if (again) save();
+        else if (!timer) { pending = false; since = 0; status("Saved"); }
+        if (r.status === 200) r.json().then(function (j) { if (j && j.files) RT.files(j.files); }).catch(function () {});   // the site: how to ask for each picture now
+      }
+      else if (r.status === 409) { keep(); conflict(); }
+      else if (r.status === 403) fail("the site refused it (403). You may have been signed out: sign in again in another tab.");
+      else if (r.status >= 502 && r.status <= 504) { saving = false; goOffline("the site is not answering (" + r.status + ")."); }
+      else fail("the server answered " + r.status + ".");
+    }).catch(function (e) {
+      saving = false;
+      if (e && e.status === 403) fail("the site refused a picture (403). You may have been signed out: sign in again in another tab.");
+      else if (e && e.status) fail(e.message + ".");
+      else goOffline("the site did not answer.");
+    });
+  }
+  function touch() {
+    if (!pending) { pending = true; since = Date.now(); }
+    if (blocked) { keep(); conflict(); return; }
+    status(offline ? "Offline: kept on this device" : failed ? "Not saved" : "Saving…", offline || !!failed);
+    clearTimeout(timer); timer = setTimeout(save, 500);
+  }
 
   // ---------------------------------------------------------------- history
   // A change is recorded as the slide's data before it; undo puts that back.
@@ -171,7 +318,7 @@
     prepare();
     sel = sel.filter(function (e) { return c.s.elements.indexOf(e) >= 0; });
     draw();
-    fmtFill(); bpFill();
+    fmtFill(); bpFill(); shpFill(); txtFill();
   }
   function prepare() {                     // a slide as it should be while it is edited
     var c = cur();
@@ -185,13 +332,56 @@
     list.forEach(function (e) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.w); y1 = Math.max(y1, e.y + e.h); });
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
+  // Several things selected (a group, or any selection of more than one) are resized as one:
+  // the corner handles of the box round them all scale every one by the same amount about
+  // one point (the opposite corner; Alt: the box's centre). Text is scaled with its box.
+  var TXT = ["size", "lineHeight", "paraGap", "indent", "markerIndent", "glowSize"];
+  function keepOf(e) {                     // what a drag may change, as it was when the drag began
+    var o = { x: e.x, y: e.y, w: e.w, h: e.h, fit: e.fit && e.fit.slice(), rot: e.rot || 0 };
+    if (e.type === "text") { o.t = {}; TXT.forEach(function (k) { if (typeof e[k] === "number") o.t[k] = e[k]; }); o.rs = (e.runs || []).map(function (r) { return r.size; }); }
+    if (e.type === "shape") { o.t = {}; ["strokeW", "corner"].forEach(function (k) { if (typeof e[k] === "number") o.t[k] = e[k]; }); o.rs = []; }
+    return o;
+  }
+  function scaleAll(k, rx, ry) {           // the selection, from what drag.orig holds, by k about (rx, ry)
+    sel.forEach(function (e, j) {
+      var o = drag.orig[j];
+      e.x = round(rx + (o.x - rx) * k); e.y = round(ry + (o.y - ry) * k); e.w = round(o.w * k); e.h = round(o.h * k);
+      if (o.fit) e.fit = o.fit.map(function (v) { return round(v * k); });
+      if (o.t) {
+        Object.keys(o.t).forEach(function (key) { e[key] = round(o.t[key] * k); });
+        o.rs.forEach(function (v, i) { if (typeof v === "number") e.runs[i].size = round(v * k); });
+        if (e.type === "text") retext(e);
+      }
+      place(e);
+    });
+  }
+  function retext(e) {                     // a text box's node after its sizes changed (as deck.js builds it; rebuilt exactly when the drag ends)
+    var n = nodeOf(e), body = n && n.querySelector(".kn-body");
+    if (!body) return;
+    if (e.size) n.style.fontSize = e.size + "px";
+    if (e.glow) n.style.textShadow = RT.glow(e);
+    if (e.indent) n.style.paddingLeft = e.indent + "px";
+    if (e.lineHeight) {
+      body.style.lineHeight = e.lineHeight + "px";
+      if ((e.valign || "top") === "top") body.style.marginTop = (1.193 * e.size - e.lineHeight) / 2 + "px";
+      else if (e.valign === "bottom") body.style.marginBottom = (1.193 * e.size - e.lineHeight) + "px";
+    }
+    Array.prototype.forEach.call(body.children, function (p, i) {
+      if (e.paraGap && i) p.style.marginTop = e.paraGap + "px";
+      if (e.markerIndent && p.querySelector(".kn-marker")) p.style.paddingLeft = e.markerIndent + "px";
+    });
+    Array.prototype.forEach.call(body.querySelectorAll("span[data-r]"), function (sp) {
+      var r = e.runs && e.runs[+sp.getAttribute("data-r")];
+      if (r && r.size) sp.style.fontSize = r.size + "px";
+    });
+  }
   function draw(guides) {
     layer.innerHTML = "";
     layer.style.setProperty("--k", 1 / (cur().sec.getBoundingClientRect().width / W));
     if (cropping && (sel.length !== 1 || sel[0] !== cropping || cur().s.elements.indexOf(cropping) < 0)) cropping = null;
     if (cropping) {                        // the whole picture, faint, behind its mask
       var ce = cropping, f = ce.fit || [0, 0, ce.w, ce.h], cn = nodeOf(ce), g = mk("img", "kn-ed-ghost", layer);
-      g.src = cn && cn.firstChild ? (cn.firstChild.currentSrc || cn.firstChild.src || cn.firstChild.getAttribute("data-src")) : ce.src;
+      g.src = cn && cn.firstChild && (cn.firstChild.currentSrc || cn.firstChild.src) || RT.url(ce.src);
       g.style.left = ce.x + f[0] + "px"; g.style.top = ce.y + f[1] + "px"; g.style.width = f[2] + "px"; g.style.height = f[3] + "px";
       if (ce.flip) g.style.transform = ce.flip === "h" ? "scaleX(-1)" : "scaleY(-1)";
     }
@@ -199,20 +389,36 @@
       var b = mk("div", "kn-ed-box" + (e === cropping ? " kn-ed-crop" : ""), layer);
       b.style.left = e.x + "px"; b.style.top = e.y + "px"; b.style.width = e.w + "px"; b.style.height = e.h + "px";
       if (e.rot) b.style.transform = "rotate(" + (-e.rot) + "deg)";
-      if (sel.length === 1 && !e.rot && !typing) ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (d) { mk("div", "kn-ed-h kn-ed-" + d, b).setAttribute("data-h", d); });
+      if (sel.length === 1 && !typing) {
+        ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (d) { mk("div", "kn-ed-h kn-ed-" + d, b).setAttribute("data-h", d); });
+        if (e !== cropping && e.type !== "live") ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (d) { mk("div", "kn-ed-rot kn-ed-r" + d, b).setAttribute("data-rot", d); });      // just outside the corners: rotate
+      }
     });
     units(sel).forEach(function (u) {      // a group selected whole: one box round it
       if (!u.g || !u.es.every(function (e) { return sel.indexOf(e) >= 0; })) return;
       var gb = boxOf(u.es), n = mk("div", "kn-ed-box kn-ed-grp", layer);
       n.style.left = gb.x + "px"; n.style.top = gb.y + "px"; n.style.width = gb.w + "px"; n.style.height = gb.h + "px";
     });
+    var pe = sel.length === 1 && sel[0].type === "shape" && sel[0].shape === "path" && !typing ? sel[0] : null;
+    if (pe) (pe.pts || []).forEach(function (q, i) {       // a path's points: drag to move; double-click one to remove it, the line to add one
+      var h = mk("div", "kn-ed-h kn-ed-pt", layer);
+      h.style.left = pe.x + q[0] * pe.w + "px"; h.style.top = pe.y + q[1] * pe.h + "px";
+      h.setAttribute("data-pt", i);
+    });
+    if (drawing) drawDraft();
+    if (sel.length > 1 && !typing && !cropping) {          // the handles that resize them all as one
+      var ab = boxOf(sel), an = mk("div", "kn-ed-box kn-ed-all", layer);
+      an.style.left = ab.x + "px"; an.style.top = ab.y + "px"; an.style.width = ab.w + "px"; an.style.height = ab.h + "px";
+      ["nw", "ne", "se", "sw"].forEach(function (d) { mk("div", "kn-ed-h kn-ed-" + d, an).setAttribute("data-h", d); });
+      if (!sel.some(function (x) { return x.type === "live"; })) ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach(function (d) { mk("div", "kn-ed-rot kn-ed-r" + d, an).setAttribute("data-rot", d); });
+    }
     (guides || []).forEach(function (g) {
       var n = mk("div", "kn-ed-guide", layer);
       if (g.x != null) { n.style.left = g.x + "px"; n.style.top = 0; n.style.height = H + "px"; n.style.width = "0"; }
       else { n.style.top = g.y + "px"; n.style.left = 0; n.style.width = W + "px"; n.style.height = "0"; }
     });
     var t = "";
-    if (sel.length) { var b = boxOf(sel); t = "x " + round(b.x) + "  y " + round(b.y) + "  w " + round(b.w) + "  h " + round(b.h) + (sel.length > 1 ? "  (" + sel.length + ")" : ""); }
+    if (sel.length) { var b = boxOf(sel); t = "x " + round(b.x) + "  y " + round(b.y) + "  w " + round(b.w) + "  h " + round(b.h) + (sel.length > 1 ? "  (" + sel.length + ")" : "") + (sel.length === 1 && sel[0].rot ? "  ↻ " + round(sel[0].rot) + "°" : ""); }
     if (cropping) { var cf = cropping.fit || [0, 0, cropping.w, cropping.h]; t += "   picture " + round(cf[2]) + " × " + round(cf[3]); }
     bar.geo.textContent = t;
     drawTools();
@@ -221,14 +427,196 @@
   }
   // ---------------------------------------------------------------- opacity and crop (in the bar)
   function drawTools() {
-    var any = sel.length && !sorter && !typing;
+    var any = (sel.length || typing) && !sorter;
     bar.tools.style.display = any ? "" : "none";
-    if (!any) return;
-    if (!opBefore) { var v = sel[0].op == null ? 100 : sel[0].op; bar.op.value = v; bar.opn.textContent = Math.round(v) + "%"; }
-    var img = sel.length === 1 && sel[0].type === "image" && !sel[0].rot;
+    if (!any) { shpSync(); txtSync(); return; }
+    bar.op.disabled = !!typing;            // (kept in place, so the buttons do not move when typing starts)
+    bar.text.style.display = textsSel().length ? "" : "none";
+    txtSync();
+    bar.text.classList.toggle("on", !!txt);
+    if (!opBefore && sel.length) { var v = sel[0].op == null ? 100 : sel[0].op; bar.op.value = v; bar.opn.textContent = Math.round(v) + "%"; }
+    bar.style.style.display = !typing && shapesSel().length ? "" : "none";
+    bar.style.classList.toggle("on", !!shp);
+    shpSync();
+    var img = !typing && sel.length === 1 && sel[0].type === "image" && !sel[0].rot;
     bar.crop.style.display = img ? "" : "none";
     bar.crop.textContent = cropping ? "Finish crop" : "Crop";
   }
+  // ---------------------------------------------------------------- text: the Text panel
+  // Bar ▸ Text… opens it; it stays open while text is selected or being typed. It sets font, size,
+  // bold, italic, colour, alignment, a background and a glow (a halo round the letters, for text
+  // over a picture) for every selected text box. While retyping a box with some words selected,
+  // the font, size, bold, italic and colour go to those words only: the box becomes one of runs
+  // (deck.js: runs carry the text and what differs). The words are remembered when the panel is
+  // clicked (setup: pointerdown), marked in the text and read back by finish().
+  var txt = null, txtWant = false, txtBefore = null;
+  var RUNKEYS = ["font", "weight", "italic", "size", "color"];
+  var FONTS = [["Liberation Sans HN", "Sans (Helvetica)"], ["Liberation Sans", "Sans (Arial)"], ["Liberation Serif", "Serif"], ["Liberation Mono", "Mono"]];
+  function joinRuns(e) {                   // neighbours that no longer differ become one; a box of one plain run is plain text again
+    var out = [];
+    function but(r) { var o = {}; Object.keys(r).sort().forEach(function (k) { if (k !== "t") o[k] = r[k]; }); return JSON.stringify(o); }
+    (e.runs || []).forEach(function (r) {
+      var p = out[out.length - 1];
+      if (p && but(p) === but(r)) p.t += r.t; else out.push(r);
+    });
+    if (out.length === 1 && Object.keys(out[0]).length === 1) { e.text = out[0].t; delete e.runs; }
+    else if (out.length) e.runs = out;
+  }
+  function textsSel() { return typing ? [typing.e] : sel.filter(function (e) { return e.type === "text"; }); }
+  function words() { return typing && typing.range ? typing.range : null; }
+  function boxSet(e, props) {              // the whole box: what the runs said otherwise is dropped (a size scales them)
+    Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (k === "size") {
+        var f = v / (e.size || v);
+        e.size = v;
+        ["lineHeight", "paraGap", "indent", "markerIndent"].forEach(function (x) { if (typeof e[x] === "number") e[x] = round(e[x] * f); });
+        (e.runs || []).forEach(function (r) { if (typeof r.size === "number") r.size = round(r.size * f); });
+        return;
+      }
+      if (v == null) delete e[k]; else e[k] = v;
+      if (RUNKEYS.indexOf(k) >= 0) (e.runs || []).forEach(function (r) { delete r[k]; });
+    });
+    if (e.runs) joinRuns(e);
+  }
+  function textSet(props, done) {          // a control moving (one undo step), then let go; or a button
+    if (typing) {
+      var rg = words(), runs = {};
+      Object.keys(props).forEach(function (k) { if (RUNKEYS.indexOf(k) >= 0) runs[k] = props[k]; });
+      if (rg && Object.keys(runs).length) {                // some words: when the value is chosen
+        if (!done) return;
+        var a = rg.cloneRange(), b = rg.cloneRange();
+        b.collapse(false); b.insertNode(document.createTextNode(""));
+        a.collapse(true); a.insertNode(document.createTextNode(""));
+        typing.paint = runs;
+        finish();
+        return;
+      }
+      finish();
+    }
+    var list = sel.filter(function (e) { return e.type === "text"; });
+    if (!list.length) return;
+    if (!txtBefore) txtBefore = snapshot();
+    list.forEach(function (e) { boxSet(e, props); });
+    if (done) { var was = txtBefore; txtBefore = null; commit(was); }
+    rebuild();
+  }
+  function txtSync() {
+    var want = on && txtWant && !sorter && !drawing && textsSel().length;
+    if (!want) { if (txt) { txt.el.remove(); txt = null; } }
+    else { if (!txt) txtMake(); if (!txtBefore) txtFill(); }
+    if (shp) shp.el.style.top = txt ? txt.el.offsetTop + txt.el.offsetHeight + 8 + "px" : "";   // both open: the shape panel below
+  }
+  function txtMake() {
+    txt = { el: mk("div", "kn-ed-fmt kn-ed-shp kn-ed-txt", document.body) };
+    var head = mk("div", "kn-ed-fmt-head", txt.el);
+    txt.head = mk("span", "", head, "Text");
+    var x = mk("button", "kn-ed-x", head, "×"); x.title = "Close (bar ▸ Text… opens it again)";
+    x.onclick = function () { txtWant = false; txtSync(); };
+    txt.hint = mk("div", "kn-ed-fmt-note kn-ed-hint", txt.el, "");
+    function row(label) { var r = mk("div", "kn-ed-row", txt.el); mk("span", "", r, label); return r; }
+    function keep(b) { b.addEventListener("mousedown", function (ev) { ev.preventDefault(); }); return b; }   // the words being typed stay selected
+    function seg(r, opts, fn) {            // a row of buttons, one of them lit
+      var bs = opts.map(function (o) { var b = mk("button", "kn-ed-seg", r, o[1]); keep(b); b.title = o[2] || ""; b.knVal = o[0]; b.onclick = function () { b.blur(); fn(o[0]); }; return b; });
+      return { bs: bs, set: function (v) { bs.forEach(function (b) { b.classList.toggle("on", b.knVal === v); }); } };
+    }
+    var r = row("Font");
+    txt.font = mk("select", "", r);
+    FONTS.forEach(function (o) { mk("option", "", txt.font, o[1]).value = o[0]; });
+    txt.font.onchange = function () { var v = txt.font.value; txt.font.blur(); textSet({ font: v }, true); };
+    r = row("Size");
+    txt.size = mk("input", "", r); txt.size.type = "number"; txt.size.min = 6; txt.size.max = 600; txt.size.step = 1;
+    mk("span", "kn-ed-fmt-s", r, "px");
+    function bump(f) { var e = textsSel()[0]; if (e) textSet({ size: Math.max(6, Math.round((curSize() || e.size || 48) * f)) }, true); }
+    var sm = keep(mk("button", "kn-ed-seg", r, "A−")); sm.title = "Smaller (10%)"; sm.onclick = function () { sm.blur(); bump(1 / 1.1); };
+    var bg = keep(mk("button", "kn-ed-seg", r, "A+")); bg.title = "Larger (10%)"; bg.onclick = function () { bg.blur(); bump(1.1); };
+    txt.size.onchange = function () { var v = Math.max(6, Math.min(600, Math.round(+txt.size.value) || 48)); textSet({ size: v }, true); };
+    r = row("Style");
+    txt.bold = keep(mk("button", "kn-ed-seg kn-ed-b", r, "B")); txt.bold.title = "Bold";
+    txt.bold.onclick = function () { txt.bold.blur(); textSet({ weight: txt.bold.classList.contains("on") ? 400 : 700 }, true); };
+    txt.ital = keep(mk("button", "kn-ed-seg kn-ed-i", r, "I")); txt.ital.title = "Italic";
+    txt.ital.onclick = function () { txt.ital.blur(); textSet({ italic: !txt.ital.classList.contains("on") }, true); };
+    r = row("Colour");
+    txt.col = mk("input", "", r); txt.col.type = "color";
+    txt.col.addEventListener("input", function () { textSet({ color: txt.col.value }, false); });
+    txt.col.addEventListener("change", function () { textSet({ color: txt.col.value }, true); txt.col.blur(); });
+    txt.sw = mk("div", "kn-ed-fmt-sw", txt.el);
+    txt.align = seg(row("Align"), [["left", "Left"], ["center", "Centre"], ["right", "Right"]], function (v) { textSet({ align: v }, true); });
+    txt.valign = seg(row("In the box"), [["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]], function (v) { textSet({ valign: v }, true); });
+    function colourRow(label, key, dflt, extra) {     // None, a picker, and an opacity or a size
+      var r = row(label), none = mk("button", "kn-ed-none", r, "None");
+      var c = mk("input", "", r); c.type = "color";
+      none.onclick = function () { none.blur(); textSet(fieldsOff(key), true); };
+      c.addEventListener("input", function () { var p = {}; p[key] = c.value; textSet(p, false); });
+      c.addEventListener("change", function () { var p = {}; p[key] = c.value; textSet(p, true); c.blur(); });
+      return { none: none, c: c, dflt: dflt };
+    }
+    function fieldsOff(key) { var p = {}; p[key] = null; return p; }
+    function slider(label, key, min, max, dflt, unit) {
+      var r = row(label), s = mk("input", "", r); s.type = "range"; s.min = min; s.max = max; s.step = 1;
+      var n = mk("span", "kn-ed-fmt-s", r);
+      function set(done) { var v = +s.value, p = {}; n.textContent = v + unit; p[key] = v === dflt && unit === "%" ? null : v; textSet(p, done); }
+      s.addEventListener("input", function () { set(false); });
+      s.addEventListener("change", function () { set(true); s.blur(); });
+      return { s: s, n: n, dflt: dflt, unit: unit, key: key };
+    }
+    txt.fill = colourRow("Background", "fill", "#000000");
+    txt.fillOp = slider("Background opacity", "fillOp", 0, 100, 100, "%");
+    txt.glow = colourRow("Glow", "glow", "#000000");
+    txt.glowSize = slider("Glow size", "glowSize", 1, 40, 8, " px");
+    txt.glowStrength = slider("Glow strength", "glowStrength", 1, 6, 2, "");
+    mk("div", "kn-ed-fmt-note", txt.el, "Glow: a soft halo round the letters, to keep text readable over a picture (dark glow behind light text, or the reverse).");
+  }
+  function curSize() {                     // the size of the words selected, while typing
+    var rg = words(), n = rg && rg.startContainer;
+    if (n && n.nodeType === 3) n = n.parentNode;
+    return n && n.nodeType === 1 ? Math.round(parseFloat(getComputedStyle(n).fontSize)) : null;
+  }
+  function txtFill() {
+    if (!txt) return;
+    var list = textsSel(), e = list[0];
+    if (!e) return;
+    var rg = words(), n = rg && rg.startContainer, cs = null;
+    if (n && n.nodeType === 3) n = n.parentNode;
+    if (n && n.nodeType === 1) cs = getComputedStyle(n);
+    txt.head.textContent = typing ? "Text (typing)" : list.length > 1 ? list.length + " text boxes" : "Text";
+    txt.hint.textContent = typing ? (rg ? "Font, size, style and colour go to the words selected; the rest to the whole box." :
+      "Select some words to give them their own font, size, style or colour; otherwise the whole box changes.") : "";
+    txt.hint.style.display = typing ? "" : "none";
+    var f = e.font || "Liberation Sans HN";
+    if (cs) f = (cs.fontFamily.match(/"([^"]+)"/) || [0, f])[1];
+    txt.font.value = FONTS.some(function (o) { return o[0] === f; }) ? f : "Liberation Sans HN";
+    if (document.activeElement !== txt.size) txt.size.value = cs ? Math.round(parseFloat(cs.fontSize)) : e.size || 48;
+    txt.bold.classList.toggle("on", cs ? +cs.fontWeight >= 600 : (e.weight || 400) >= 600);
+    txt.ital.classList.toggle("on", cs ? cs.fontStyle === "italic" : !!e.italic);
+    var col = cs ? hex(rgbHex(cs.color)) : hex(e.color);
+    if (document.activeElement !== txt.col) txt.col.value = col || "#000000";
+    txt.align.set(e.align || "left"); txt.valign.set(e.valign || "top");
+    [[txt.fill, "fill"], [txt.glow, "glow"]].forEach(function (p) {
+      var v = hex(e[p[1]]);
+      p[0].none.classList.toggle("on", !v); p[0].c.classList.toggle("off", !v);
+      if (document.activeElement !== p[0].c) p[0].c.value = v || p[0].dflt;
+    });
+    [txt.fillOp, txt.glowSize, txt.glowStrength].forEach(function (sl) {
+      var v = e[sl.key] == null ? sl.dflt : e[sl.key];
+      sl.s.value = v; sl.n.textContent = v + sl.unit;
+    });
+    txt.fillOp.s.disabled = !e.fill; txt.glowSize.s.disabled = txt.glowStrength.s.disabled = !e.glow;
+    // swatches: black, white, and the text colours this deck uses most
+    var cnt = {};
+    function count(c) { c = hex(c); if (c) cnt[c] = (cnt[c] || 0) + 1; }
+    deck.slides.forEach(function (y) { (y.elements || []).forEach(function (x) { if (x.type !== "text") return; count(x.color); (x.runs || []).forEach(function (r) { count(r.color); }); }); });
+    var used = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    used = ["#000000", "#ffffff"].concat(used.filter(function (c) { return c !== "#000000" && c !== "#ffffff"; })).slice(0, 10);
+    txt.sw.innerHTML = "";
+    used.forEach(function (c) {
+      var b = mk("button", c === col ? "on" : "", txt.sw);
+      b.style.background = c; b.title = c;
+      b.addEventListener("mousedown", function (ev) { ev.preventDefault(); });      // the text being typed keeps its selection
+      b.onclick = function () { textSet({ color: c }, true); b.blur(); };
+    });
+  }
+  function rgbHex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ""); return m ? "#" + [m[1], m[2], m[3]].map(function (v) { return ("0" + (+v).toString(16)).slice(-2); }).join("") : c; }
   function opacity(v, done) {              // the slider moving (one undo step per drag), then let go
     if (!sel.length) return;
     if (!opBefore) opBefore = snapshot();
@@ -259,6 +647,7 @@
     var n = nodeOf(e);
     if (!n) return;
     RT.frame(n, e);
+    if (e.type === "shape") RT.drawShape(n, e);
     if (e.type === "image" && e.fit) {
       var im = n.firstChild;
       im.style.left = e.fit[0] + "px"; im.style.top = e.fit[1] + "px"; im.style.width = e.fit[2] + "px"; im.style.height = e.fit[3] + "px";
@@ -284,13 +673,34 @@
 
   // ---------------------------------------------------------------- pointer
   function hits(p) {
-    return cur().s.elements.filter(function (e) { return p.x >= e.x && p.x <= e.x + e.w && p.y >= e.y && p.y <= e.y + e.h; }).reverse();
+    return cur().s.elements.filter(function (e) {
+      var x = p.x, y = p.y;
+      if (e.rot) {                         // the point in the element's own axes (it is drawn turned by rotate(-rot) about its centre)
+        var a = e.rot * Math.PI / 180, cx = e.x + e.w / 2, cy = e.y + e.h / 2, dx = x - cx, dy = y - cy;
+        x = cx + dx * Math.cos(a) - dy * Math.sin(a); y = cy + dx * Math.sin(a) + dy * Math.cos(a);
+      }
+      return x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h;
+    }).reverse();
   }
   function down(ev) {
     if (ev.button || typing || using) return;
     var c = cur();
     if (!editable(c.s)) return;
     ev.preventDefault();
+    if (drawing) { drawAdd(point(ev), ev.shiftKey); return; }
+    var rz = ev.target.getAttribute && ev.target.getAttribute("data-rot");
+    if (rz && sel.length) {                // just outside a corner: rotate the selection about its centre
+      var p0 = point(ev), rb = sel.length === 1 ? sel[0] : boxOf(sel), rc = { x: rb.x + rb.w / 2, y: rb.y + rb.h / 2 };
+      drag = { p: p0, rotate: true, c: rc, a0: Math.atan2(p0.y - rc.y, p0.x - rc.x), before: snapshot(), moved: false, under: [], was: sel.slice(), orig: sel.map(keepOf) };
+      try { layer.setPointerCapture(ev.pointerId); } catch (x) {}
+      return;
+    }
+    var pt = ev.target.getAttribute && ev.target.getAttribute("data-pt");
+    if (pt != null && sel.length === 1 && sel[0].shape === "path") {
+      drag = { p: point(ev), pt: +pt, abs: absPts(sel[0]), before: snapshot(), moved: false, under: [], was: sel.slice(), orig: sel.map(keepOf) };
+      try { layer.setPointerCapture(ev.pointerId); } catch (x) {}
+      return;
+    }
     bpKeys = false;                        // a click on the slide: Delete means what is selected there
     var p = point(ev), h = ev.target.getAttribute && ev.target.getAttribute("data-h");
     var under = hits(p), was = sel.slice();
@@ -312,16 +722,53 @@
       else if (sel.indexOf(top) < 0) sel = u;
       if (!sel.length) { draw(); return; }
     }
-    drag = { p: p, handle: h, before: snapshot(), moved: false, under: under, was: was, shift: ev.shiftKey, top: top,
-             orig: sel.map(function (e) { return { x: e.x, y: e.y, w: e.w, h: e.h, fit: e.fit && e.fit.slice() }; }),
+    drag = { p: p, handle: h, before: snapshot(), moved: false, under: under, was: was, shift: ev.shiftKey, top: top, alt: ev.altKey && !h, id: ev.pointerId,
+             orig: sel.map(keepOf),
              snap: lines(c, sel) };
     try { layer.setPointerCapture(ev.pointerId); } catch (x) {}
     draw();
   }
   function move(ev) {
+    if (drawing) { drawing.at = constrain(point(ev), ev.shiftKey); draw(); return; }
     if (!drag) return;
     var p = point(ev), dx = p.x - drag.p.x, dy = p.y - drag.p.y, tol = ev.metaKey ? -1 : 7 / p.k, guides = [];
     if (!drag.moved && Math.abs(dx) * p.k < 3 && Math.abs(dy) * p.k < 3) return;
+    if (drag.rotate) {                     // turning: by the angle the pointer has swept round the centre
+      drag.moved = true;
+      var sw = (Math.atan2(p.y - drag.c.y, p.x - drag.c.x) - drag.a0) * 180 / Math.PI;     // clockwise on screen
+      var one = sel.length === 1, r0 = drag.orig[0].rot;
+      if (ev.shiftKey) sw = one ? -(Math.round((r0 - sw) / 45) * 45 - r0) : Math.round(sw / 45) * 45;   // Shift: one thing to a multiple of 45°, several by 45° steps
+      var rad = sw * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+      sel.forEach(function (e, j) {
+        var o = drag.orig[j], ox = o.x + o.w / 2 - drag.c.x, oy = o.y + o.h / 2 - drag.c.y;
+        var r = o.rot - sw;
+        r = ((r % 360) + 540) % 360 - 180;                  // (-180, 180]
+        if (Math.abs(r) < 0.05) delete e.rot; else e.rot = round(r);
+        if (!one) { e.x = round(drag.c.x + ox * cs - oy * sn - o.w / 2); e.y = round(drag.c.y + ox * sn + oy * cs - o.h / 2); }
+        place(e);
+      });
+      status(one ? "↻ " + round(sel[0].rot || 0) + "°" : "↻ " + round(-sw) + "°");
+      draw();
+      return;
+    }
+    if (drag.pt != null) {                 // one point of a path
+      drag.moved = true;
+      var ap = drag.abs.map(function (q) { return q.slice(); });
+      ap[drag.pt] = [Math.round(drag.abs[drag.pt][0] + dx), Math.round(drag.abs[drag.pt][1] + dy)];
+      setPts(sel[0], ap); place(sel[0]); draw();
+      return;
+    }
+    if (!drag.moved && drag.alt) {         // Alt-drag: copies are made as the drag begins, and they are what moves
+      var made = cloneSel(cur().s);
+      if (made.length) {
+        sel = made;
+        drag.orig = sel.map(keepOf);
+        rebuild();
+        drag.snap = lines(cur(), sel);     // the originals are now something to line up with
+        try { layer.setPointerCapture(drag.id); } catch (x) {}
+        status(made.length > 1 ? made.length + " copies" : "Copy");
+      }
+    }
     drag.moved = true;
     if (drag.crop) {
       var ce = sel[0], co = drag.orig[0], cf = co.fit, ch = drag.handle || "";
@@ -349,8 +796,18 @@
       if (!sx) dx = Math.round(b.x + dx) - b.x;          // whole pixels, unless snapped to something that is not
       if (!sy) dy = Math.round(b.y + dy) - b.y;
       sel.forEach(function (e, j) { e.x = round(drag.orig[j].x + dx); e.y = round(drag.orig[j].y + dy); place(e); });
+    } else if (sel.length > 1) {           // a corner of the box round several things: all of them, by one amount about one point
+      var gb = drag.box || (drag.box = boxOf(drag.orig)), gh = drag.handle;
+      var gw = gb.w + (gh.indexOf("w") >= 0 ? -dx : dx) * (ev.altKey ? 2 : 1), gh2 = gb.h + (gh.indexOf("n") >= 0 ? -dy : dy) * (ev.altKey ? 2 : 1);
+      var gk = Math.max(gw / gb.w, gh2 / gb.h), least = 0;
+      drag.orig.forEach(function (q) { least = Math.max(least, 10 / q.w, 10 / q.h); });
+      gk = Math.max(gk, Math.min(1, least));
+      scaleAll(gk, ev.altKey ? gb.x + gb.w / 2 : gh.indexOf("w") >= 0 ? gb.x + gb.w : gb.x,
+                   ev.altKey ? gb.y + gb.h / 2 : gh.indexOf("n") >= 0 ? gb.y + gb.h : gb.y);
+      status(Math.round(gk * 100) + "%");
     } else {
       var e = sel[0], o = drag.orig[0], hd = drag.handle;
+      if (o.rot) { turned(e, o, hd, dx, dy, ev); draw(); return; }
       var x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h, s;
       if (hd.indexOf("w") >= 0) { x0 += dx; s = nearest([x0], drag.snap.xs, tol); if (s) { x0 += s.d; guides.push({ x: s.at }); } x0 = Math.min(x0, x1 - 10); }
       if (hd.indexOf("e") >= 0) { x1 += dx; s = nearest([x1], drag.snap.xs, tol); if (s) { x1 += s.d; guides.push({ x: s.at }); } x1 = Math.max(x1, x0 + 10); }
@@ -373,10 +830,29 @@
     }
     draw(guides);
   }
+  function turned(e, o, hd, dx, dy, ev) {   // a handle of a rotated element: the same rules, in the element's own axes (no snapping)
+    var t = -o.rot * Math.PI / 180, ux = [Math.cos(t), Math.sin(t)], uy = [-Math.sin(t), Math.cos(t)];
+    var lx = dx * ux[0] + dy * ux[1], ly = dx * uy[0] + dy * uy[1];           // the pointer's move along the element's sides
+    var x0 = 0, y0 = 0, x1 = o.w, y1 = o.h, horiz = /[ew]/.test(hd), vert = /[ns]/.test(hd);
+    if (hd.indexOf("w") >= 0) x0 = Math.min(lx, x1 - 10); if (hd.indexOf("e") >= 0) x1 = Math.max(o.w + lx, 10);
+    if (hd.indexOf("n") >= 0) y0 = Math.min(ly, y1 - 10); if (hd.indexOf("s") >= 0) y1 = Math.max(o.h + ly, 10);
+    var nw = x1 - x0, nh = y1 - y0;
+    if (ev.altKey) { nw = o.w + 2 * (nw - o.w); nh = o.h + 2 * (nh - o.h); }
+    if (ev.shiftKey) { var k = horiz && vert ? Math.max(nw / o.w, nh / o.h) : horiz ? nw / o.w : nh / o.h; nw = o.w * k; nh = o.h * k; }
+    nw = Math.max(10, Math.round(nw)); nh = Math.max(10, Math.round(nh));
+    // the new centre, in the element's axes from its old top-left corner: the opposite side stays put
+    var cx = ev.altKey || !horiz ? o.w / 2 : hd.indexOf("w") >= 0 ? o.w - nw / 2 : nw / 2;
+    var cy = ev.altKey || !vert ? o.h / 2 : hd.indexOf("n") >= 0 ? o.h - nh / 2 : nh / 2;
+    var mx = cx - o.w / 2, my = cy - o.h / 2;
+    var gx = o.x + o.w / 2 + mx * ux[0] + my * uy[0], gy = o.y + o.h / 2 + mx * ux[1] + my * uy[1];
+    e.w = nw; e.h = nh; e.x = round(gx - nw / 2); e.y = round(gy - nh / 2);
+    if (o.fit) { var fx = e.w / o.w, fy = e.h / o.h; e.fit = [round(o.fit[0] * fx), round(o.fit[1] * fy), round(o.fit[2] * fx), round(o.fit[3] * fy)]; }
+    place(e);
+  }
   function up() {
     if (!drag) return;
     var d = drag; drag = null;
-    if (d.moved) commit(d.before);
+    if (d.moved) { commit(d.before); if (d.handle && sel.length > 1) rebuild(); }
     else if (d.crop) { /* a click in crop mode changes nothing */ }
     else if (!d.handle && !d.shift && d.top && d.was.length === sel.length && sel.every(function (e) { return d.was.indexOf(e) >= 0; }) &&
              (sel.length === 1 || sel.length === unit(sel[0]).length && sel.every(function (e) { return e.group === sel[0].group; }))) {
@@ -387,19 +863,38 @@
     draw();
   }
   function dbl(ev) {
-    if (cropping) return;
+    if (cropping || typing) return;        // (while typing, a double-click selects a word: the browser's own)
+    if (drawing) { drawEnd(false); return; }
+    var pe = sel.length === 1 && sel[0].shape === "path" ? sel[0] : null;
+    if (pe) {
+      var pt = ev.target.getAttribute && ev.target.getAttribute("data-pt"), ap = absPts(pe);
+      if (pt != null) { if (ap.length > 2) { ap.splice(+pt, 1); change(function () { setPts(pe, ap); }); rebuild(); } return; }
+      var q = point(ev), best = null;                      // on the line: a new point there
+      for (var i = 0; i + 1 < ap.length + (pe.closed ? 1 : 0); i++) {
+        var a = ap[i], b = ap[(i + 1) % ap.length], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy || 1;
+        var t = Math.max(0, Math.min(1, ((q.x - a[0]) * vx + (q.y - a[1]) * vy) / L)), d = Math.hypot(a[0] + t * vx - q.x, a[1] + t * vy - q.y);
+        if (!best || d < best.d) best = { d: d, i: i + 1 };
+      }
+      if (best && best.d * q.k < 12) { ap.splice(best.i, 0, [Math.round(q.x), Math.round(q.y)]); change(function () { setPts(pe, ap); }); rebuild(); return; }
+    }
     if (cycled && Date.now() - cycled.t < 600) sel = cycled.from;          // its second click was not a wish for the one underneath
     cycled = null;
     var gm = hits(point(ev)).filter(function (x) { return sel.indexOf(x) >= 0; })[0];
     if (gm && gm.group && sel.length > 1) { sel = [gm]; draw(); status("One member of the group. Click another to have the group again."); return; }
     var top = hits(point(ev)).filter(function (x) { return sel.indexOf(x) >= 0; })[0] || hits(point(ev))[0];
+    var tx = hits(point(ev)).filter(function (x) { return x.type === "text"; })[0];
+    if (tx && !(top && top.type === "shape" && top !== tx)) { sel = [tx]; retype(tx); return; }   // text under the pointer: its words, even below a picture (crop: the bar's Crop)
     if (top && top.type === "image" && !top.rot) { crop(top); return; }
-    var e = hits(point(ev)).filter(function (x) { return x.type === "text"; })[0];
-    if (e) { sel = [e]; retype(e); }
+    if (top && top.type === "shape") {    // a shape: its Style panel
+      if (sel.indexOf(top) < 0) sel = unit(top);
+      shpWant = true; draw(); return;
+    }
   }
 
   // ---------------------------------------------------------------- live figures
   function liveSel() { return !sorter && sel.length === 1 && sel[0].type === "live" && sel[0].states ? sel[0] : null; }
+  // A figure that plays its own numbered stages (steps, or one stage): its settings live in its address
+  function figSel() { return !sorter && sel.length === 1 && sel[0].type === "live" && !sel[0].states ? sel[0] : null; }
   function showStep(e, i, animate) {
     liveAt = Math.max(0, Math.min(e.states.length - 1, i));
     var n = nodeOf(e);
@@ -416,6 +911,16 @@
         showStep(e, Math.min(e.states.length - 1, shown), false);
         return;
       }
+    }
+    var f = figSel();
+    if (f) {                               // the stages are the page's own: only its settings, and the play time
+      if (using) use(null);
+      lvFill();
+      var bs = mk("button", "", b, "Settings…"); bs.title = "The settings in the figure's address (its sliders' starting values), to edit by hand";
+      bs.onclick = function () { lvOpen(!lv); bs.blur(); };
+      var bt = mk("button", "", b, "Play time…"); bt.title = "How long the figure takes to play (Animate ▸ Build order)";
+      bt.onclick = function () { bpOpen(!bp); bt.blur(); };
+      return;
     }
     if (!e) { lvOpen(false); if (using) use(null); return; }
     liveAt = Math.min(liveAt, e.states.length - 1);
@@ -439,14 +944,93 @@
   // The "View…" panel: a step's view string, one setting per line, and the page's address.
   var lv = null;
   function lvPage(e) { var h = e.src.indexOf("#"); return h >= 0 ? e.src.slice(0, h) : e.src.split("?")[0]; }
+  function lvQuery(e) {                    // the settings in a figure's address, without embed=1 (always kept)
+    var q = e.src.indexOf("?") < 0 ? "" : e.src.slice(e.src.indexOf("?") + 1).split("#")[0];
+    return q.split("&").filter(function (x) { return x && x !== "embed=1"; });
+  }
   function lvFill() {
+    var f = figSel();
+    if (lv && f) {
+      lv.head.textContent = "The figure's settings";
+      lv.text.value = lvQuery(f).join("\n");
+      lv.page.value = lvPage(f);
+      lvForm(f);
+      return;
+    }
     var e = liveSel();
     if (!lv || !e) return;
     lv.head.textContent = "Step " + (liveAt + 1) + " of " + e.states.length + ": its view, one setting per line";
     lv.text.value = String(e.states[liveAt] || "").split("&").join("\n");
     lv.page.value = lvPage(e);
   }
+  // The figure's own controls, read from its page (same origin only: the pages in the deck's live/):
+  // [{id, label, group, type: range | select | check, min, max, step, value, options: [[v, text]]}], or null
+  function figControls(f) {
+    var n = nodeOf(f), d = null;
+    try { d = n && n.contentDocument; } catch (x) { return null; }
+    var box = d && d.getElementById("controls");
+    if (!box || !box.querySelector("input[id], select[id]")) return null;
+    return Array.prototype.map.call(box.querySelectorAll("input[id], select[id]"), function (x) {
+      var lab = box.querySelector('label[for="' + x.id + '"]'), sp = lab && lab.querySelector("span"), fs = x.closest("fieldset");
+      return { id: x.id, label: ((x.type === "checkbox" ? lab && lab.textContent : sp && sp.textContent) || x.id).trim(),
+        group: fs && fs.querySelector("legend") ? fs.querySelector("legend").textContent : "",
+        type: x.tagName === "SELECT" ? "select" : x.type === "checkbox" ? "check" : "range",
+        min: x.min, max: x.max, step: x.step, value: x.type === "checkbox" ? (x.checked ? "1" : "0") : x.value,
+        options: x.tagName === "SELECT" ? Array.prototype.map.call(x.options, function (o) { return [o.value, o.textContent]; }) : null };
+    }).filter(function (c) { return c.id !== "stage"; });   // the deck chooses the stage
+  }
+  // The settings as a form: every control of the figure, showing the value it has now. A change
+  // writes name=value into the address text below it; ✕ takes the name out (the page's default).
+  function lvForm(f) {
+    var form = lv.form, n = nodeOf(f);
+    form.innerHTML = "";
+    var cs = figControls(f);
+    if (!cs) {
+      mk("div", "kn-ed-lv-wait", form, n ? "Reading the figure's controls…" : "The figure's controls cannot be read: edit its address below.");
+      if (n && !n.knLvWait) { n.knLvWait = true; n.addEventListener("load", function () { setTimeout(function () { if (lv && figSel() === f) lvForm(f); }, 300); }); }
+      return;
+    }
+    var lines = function () { return lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean); };
+    var has = function (id) { return lines().some(function (x) { return x.split("=")[0] === id; }); };
+    var put = function (id, v) {           // into the address text: replace the line, or add one
+      var ls = lines().filter(function (x) { return x.split("=")[0] !== id; });
+      if (v != null) ls.push(id + "=" + v);
+      lv.text.value = ls.join("\n");
+    };
+    var grp = null;
+    cs.forEach(function (c) {
+      if (c.group !== grp) { grp = c.group; if (grp) mk("div", "kn-ed-lv-grp", form, grp); }
+      var row = mk("div", "kn-ed-lv-set" + (has(c.id) ? " set" : ""), form);
+      var nm = mk("span", "nm", row, c.label); nm.title = c.id;
+      var inp;
+      if (c.type === "select") {
+        inp = mk("select", "", row);
+        c.options.forEach(function (o) { mk("option", "", inp, o[1]).value = o[0]; });
+        inp.value = c.value;
+      } else if (c.type === "check") {
+        inp = mk("input", "", row); inp.type = "checkbox"; inp.checked = c.value === "1";
+      } else {
+        inp = mk("input", "", row); inp.type = "number"; inp.min = c.min; inp.max = c.max; inp.step = c.step || "any"; inp.value = c.value;
+        inp.title = c.min + " to " + c.max;
+      }
+      inp.onchange = function () { put(c.id, c.type === "check" ? (inp.checked ? 1 : 0) : inp.value); row.classList.add("set"); };
+      var x = mk("button", "x", row, "✕"); x.title = "Leave it out of the address: the page's default (after Apply)";
+      x.onclick = function () { put(c.id, null); row.classList.remove("set"); };
+    });
+  }
   function lvApply() {
+    var f = figSel();
+    if (lv && f) {
+      var q = lv.text.value.split(/\n/).map(function (x) { return x.trim().replace(/^[?&]+|&+$/g, ""); })
+        .filter(function (x) { return x && x !== "embed=1"; });
+      var emb = /[?&]embed=1(&|$)/.test(f.src), pg0 = lv.page.value.trim() || lvPage(f);
+      if (emb) q.push("embed=1");
+      var h = f.src.indexOf("#"), src = pg0 + (q.length ? "?" + q.join("&") : "") + (h >= 0 ? f.src.slice(h) : "");
+      var ok = src !== f.src && change(function () { f.src = src; });
+      if (ok) rebuild();                   // the figure loads again with the new settings
+      status(ok ? "Figure settings changed" : "Nothing changed");
+      return;
+    }
     var e = liveSel();
     if (!lv || !e) return;
     var st = lv.text.value.split(/\n/).map(function (x) { return x.trim().replace(/^&+|&+$/g, ""); }).filter(Boolean).join("&");
@@ -461,21 +1045,57 @@
     else showStep(e, liveAt);              // the same page is sent the new view
     status(did ? "Step " + (liveAt + 1) + " changed" : "Nothing changed");
   }
+  // Keep for this slide: every control's value as the figure has it now (also what was changed with
+  // the figure's own sliders, which Apply knows nothing of) goes into the address, and is applied. A
+  // line typed or set in this panel and not yet applied wins over the figure's value; a setting
+  // that is no control of the page stays as it is.
+  function lvKeep() {
+    var f = figSel(), cs = f && figControls(f);
+    if (!lv || !f) return;
+    if (!cs) { status("The figure's controls cannot be read: its settings were not changed", true); return; }
+    var saved = lvQuery(f), is = {}, out = [];
+    cs.forEach(function (c) { is[c.id] = c; });
+    lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) {
+      var id = x.split("=")[0];
+      if (!is[id] || saved.indexOf(x) < 0) { out.push(x); delete is[id]; }       // not a control, or changed here
+    });
+    cs.forEach(function (c) { if (is[c.id]) out.push(c.id + "=" + c.value); });
+    lv.text.value = out.join("\n");
+    lvApply();
+    lvFill();
+  }
   function lvOpen(yes) {
     if (!yes) { if (lv) { lv.el.remove(); lv = null; } return; }
-    if (lv || !liveSel()) return;
+    if (lv || !(liveSel() || figSel())) return;
     bpOpen(false);
     lv = { el: mk("div", "kn-ed-fmt kn-ed-lv", document.body) };
     lv.head = mk("div", "kn-ed-fmt-head", lv.el);
-    lv.text = mk("textarea", "", lv.el); lv.text.spellcheck = false; lv.text.rows = 14;
+    if (figSel()) {
+      lv.form = mk("div", "kn-ed-lv-form", lv.el);
+      mk("div", "kn-ed-lv-sub", lv.el, "In the address (Apply reloads the figure with these):");
+    }
+    lv.text = mk("textarea", "", lv.el); lv.text.spellcheck = false; lv.text.rows = figSel() ? 5 : 14;
     var r = mk("label", "", lv.el);
     mk("span", "", r, "Page");
     lv.page = mk("input", "", r); lv.page.type = "text"; lv.page.spellcheck = false;
     lv.page.title = "The page the figure shows. Changing it reloads the figure.";
     r = mk("div", "kn-ed-lv-row", lv.el);
     mk("button", "go", r, "Apply").onclick = lvApply;
+    if (figSel()) {
+      var kp = mk("button", "", r, "Keep for this slide");
+      kp.title = "Make every value the figure has now the slide's own, also what was changed with the figure's sliders: it plays this way from now on";
+      kp.onclick = lvKeep;
+    }
     mk("button", "", r, "Revert").onclick = lvFill;
     mk("button", "", r, "Close").onclick = function () { lvOpen(false); };
+    if (figSel()) {                        // tune the sliders on the page itself, then copy its address's settings back here
+      var op = mk("button", "", r, "Open page"); op.title = "Open the figure's page with these settings in a new tab, with its explanations of each setting";
+      op.onclick = function () {
+        var f = figSel(); if (!f) return;
+        var q = lv.text.value.split(/\n/).map(function (x) { return x.trim(); }).filter(function (x) { return x && x !== "embed=1"; });
+        window.open(lvPage(f) + (q.length ? "?" + q.join("&") : ""), "_blank");
+      };
+    }
     mk("span", "", r, "Cmd-Enter applies");
     lv.el.addEventListener("keydown", function (ev) {
       if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); lvApply(); }
@@ -545,6 +1165,11 @@
   };
 
   // ---------------------------------------------------------------- text
+  document.addEventListener("selectionchange", function () {     // while typing: the panel shows the words selected
+    if (!typing || !txt || txtBefore || document.activeElement !== typing.body) return;    // (a click in the panel moves the focus: the words stay chosen)
+    var gs = getSelection(), g0 = gs.rangeCount ? gs.getRangeAt(0) : null;
+    if (g0 && typing.body.contains(g0.commonAncestorContainer)) { typing.range = g0.collapsed ? null : g0.cloneRange(); txtFill(); }
+  });
   function retype(e) {
     var n = nodeOf(e), body = n && n.querySelector(".kn-body");
     if (!body) return;
@@ -576,11 +1201,28 @@
         }
       });
     })(t.body, true);
+    if (t.paint) {                         // the run properties for the part between the two marks textSet() left in the text
+      var inside = false, cut = [];
+      parts.forEach(function (p) {
+        p.t.split(/([\uE000\uE001])/).forEach(function (x) {
+          if (x === "\uE000") inside = true; else if (x === "\uE001") inside = false;
+          else if (x) cut.push({ t: x, r: p.r, c: inside });
+        });
+      });
+      parts = cut;
+      if (!e.runs) e.runs = [{ t: "" }];
+    }
     var text = parts.map(function (p) { return p.t; }).join("").replace(/\n+$/, "");
     if (e.runs) {
       var left = text.length;
-      e.runs = parts.map(function (p) { var r = {}, src = e.runs[p.r] || {}; Object.keys(src).forEach(function (k) { r[k] = src[k]; }); r.t = p.t.slice(0, left); left -= r.t.length; return r; })
+      e.runs = parts.map(function (p) { var r = {}, src = e.runs[p.r] || {}; Object.keys(src).forEach(function (k) { r[k] = src[k]; }); r.t = p.t.slice(0, left); left -= r.t.length;
+                      if (p.c) Object.keys(t.paint).forEach(function (k) {      // the words chosen: what differs from the box
+                        var v = t.paint[k], base = k === "color" ? hex(e.color) : k === "weight" ? e.weight || 400 : k === "italic" ? !!e.italic : e[k];
+                        if (v == null || v === base) delete r[k]; else r[k] = v;
+                      });
+                      return r; })
                     .filter(function (r) { return r.t; });
+      if (t.paint) joinRuns(e);
     }
     var n = text.split("\n").length;
     ["markers", "paraBuilds"].forEach(function (key) {      // lists follow the paragraphs
@@ -603,6 +1245,23 @@
 
   // ---------------------------------------------------------------- commands
   function remove() { if (sel.length) { change(function (c) { c.s.elements = c.s.elements.filter(function (e) { return sel.indexOf(e) < 0; }); }); sel = []; rebuild(); } }
+  function cloneSel(s) {                   // copies of the selection, on top of the stack, where the originals are (Alt-drag, Alt-arrow)
+    var src = s.elements.filter(function (e) { return sel.indexOf(e) >= 0 && e.type !== "live"; }), gm = {};   // a slide holds one figure
+    return src.map(function (e) {
+      var n = JSON.parse(JSON.stringify(e)), g = e.group;
+      delete n.id;                         // a build row names the original
+      if (g && !gm[g]) gm[g] = s.elements.every(function (x) { return x.group !== g || src.indexOf(x) >= 0; }) ? gid(s) : "-";
+      if (g) { if (gm[g] === "-") delete n.group; else n.group = gm[g]; }       // a whole group is copied as a new group
+      s.elements.push(n);
+      return n;
+    });
+  }
+  function nudgeCopy(dx, dy) {             // Alt-arrow: a copy, moved; the original stays
+    var made = [];
+    change(function (c) { made = cloneSel(c.s); made.forEach(function (e) { e.x = round(e.x + dx); e.y = round(e.y + dy); }); });
+    if (!made.length) { status("A figure is not copied this way: a slide holds one.", true); return; }
+    sel = made; rebuild(); status(made.length > 1 ? made.length + " copies" : "Copy");
+  }
   function nudge(dx, dy) { change(function () { sel.forEach(function (e) { e.x = round(e.x + dx); e.y = round(e.y + dy); place(e); }); }); draw(); }
   function order(how) {
     if (!sel.length) return;
@@ -828,7 +1487,8 @@
       return "“" + t.replace(/\s+/g, " ").trim().slice(0, 30) + "”";
     }
     if (e.type === "image") return String(e.src || "").split("/").pop().slice(0, 30);
-    return { video: "Movie", shape: "Shape", live: "Figure" }[e.type] || e.type;
+    if (e.type === "shape") return { path: "Path", oval: "Oval" }[e.shape] || (e.radius >= 50 ? "Oval" : "Box");
+    return { video: "Movie", live: "Figure" }[e.type] || e.type;
   }
   function bpChange(fn) {                  // a change to the rows, then the slide and the panel follow
     var did = change(function (c) { fn(written(c.s), c.s); });
@@ -886,7 +1546,7 @@
     if (bpRow >= rows.length) bpRow = -1;
     bp.at.textContent = RT.editClick == null ? "everything" : RT.editClick === 0 ? "on arrival" : "click " + RT.editClick + " of " + total;
     bp.list.innerHTML = "";
-    var fig = editable(c.s) && c.s.elements.filter(function (e) { return e.type === "live" && !e.states && e.steps > 1; })[0];
+    var fig = editable(c.s) && c.s.elements.filter(function (e) { return e.type === "live" && !e.states; })[0];
     if (fig) {                             // stage 1 plays when the slide arrives and has no row: its time is set here
       var f1 = mk("div", "kn-ed-bdet kn-ed-b1", bp.list);
       mk("span", "", f1, "Figure → stage 1, on arrival: plays for");
@@ -1005,7 +1665,7 @@
   // The "Slide…" panel: background colour and the transition to the next slide, for the slide
   // showing or, in the sorter, for every selected slide. One undo step per choice (a drag in
   // the colour picker counts as one).
-  var fmt = null, fmtBefore = null;
+  var fmt = null, fmtBefore = null, colBefore = null;
   function fmtSlides() { return sorter ? deck.slides.filter(function (x) { return picks.indexOf(x) >= 0; }) : [cur().s]; }
   function hex(c) {
     c = String(c || "").trim().toLowerCase();
@@ -1127,7 +1787,8 @@
       } else {                                                          // drawn small from its data
         var st = mk("div", "kn-stack", f);
         RT.fillStack(st, f, s);
-        Array.prototype.forEach.call(st.querySelectorAll("img[data-src]"), function (n) { n.loading = "lazy"; n.draggable = false; n.src = n.getAttribute("data-src"); });
+        Array.prototype.forEach.call(st.querySelectorAll("img[data-kn-src]"), function (n) { n.loading = "lazy"; n.draggable = false; });
+        RT.fetchAll(st);
         Array.prototype.forEach.call(st.querySelectorAll("iframe"), function (n) { var d = mk("div", "kn-el kn-ed-livemark", null, "live"); d.style.cssText = n.style.cssText; n.replaceWith(d); });
       }
       mk("div", "kn-ed-num", t, String(i + 1));
@@ -1139,18 +1800,28 @@
     if (yes && !sorter) {
       sorter = mk("div", "kn-ed-sorter", document.querySelector(".reveal"));
       sorter.addEventListener("pointerdown", sDown); sorter.addEventListener("pointermove", sMove);
-      sorter.addEventListener("pointerup", sUp); sorter.addEventListener("dblclick", function (ev) { var t = thumbAt(ev); if (t) { Reveal.slide(deck.slides.indexOf(t.knSlide)); openSorter(false); } });
+      sorter.addEventListener("pointerup", sUp);
       picks = [cur().s]; anchor = picks[0];
       drawSorter();
       var c = sorter.querySelector(".current"); if (c) c.scrollIntoView({ block: "center" });
-    } else if (!yes && sorter) { sorter.remove(); sorter = null; prepare(); draw(); fmtFill(); }
+    } else if (!yes && sorter) {           // closing: to the slide clicked last, if one is selected
+      var to = picks.indexOf(anchor) >= 0 ? anchor : picks[picks.length - 1], j = to ? deck.slides.indexOf(to) : -1;
+      sorter.remove(); sorter = null;
+      if (j >= 0 && j !== cur().i) Reveal.slide(j);
+      prepare(); draw(); fmtFill();
+    }
   }
   function thumbAt(ev) { var t = ev.target; while (t && t !== sorter && !t.knSlide) t = t.parentNode; return t && t.knSlide ? t : null; }
   function sDown(ev) {
     var t = thumbAt(ev);
     if (ev.button) return;
     if (!t) { picks = []; drawSorter(); return; }
-    var s = t.knSlide, i = deck.slides.indexOf(s);
+    var s = t.knSlide, i = deck.slides.indexOf(s), now = Date.now();
+    // a double-click opens the slide (found from two presses: the thumbnails are redrawn on each, so the browser sends no click)
+    if (sLast && sLast.s === s && now - sLast.t < 450 && Math.abs(ev.clientX - sLast.x) + Math.abs(ev.clientY - sLast.y) < 8 && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
+      sLast = null; picks = [s]; anchor = s; openSorter(false); return;
+    }
+    sLast = { s: s, t: now, x: ev.clientX, y: ev.clientY };
     sdrag = { x: ev.clientX, y: ev.clientY, s: s, plain: !ev.shiftKey && !ev.metaKey && !ev.ctrlKey, was: picks.indexOf(s) >= 0, moved: false, to: null };
     if (ev.shiftKey && anchor) { var a = deck.slides.indexOf(anchor); picks = deck.slides.slice(Math.min(a, i), Math.max(a, i) + 1); }
     else if (ev.metaKey || ev.ctrlKey) { if (sdrag.was) picks = picks.filter(function (x) { return x !== s; }); else picks.push(s); anchor = s; }
@@ -1185,10 +1856,11 @@
       if (ev.shiftKey && anchor) { var a = deck.slides.indexOf(anchor); picks = deck.slides.slice(Math.min(a, j), Math.max(a, j) + 1); if (a > j) picks.reverse(); }
       else { picks = [s]; anchor = s; }
       drawSorter(); sorter.children[j].scrollIntoView({ block: "nearest" }); }
-    if (cmd && k === "a") { picks = deck.slides.slice(); drawSorter(); }
+    if (cmd && ev.shiftKey && (k === "a" || k === "A")) { picks = []; drawSorter(); }
+    else if (cmd && k === "a") { picks = deck.slides.slice(); drawSorter(); }
     else if (cmd) return false;
     else if (k === "s" || k === "S" || k === "Escape") openSorter(false);
-    else if (k === "Enter") { Reveal.slide(i); openSorter(false); }
+    else if (k === "Enter") { picks = [deck.slides[i]]; anchor = picks[0]; openSorter(false); }
     else if (k === "Backspace" || k === "Delete") removeSlides();
     else if (k === "ArrowLeft") pick(i - 1); else if (k === "ArrowRight") pick(i + 1);
     else if (k === "ArrowUp") pick(i - per); else if (k === "ArrowDown") pick(i + per);
@@ -1196,6 +1868,183 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- shapes
+  // Insert ▸ Shape: a box or an oval in the middle of the slide, or a path drawn by clicking its
+  // points. New shapes take the style last set in the Style panel (kept in this browser).
+  // The Style panel (bar ▸ Style…) sets fill, line and the rest for every selected shape.
+  var drawing = null, shp = null, shpWant = false, shpBefore = null;
+  var STYLE = ["fill", "fillOp", "stroke", "strokeW", "strokeOp", "dash"];
+  function lastStyle() {
+    var st = null;
+    try { st = JSON.parse(localStorage.getItem("kn-shape-style") || "null"); } catch (x) {}
+    return st && typeof st === "object" ? st : { stroke: "#e53935", strokeW: 6 };
+  }
+  function remember(e) {
+    var st = {};
+    STYLE.forEach(function (k) { if (e[k] != null) st[k] = e[k]; });
+    try { localStorage.setItem("kn-shape-style", JSON.stringify(st)); } catch (x) {}
+  }
+  function styled(e, path) {
+    var st = lastStyle();
+    STYLE.forEach(function (k) { if (st[k] != null && !(path && /^fill/.test(k))) e[k] = st[k]; });
+    if (path && !e.stroke) { e.stroke = "#e53935"; e.strokeW = 6; }
+    if (!e.fill && !e.stroke) e.stroke = "#e53935";
+    return e;
+  }
+  function shapesSel() { return sel.filter(function (e) { return e.type === "shape"; }); }
+  function addShape(kind) {
+    if (!editable(cur().s)) return;
+    var e = styled({ type: "shape", shape: kind, x: W / 2 - 240, y: H / 2 - 160, w: 480, h: 320 });
+    change(function (c) { c.s.elements.push(e); });
+    sel = [e]; shpWant = true; rebuild();
+  }
+  function addPath() {
+    if (!editable(cur().s)) return;
+    sel = []; drawing = { pts: [], at: null };
+    layer.classList.add("kn-ed-drawing");
+    status("Click the path's points (Shift: straight or 45°). Double-click or Enter ends it, a click on its first point closes it. Esc: give up.");
+    draw();
+  }
+  function constrain(p, shift) {           // Shift: the line from the last point is horizontal, vertical or at 45°
+    var last = drawing && drawing.pts[drawing.pts.length - 1];
+    if (!shift || !last) return { x: Math.round(p.x), y: Math.round(p.y), k: p.k };
+    var dx = p.x - last[0], dy = p.y - last[1], a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, r = Math.hypot(dx, dy);
+    return { x: Math.round(last[0] + r * Math.cos(a)), y: Math.round(last[1] + r * Math.sin(a)), k: p.k };
+  }
+  function drawAdd(p, shift) {
+    var q = constrain(p, shift), f = drawing.pts[0];
+    if (f && drawing.pts.length > 2 && Math.hypot(q.x - f[0], q.y - f[1]) * q.k < 10) { drawEnd(true); return; }
+    drawing.pts.push([q.x, q.y]);
+    draw();
+  }
+  function drawDraft() {                   // the path so far, and the line to the pointer
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "kn-ed-draft"); svg.setAttribute("width", W); svg.setAttribute("height", H);
+    var ps = drawing.pts.concat(drawing.at && drawing.pts.length ? [[drawing.at.x, drawing.at.y]] : []);
+    var pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    pl.setAttribute("points", ps.map(function (q) { return q.join(","); }).join(" "));
+    svg.appendChild(pl); layer.appendChild(svg);
+  }
+  function drawEnd(closed) {
+    var pts = [];
+    drawing.pts.forEach(function (q) { var l = pts[pts.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > 2) pts.push(q); });   // (a double-click's clicks add the same point twice)
+    drawing = null; layer.classList.remove("kn-ed-drawing"); status("");
+    if (pts.length < 2) { draw(); return; }
+    var e = styled({ type: "shape", shape: "path" }, !closed);
+    if (closed) e.closed = true;
+    setPts(e, pts);
+    change(function (c) { c.s.elements.push(e); });
+    sel = [e]; shpWant = true; rebuild();
+  }
+  function absPts(e) { return (e.pts || []).map(function (q) { return [e.x + q[0] * e.w, e.y + q[1] * e.h]; }); }
+  function setPts(e, ap) {                 // a path from points on the slide: its frame is their bounds
+    var xs = ap.map(function (q) { return q[0]; }), ys = ap.map(function (q) { return q[1]; });
+    var x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), w = Math.max.apply(null, xs) - x0, h = Math.max.apply(null, ys) - y0;
+    if (w < 2) { x0 -= 1; w = 2; }         // a straight line across: its frame has some width all the same
+    if (h < 2) { y0 -= 1; h = 2; }
+    e.x = round(x0); e.y = round(y0); e.w = round(w); e.h = round(h);
+    e.pts = ap.map(function (q) { return [Math.round((q[0] - e.x) / e.w * 1e4) / 1e4, Math.round((q[1] - e.y) / e.h * 1e4) / 1e4]; });
+  }
+  function shpSet(fn, done) {              // every selected shape; a slider or picker moving is one undo step when let go
+    var list = shapesSel();
+    if (!list.length) return;
+    if (!shpBefore) shpBefore = snapshot();
+    list.forEach(function (e) { fn(e); place(e); });
+    if (done) { var b = shpBefore; shpBefore = null; commit(b); remember(list[0]); shpFill(); }
+  }
+  function shpSync() {                     // the panel is there while it is wanted and shapes are selected
+    var want = on && shpWant && !sorter && !typing && !drawing && shapesSel().length;
+    if (!want) { if (shp) { shp.el.remove(); shp = null; } return; }
+    if (!shp) shpMake();
+    if (!shpBefore) shpFill();
+  }
+  function shpMake() {
+    shp = { el: mk("div", "kn-ed-fmt kn-ed-shp", document.body) };
+    var head = mk("div", "kn-ed-fmt-head", shp.el);
+    shp.head = mk("span", "", head, "Shape");
+    var x = mk("button", "kn-ed-x", head, "×"); x.title = "Close (bar ▸ Style… opens it again)";
+    x.onclick = function () { shpWant = false; shpSync(); };
+    function row(label) { var r = mk("label", "", shp.el); mk("span", "", r, label); return r; }
+    function colour(r, key) {             // "None" (no fill, no line), the picker, and the deck's colours
+      var none = mk("button", "kn-ed-none", r, "None");
+      none.title = key === "fill" ? "No fill: only the line is drawn" : "No line: only the fill is drawn";
+      none.onclick = function () { none.blur(); shpSet(function (e) { delete e[key]; }, true); };
+      var c = mk("input", "", r); c.type = "color"; c.title = "Choose a colour";
+      function set(v, done) { shpSet(function (e) { e[key] = v; if (key === "stroke" && e.strokeW == null) e.strokeW = 4; }, done); }
+      c.addEventListener("input", function () { set(c.value, false); });
+      c.addEventListener("change", function () { set(c.value, true); c.blur(); });
+      return { none: none, c: c, sw: sw(key) };
+    }
+    function slider(r, key) {
+      var s = mk("input", "", r); s.type = "range"; s.min = 0; s.max = 100; s.step = 1;
+      var n = mk("span", "kn-ed-fmt-s", r);
+      function set(done) { var v = +s.value; n.textContent = v + "%"; shpSet(function (e) { if (v >= 100) delete e[key]; else e[key] = v; }, done); }
+      s.addEventListener("input", function () { set(false); });
+      s.addEventListener("change", function () { set(true); s.blur(); });
+      return { s: s, n: n };
+    }
+    function sw(key) {                     // colours this deck already uses for shapes and text
+      var box = mk("div", "kn-ed-fmt-sw", shp.el), n = {};
+      box.knKey = key;
+      deck.slides.forEach(function (y) { (y.elements || []).forEach(function (e) { [e.fill, e.stroke, e.color].forEach(function (c) { c = hex(c); if (c) n[c] = (n[c] || 0) + 1; }); }); });
+      var used = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
+      ["#000000", "#ffffff", "#e53935"].concat(used.filter(function (c) { return !/^#(000000|ffffff|e53935)$/.test(c); })).slice(0, 10).forEach(function (c) {
+        var b = mk("button", "", box); b.style.background = c; b.title = c; b.knColour = c;
+        b.onclick = function () { shpSet(function (e) { e[key] = c; if (key === "stroke" && e.strokeW == null) e.strokeW = 4; }, true); b.blur(); };
+      });
+      return box;
+    }
+    shp.fill = colour(row("Fill"), "fill");
+    shp.fillOp = slider(row("Fill opacity"), "fillOp");
+    shp.stroke = colour(row("Line"), "stroke");
+    var r = row("Line width");
+    shp.w = mk("input", "", r); shp.w.type = "number"; shp.w.min = 0.5; shp.w.max = 80; shp.w.step = 0.5;
+    mk("span", "kn-ed-fmt-s", r, "px");
+    shp.w.onchange = function () { var v = Math.max(0.5, Math.min(80, +shp.w.value || 4)); shpSet(function (e) { e.strokeW = v; }, true); };
+    shp.strokeOp = slider(row("Line opacity"), "strokeOp");
+    r = row("Line style");
+    shp.dash = mk("select", "", r);
+    [["", "Solid"], ["dash", "Dashed"], ["dot", "Dotted"]].forEach(function (o) { mk("option", "", shp.dash, o[1]).value = o[0]; });
+    shp.dash.onchange = function () { var v = shp.dash.value; shp.dash.blur(); shpSet(function (e) { if (v) e.dash = v; else delete e.dash; }, true); };
+    shp.cornerRow = r = row("Corners");
+    shp.corner = mk("input", "", r); shp.corner.type = "number"; shp.corner.min = 0; shp.corner.max = 1000; shp.corner.step = 1;
+    mk("span", "kn-ed-fmt-s", r, "px");
+    shp.corner.onchange = function () { var v = Math.max(0, +shp.corner.value || 0); shpSet(function (e) { if ((e.shape || "rect") !== "rect") return; delete e.radius; if (v) e.corner = v; else delete e.corner; }, true); };
+    shp.arrowRow = r = row("Arrowheads");
+    shp.arrow = mk("select", "", r);
+    [["", "None"], ["end", "At the end"], ["start", "At the start"], ["both", "Both ends"]].forEach(function (o) { mk("option", "", shp.arrow, o[1]).value = o[0]; });
+    shp.arrow.onchange = function () { var v = shp.arrow.value; shp.arrow.blur(); shpSet(function (e) { if (e.shape !== "path") return; if (v) e.arrow = v; else delete e.arrow; }, true); };
+    shp.closedRow = r = row("Closed");
+    shp.closed = mk("input", "", r); shp.closed.type = "checkbox";
+    shp.closed.onchange = function () { var v = shp.closed.checked; shpSet(function (e) { if (e.shape !== "path") return; if (v) e.closed = true; else delete e.closed; }, true); };
+    shp.note = mk("div", "kn-ed-fmt-note", shp.el, "Drag the path's points; double-click a point to remove it, the line to add one.");
+  }
+  function shpFill() {
+    if (!shp) return;
+    var list = shapesSel(), e = list[0];
+    if (!e) return;
+    var kinds = list.map(function (x) { return x.shape || (x.radius >= 50 ? "oval" : "rect"); });
+    shp.head.textContent = list.length > 1 ? list.length + " shapes" : { rect: "Box", oval: "Oval", path: "Path" }[kinds[0]];
+    function put(ctl, key, dflt) {         // which is chosen: None, or a colour (shown on the picker and its swatch)
+      var v = hex(e[key]);
+      ctl.none.classList.toggle("on", !v);
+      ctl.c.classList.toggle("off", !v);
+      if (document.activeElement !== ctl.c) ctl.c.value = v || dflt;
+      Array.prototype.forEach.call(ctl.sw.children, function (b) { b.classList.toggle("on", !!v && b.knColour === v); });
+    }
+    put(shp.fill, "fill", "#ffffff"); put(shp.stroke, "stroke", "#e53935");
+    [[shp.fillOp, "fillOp"], [shp.strokeOp, "strokeOp"]].forEach(function (p) { var v = e[p[1]] == null ? 100 : e[p[1]]; p[0].s.value = v; p[0].n.textContent = v + "%"; });
+    shp.fillOp.s.disabled = !e.fill;
+    shp.strokeOp.s.disabled = shp.w.disabled = shp.dash.disabled = !e.stroke;
+    if (document.activeElement !== shp.w) shp.w.value = e.strokeW == null ? 4 : e.strokeW;
+    shp.dash.value = e.dash || "";
+    shp.cornerRow.style.display = kinds.indexOf("rect") >= 0 ? "" : "none";
+    var cr = list.filter(function (x, i) { return kinds[i] === "rect"; })[0];
+    if (cr && document.activeElement !== shp.corner) shp.corner.value = cr.corner || (cr.radius ? Math.round(cr.radius / 100 * Math.min(cr.w, cr.h)) : 0);
+    var pth = list.filter(function (x) { return x.shape === "path"; })[0];
+    shp.arrowRow.style.display = shp.closedRow.style.display = shp.note.style.display = pth ? "" : "none";
+    if (pth) { shp.arrow.value = pth.arrow || ""; shp.closed.checked = !!pth.closed; }
+  }
   function addText() {
     if (!editable(cur().s)) return;
     var e;
@@ -1210,7 +2059,8 @@
   }
   // ---- images from outside: Insert ▸ Image…, a paste, or files dropped on the slide ----
   // Each file is stored in the deck's assets/ (PUT, tools/serve.py or the site) and then
-  // added at its own size, or as large as fits the slide, centred on `at` or on the slide.
+  // added to fill the slide (scaled, up or down, until it covers it; it runs off the slide in
+  // one direction), centred on the slide. Several land on top of one another.
   function pictures(list) { return Array.prototype.filter.call(list || [], function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(f.name || ""); }); }
   function measure(file) {                 // its size in pixels, which also shows that this browser can draw it
     return new Promise(function (ok, no) {
@@ -1226,30 +2076,37 @@
     var base = (m[1] || "image").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "image";
     return base + "-" + Math.random().toString(36).slice(2, 6) + "." + (ext || (m[2] || "png").toLowerCase());
   }
-  function addImages(files, at) {
+  function addImages(files) {
     files = pictures(files);
     if (!files.length) return false;
     if (sorter || !editable(cur().s)) { status("Open a slide with elements to add an image.", true); return true; }
-    if (blocked) { status("deck.json was changed on disk. Reload the page.", true); return true; }
+    if (blocked) { conflict(); return true; }
     var slide = cur().s;
     status("Adding " + (files.length > 1 ? files.length + " images…" : "the image…"));
     Promise.all(files.map(function (f) {
       return measure(f).then(function (d) {
         var name = "assets/" + assetName(f);
+        function kept() {                  // no connection: kept on this device, sent with the deck when it is back
+          return RT.store.put("file:" + name, f).then(function () {
+            RT.blobs[name] = URL.createObjectURL(f); upFiles.push(name);
+            return { src: name, w: d.w, h: d.h };
+          }, function () { throw new Error("there is no connection, and this browser could not keep the picture"); });
+        }
+        if (offline || navigator.onLine === false) return kept();
         return fetch(name, { method: "PUT", body: f, headers: csrf({ "Content-Type": f.type || "application/octet-stream" }) }).then(function (r) {
           if (r.status === 413) throw new Error((f.name || "the image") + " is too large to store (50 MB at most)");
+          if (r.status >= 502 && r.status <= 504) return kept();
           if (!r.ok) throw new Error("the server answered " + r.status);
           return { src: name, w: d.w, h: d.h };
-        });
+        }, kept);
       });
     })).then(function (got) {
       if (cur().s !== slide) { status("The slide changed before the image arrived. Add it again.", true); return; }
-      var cx = at ? at.x : W / 2, cy = at ? at.y : H / 2, added = [];
+      var added = [];
       change(function (c) {
-        got.forEach(function (g, i) {
-          var k = Math.min(1, W / g.w, H / g.h), w = Math.round(g.w * k), h = Math.round(g.h * k);
-          var x = Math.max(0, Math.min(W - w, Math.round(cx - w / 2) + 24 * i)), y = Math.max(0, Math.min(H - h, Math.round(cy - h / 2) + 24 * i));   // whole on the slide
-          var e = { type: "image", src: g.src, x: x, y: y, w: w, h: h };
+        got.forEach(function (g) {
+          var k = Math.max(W / g.w, H / g.h), w = Math.round(g.w * k), h = Math.round(g.h * k);   // covers the slide
+          var e = { type: "image", src: g.src, x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w: w, h: h };
           c.s.elements.push(e); added.push(e);
         });
       });
@@ -1280,6 +2137,13 @@
     menuClose();
     if (using && ev.key === "Escape") { ev.preventDefault(); use(null); return; }
     var cmd = ev.metaKey || ev.ctrlKey, k = ev.key, done = true, step = ev.shiftKey ? 10 : 1;
+    if (drawing && !cmd) {                 // drawing a path: Enter ends it, Esc gives it up, Delete takes back a point
+      if (k === "Enter") drawEnd(false);
+      else if (k === "Escape") { drawing = null; layer.classList.remove("kn-ed-drawing"); status(""); draw(); }
+      else if (k === "Backspace" || k === "Delete") { drawing.pts.pop(); draw(); }
+      ev.preventDefault(); ev.stopPropagation();
+      return;
+    }
     if (cropping && !cmd) {                // crop mode: arrows slide the picture, Enter or Esc finishes
       var a = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k];
       if (a) { change(function () { slide(a[0], a[1]); }); draw(); }
@@ -1291,8 +2155,12 @@
     else if (cmd && (k === "c" || k === "x" || k === "v")) done = false;      // the copy / cut / paste events below
     else if (cmd && k === "d") paste(copy());
     else if (sorter) done = sKey(ev, cmd, k);
+    else if (cmd && ev.shiftKey && (k === "a" || k === "A")) { sel = []; draw(); }     // deselect all (as Esc)
     else if (cmd && k === "a") { sel = cur().s.elements.slice(); draw(); }
     else if (cmd && ev.altKey && ev.code === "KeyG") { if (ev.shiftKey) ungroup(); else group(); }
+    else if (ev.altKey && !cmd && sel.length && /^Arrow/.test(k)) {        // Alt-arrow: a copy, nudged (Shift: by 10)
+      if (!ev.repeat) nudgeCopy(k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0, k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0);
+    }
     else if (cmd || ev.altKey) done = false;
     else if (k === "e" || k === "E") toggle();
     else if (k === "s" || k === "S") openSorter(true);
@@ -1352,7 +2220,11 @@
     ]; });
     menu("Insert", "Add to the slide", function () { return [
       ["Text box", "", addText, !sorter && editable(cur().s)],
-      ["Image…", "", pickImage, !sorter && editable(cur().s)]
+      ["Image…", "", pickImage, !sorter && editable(cur().s)],
+      null,
+      ["Shape: box", "", function () { addShape("rect"); }, !sorter && editable(cur().s)],
+      ["Shape: oval", "", function () { addShape("oval"); }, !sorter && editable(cur().s)],
+      ["Shape: path (click points)", "", addPath, !sorter && editable(cur().s)]
     ]; });
     menu("Arrange", "Stacking order and groups", function () {
       var us = units(sel), grouped = sel.some(function (e) { return e.group; });
@@ -1386,12 +2258,24 @@
     bar.crop = mk("button", "", bar.tools, "Crop");
     bar.crop.title = "Mask the image: drag the handles over it, drag inside to slide it. Double-click an image does the same.";
     bar.crop.onclick = function () { crop(cropping ? null : sel[0]); bar.crop.blur(); };
+    bar.style = mk("button", "", bar.tools, "Style…");
+    bar.style.title = "Fill, line, transparency, corners and arrowheads of the selected shapes";
+    bar.style.onclick = function () { shpWant = !shp; shpSync(); bar.style.blur(); };
+    bar.text = mk("button", "", bar.tools, "Text…");
+    bar.text.title = "Font, size, bold and italic, colour, alignment, background and glow of the selected text";
+    bar.text.addEventListener("mousedown", function (ev) { ev.preventDefault(); });   // the text being typed keeps its selection
+    bar.text.onclick = function () { txtWant = !txt; txtSync(); bar.text.blur(); };
     bar.live = mk("span", "kn-ed-livebar", bar.el);
     bar.status = mk("span", "kn-ed-status", bar.el);
     button("Done", "Back to presenting  E", toggle).className = "kn-ed-done";
     document.addEventListener("keydown", key, true);
     document.addEventListener("pointerdown", function (ev) {
-      if (typing && !typing.node.contains(ev.target)) finish();
+      if (typing && txt && txt.el.contains(ev.target)) {       // the Text panel: the words selected are remembered before the click takes the selection away
+        var gs = getSelection(), g0 = gs.rangeCount ? gs.getRangeAt(0) : null;
+        if (g0 && typing.body.contains(g0.commonAncestorContainer)) typing.range = g0.collapsed ? null : g0.cloneRange();
+      } else if (typing && bar.text.contains(ev.target)) {
+        /* opening the panel while typing goes on */
+      } else if (typing && !typing.node.contains(ev.target)) finish();
       if (using && !bar.el.contains(ev.target)) use(null);
       if (menuOpen && !menuOpen.el.contains(ev.target) && !menuOpen.btn.contains(ev.target)) menuClose();
     }, true);
@@ -1415,11 +2299,10 @@
     });
     function hasFiles(ev) { return on && ev.dataTransfer && Array.prototype.indexOf.call(ev.dataTransfer.types || [], "Files") >= 0; }
     document.addEventListener("dragover", function (ev) { if (hasFiles(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; } });
-    document.addEventListener("drop", function (ev) {        // image files dropped on the slide land where they are dropped
+    document.addEventListener("drop", function (ev) {        // image files dropped on the slide fill it, like any added picture
       if (!hasFiles(ev)) return;
       ev.preventDefault();
-      var p = point(ev), inside = p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
-      if (!addImages(ev.dataTransfer.files, inside ? p : null)) status("Only images can be dropped on a slide.", true);
+      if (!addImages(ev.dataTransfer.files)) status("Only images can be dropped on a slide.", true);
     });
     window.addEventListener("message", function (ev) {       // the answer to Capture step
       var d = ev.data;
@@ -1429,7 +2312,10 @@
     Reveal.on("slidechanged", function () { if (on) { fmtFill(); if (bp) { bpRow = -1; RT.editClick = null; RT.apply(cur().sec, {}); bpFill(); } } });
     Reveal.on("slidechanged", function () { bpAsk(null); if (on && !sorter) { finish(); cropping = null; liveFor = null; sel = []; prepare(); draw(); } });
     window.addEventListener("resize", function () { if (on) setTimeout(draw, 50); });
-    window.addEventListener("beforeunload", function () { if (timer) { clearTimeout(timer); save(); } });
+    window.addEventListener("beforeunload", function (ev) {
+      if (timer) save();
+      if (pending && (blocked || failed) && !(held && !timer && !saving && held === dump())) { ev.preventDefault(); ev.returnValue = ""; }     // the browser asks before leaving, unless this device has it all
+    });
   }
   function toggle() {
     if (!layer) setup();
@@ -1442,14 +2328,42 @@
     RT.paint();
     document.body.classList.toggle("kn-editing", on);
     Reveal.layout();                       // the stage sits below the bar while editing
-    Reveal.configure({ keyboard: on ? false : { 75: null } });
+    Reveal.configure({ keyboard: on ? false : RT.keys || { 75: null } });
     sel = [];
     liveFor = null;
-    if (on) { prepare(); draw(); status(blocked ? "deck.json was changed on disk. Reload the page." : "", blocked); }
+    if (drawing) { drawing = null; layer.classList.remove("kn-ed-drawing"); }
+    shpSync(); txtSync();
+    if (on) {
+      prepare(); draw(); status(blocked || failed ? "Not saved" : "", blocked || !!failed);
+      if (navigator.onLine === false || offline) { offline = true; offNote(); }
+    }
     else {
       var fr = cur().sec.querySelector("iframe.kn-live");       // back to the step the talk is at
       if (fr && RT.liveLoaded) RT.liveLoaded(fr);
-      layer.remove(); if (timer) { clearTimeout(timer); save(); } }
+      layer.remove(); if (timer) save(); }
   }
-  toggle();
+  // The presenter window's notes (lib/present.js, through RT.note in deck.js): one undo step, saved as any change.
+  RT.noteIn = function (s, text) {
+    var i = deck.slides.indexOf(s);
+    if (i < 0) return;
+    var before = { i: i, json: JSON.stringify(s) };
+    if (text) s.notes = text; else delete s.notes;
+    if (JSON.stringify(s) === before.json) return;
+    mine(s);
+    undo.push(before); redo = [];
+    touch();
+  };
+  (RT.noteQ || []).splice(0).forEach(function (q) { RT.noteIn(q[0], q[1]); });
+  if (RT.quiet) {                          // loaded by deck.js to send changes kept on this device, or for a note: not opened
+    var forNote = RT.quiet === "notes";
+    RT.quiet = false;
+    document.addEventListener("keydown", function first(ev) {
+      if (layer || ev.metaKey || ev.ctrlKey || ev.altKey || (ev.key !== "e" && ev.key !== "E") || /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
+      document.removeEventListener("keydown", first);
+      toggle();
+    });
+    if (forNote) { /* its change is already on its way (touch) */ }
+    else if (RT.unsentStale) { offNote(); blocked = true; conflict(); }
+    else { offNote(); setTimeout(save, 1500); }
+  } else toggle();
 })();

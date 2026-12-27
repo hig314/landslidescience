@@ -85,9 +85,11 @@ SOURCES = {
             'layers': {
                 'points':   {'id': 0, 'geom': 'POINT',      'label': 'Landslide points'},
                 'deposits': {'id': 4, 'geom': 'MULTIPOLYGON', 'label': 'Deposits'},
-                'flanks':   {'id': 3, 'geom': 'MULTIPOLYGON', 'label': 'Flanks'},
-                'scarps':   {'id': 1, 'geom': 'MULTILINESTRING', 'label': 'Scarps'},
-                'toes':     {'id': 2, 'geom': 'MULTILINESTRING', 'label': 'Toes'},
+                # Parts of landslides the points already mark, with no type of
+                # their own: not drawn in the zoomed-out overview.
+                'flanks':   {'id': 3, 'geom': 'MULTIPOLYGON', 'label': 'Flanks', 'overview': False},
+                'scarps':   {'id': 1, 'geom': 'MULTILINESTRING', 'label': 'Scarps', 'overview': False},
+                'toes':     {'id': 2, 'geom': 'MULTILINESTRING', 'label': 'Toes', 'overview': False},
             },
         },
         # Their own identifier, kept so a refetch updates rather than duplicates
@@ -95,6 +97,12 @@ SOURCES = {
         'id_field': 'points_id',
         'name_field': 'name',
         'primary_layer': 'points',
+        # See SYMBOL KINDS. Their movement type says catastrophic for the
+        # avalanche, fall and flow families; nothing of theirs says creeping,
+        # and most records are "S: landslide, undifferentiated", so the rest
+        # stay grey. Flanks, scarps and toes carry no type at all.
+        'symbol': {'family': {'RA': 'cat', 'FALL': 'cat', 'FLOW': 'cat'},
+                   'default': 'other'},
         # See PROMOTION RULES below.
         # The explorer (switching the Inventory tab to this source); see EXPLORE.
         'explore': {
@@ -190,6 +198,16 @@ SOURCES = {
         'id_field': 'LS_ID',
         'name_field': 'Name',
         'primary_layer': 'points',
+        # See SYMBOL KINDS. Their InSAR flag is deformation somebody measured
+        # (subtle, as Schaefer's outlines are), whatever the type. Without it,
+        # their two slope-deformation types are creep known from the ground's
+        # form; avalanches, falls and flows are catastrophic. Rock slides,
+        # earth slides and permafrost types could be either, so they stay grey.
+        'symbol': {'when': [{'field': 'deformation_insar_data', 'in': ['yes'],
+                             'kind': 'subtle'}],
+                   'family': {'SD': 'geomorph', 'RA': 'cat', 'FALL': 'cat',
+                              'FLOW': 'cat'},
+                   'default': 'other'},
         'explore': {
             'layer': 'points',
             'name_fields': ['name'],
@@ -261,7 +279,239 @@ SOURCES = {
             'noted_by': 'Marc-Andre Brideau',
         },
     },
+    'usgs_schaefer2026': {
+        'title': 'Deforming bedrock landslides in southern Alaska (PSInSAR, 2019–2021)',
+        'short': 'USGS Schaefer 2026',
+        'citation': ('Schaefer, L.N., Staley, D.M., Kim, J., Barnhart, K.R., and Lu, Z., '
+                     '2026, Supporting data for "Environmental drivers of deforming '
+                     'bedrock landslides in southern Alaska": U.S. Geological Survey '
+                     'data release.'),
+        'url': 'https://doi.org/10.5066/P1B64SZT',
+        # The paper: npj Natural Hazards 3, 90, doi:10.1038/s44304-026-00296-3.
+        'licence': ('CC0 1.0 (public domain). Cite the data release and Schaefer '
+                    'and others (2026), npj Natural Hazards, '
+                    'doi:10.1038/s44304-026-00296-3.'),
+        # Every record is deformation seen in InSAR: the "subtle" kind, a hard
+        # yellow outline over a dark casing (Hig, 2026-11-25; since 2026-12-15
+        # the look belongs to the kind, see SYMBOL KINDS, not to this source).
+        'colour': '#ffd000',
+        'symbol': {'default': 'subtle'},
+        'fetch': {
+            # A zipped shapefile on ScienceBase (item 684afb2cd4be020b699d9944).
+            # The URL names one file version; a revised release is a new URL.
+            'kind': 'zip_shp',
+            'layers': {
+                'landslides': {
+                    'geom': 'MULTIPOLYGON',
+                    'label': 'Landslide outlines',
+                    'url': ('https://www.sciencebase.gov/catalog/file/get/'
+                            '684afb2cd4be020b699d9944?f=__disk__9a%2Fc9%2F74%2F'
+                            '9ac974976ec3e8ae2fe930e8ff9e39cb63ff940b'),
+                    'expect': 239,
+                    # A shapefile has no display aliases; these are short forms
+                    # of their data dictionary (AK_landslides_DataDictionary.csv)
+                    # and become the column comments the popup shows.
+                    'labels': {
+                        'slide_code': 'Landslide id',
+                        'vol_s': 'Volume, smaller scenario (m³)',
+                        'vol_l': 'Volume, larger scenario (m³)',
+                        'hmax_s': 'Maximum height, smaller scenario (m)',
+                        'hmax_l': 'Maximum height, larger scenario (m)',
+                        'hmean_s': 'Mean height, smaller scenario (m)',
+                        'hmean_l': 'Mean height, larger scenario (m)',
+                        'point_cnt': 'PSInSAR points in outline',
+                        'path_list': 'Sentinel-1 paths',
+                        'avg_los': 'Average line-of-sight rate (mm/yr)',
+                        'peak_los': 'Peak line-of-sight rate (mm/yr)',
+                        'latitude': 'Centroid latitude',
+                        'longitude': 'Centroid longitude',
+                        'name': 'Name',
+                        'citation': 'Citation (if previously identified)',
+                        'con_pre': 'Confidence in presence (A high, B moderate, C low)',
+                        'con_del': 'Confidence in outline (A high, B moderate, C low)',
+                        'shape_area': 'Area (m²)',
+                        'fall_line': 'Fall-line aspect (°)',
+                        'elevat_hs': 'Headscarp top elevation (m)',
+                        'slope_avg': 'Mean slope (°)',
+                        'slope_max': 'Maximum slope (°)',
+                        'geol_code': 'Geology unit (Wilson and others, 2015)',
+                        'dist_fault': 'Distance to Quaternary fault (km)',
+                        'dist_glac': 'Distance to glacier (km)',
+                        'nlcd_cat': 'Land cover (NLCD)',
+                        'perm_cat': 'Permafrost (Jorgenson and others, 2008)',
+                        'sus_cat': 'Deep-seated susceptibility class (DGGS 2025)',
+                        'ppt_avg': 'Mean annual precipitation, 1981–2010 (mm)',
+                        'temp_avg': 'Mean annual air temperature, 1981–2010 (°C)',
+                        'magt_2026': 'Mean annual ground temperature 2026, RCP4.5 (°C)',
+                        'magt_2036': 'Mean annual ground temperature 2036, RCP4.5 (°C)',
+                        'magt_2076': 'Mean annual ground temperature 2076, RCP4.5 (°C)',
+                    },
+                },
+            },
+        },
+        'id_field': 'slide_code',
+        'name_field': 'name',
+        'primary_layer': 'landslides',
+        'promote': {
+            'noted_in': ('Noted in the inventory of deforming bedrock landslides in '
+                         'southern Alaska (Schaefer and others, 2026, U.S. Geological '
+                         'Survey data release), doi:10.5066/P1B64SZT'),
+            # Their ids are bare numbers 1-239; "as landslide 55" reads better.
+            'id_prefix': 'landslide ',
+            # 56 of 239 were previously identified: their name and the citation
+            # (cut at 254 characters by the shapefile format) travel verbatim.
+            'details': [
+                {'label': 'Their name', 'field': 'name', 'skip': r'(?i)^unnamed$'},
+                {'label': 'Their citation', 'field': 'citation'},
+                {'label': 'Their confidence', 'format': 'schaefer_conf'},
+                {'label': 'Their PSInSAR rate', 'format': 'schaefer_los'},
+            ],
+            # Where they cite the landslide's first identification, its first
+            # author noticed it; otherwise Schaefer's team did.
+            'noted_by_from': 'citation',
+            'noted_by': 'Lauren Schaefer',
+            # Every record is a landslide they saw deforming in PSInSAR, so a
+            # record promoted from or linked to one shows InSAR deformation
+            # (Hig, 2026-11-24). Filed under insar_other for now: the per-study
+            # InSAR columns need rethinking as InSAR inventories multiply (see
+            # docs/STATE.md, Open threads).
+            'set': {'insar_other': True},
+        },
+    },
+    'usgs_belair2026': {
+        'title': 'Large slope instabilities, central and eastern Prince William Sound',
+        'short': 'USGS Belair 2026',
+        'citation': ('Belair, G.M., Lahusen, S.R., Higman, B., and Staley, D.M., 2026, '
+                     'Inventory of large slope instabilities, central and eastern '
+                     'Prince William Sound, Alaska: U.S. Geological Survey data '
+                     'release, https://doi.org/10.5066/P13FCEHC.'),
+        'url': 'https://doi.org/10.5066/P13FCEHC',
+        'licence': 'CC0 1.0 (public domain). Cite the data release.',
+        # Mapped by hand from scarps, cracks and other signs in the ground's
+        # form: the "geomorph" kind, a green outline (Hig, 2026-12-15).
+        'colour': '#3fbf4f',
+        'symbol': {'default': 'geomorph'},
+        'fetch': {
+            # One zip on ScienceBase (item 68631789d4be025653d31f05) holding two
+            # shapefiles in NAD83 / UTM 6N; `shp` names the one a layer reads.
+            'kind': 'zip_shp',
+            'layers': {
+                'instabilities': {
+                    'geom': 'MULTIPOLYGON',
+                    'label': 'Instability outlines',
+                    'url': ('https://www.sciencebase.gov/catalog/file/get/'
+                            '68631789d4be025653d31f05?f=__disk__c7%2F98%2F50%2F'
+                            'c798503c15a615d14eed9c60989ca003dfe99104'),
+                    'shp': 'cepws_instabilities.shp',
+                    'expect': 206,
+                    # Short forms of the field definitions on the release page;
+                    # the shapefile cuts the names at ten characters.
+                    'labels': {
+                        'unique_id': 'Instability id',
+                        'name': 'Name',
+                        'morph_type': 'Morphological type',
+                        'ls_feature': 'Landslide features',
+                        'ext_reason': 'Basis for the outline',
+                        'conf_delin': 'Confidence in the outline',
+                        'conf_defor': 'Confidence that it is deforming ground',
+                        'hist_defor': 'Evidence of active deformation',
+                        'descriptio': 'Description',
+                        'notes': 'Notes',
+                        'image_link': 'Image link',
+                        'prior_work': 'Prior work',
+                        'noted_by': 'Noted by',
+                        'utm_y': 'Centroid northing, UTM 6N (m)',
+                        'utm_x': 'Centroid easting, UTM 6N (m)',
+                        'shape_leng': 'Perimeter (m)',
+                        'shape_area': 'Area (m²)',
+                    },
+                },
+                # Where they looked. Drawn as a plain line that takes no clicks
+                # (`context`): it is not a record, and a clickable fill would
+                # answer every click in the Sound.
+                'studyarea': {
+                    'geom': 'MULTIPOLYGON',
+                    'label': 'Study area',
+                    'url': ('https://www.sciencebase.gov/catalog/file/get/'
+                            '68631789d4be025653d31f05?f=__disk__c7%2F98%2F50%2F'
+                            'c798503c15a615d14eed9c60989ca003dfe99104'),
+                    'shp': 'cepws_studyarea.shp',
+                    'expect': 1,
+                    'context': True,
+                    'labels': {'shape_leng': 'Perimeter (m)', 'shape_area': 'Area (m²)'},
+                },
+            },
+        },
+        'id_field': 'unique_id',
+        'name_field': 'name',
+        'primary_layer': 'instabilities',
+        'promote': {
+            'noted_in': ('Noted in the inventory of large slope instabilities in '
+                         'central and eastern Prince William Sound (Belair and '
+                         'others, 2026, U.S. Geological Survey data release), '
+                         'doi:10.5066/P13FCEHC'),
+            'id_prefix': 'instability ',
+            'details': [
+                {'label': 'Their name', 'field': 'name'},
+                {'label': 'Their description', 'field': 'descriptio', 'quote': True},
+                {'label': 'Their evidence of active deformation', 'field': 'hist_defor'},
+                {'label': 'Their prior work', 'field': 'prior_work', 'skip': r'(?i)^none$'},
+            ],
+            # They name who noticed each one; that goes across as written.
+            'noted_by_field': 'noted_by',
+        },
+    },
 }
+
+
+# ---------------------------------------------------------------------------
+# SYMBOL KINDS (Hig, 2026-12-15)
+#
+# Outside inventories are drawn in OUR colour language instead of a colour per
+# dataset; which dataset a feature belongs to is found by switching it off and
+# on. The kinds, and what each looks like, are in ls_colors.js (EXT_KINDS):
+#
+#   obvious   red      creep seen plainly in imagery
+#   subtle    yellow   deformation that took an instrument to see (InSAR)
+#   geomorph  green    known only from signs in the ground's form
+#   cat       blue     a catastrophic landslide
+#   other     grey     their record does not say which
+#
+# This is the one piece of interpretation on the mirror, it changes no stored
+# value, and it is a rule per source (`symbol`) read here and nowhere else:
+#   when     [{field, in: [lower-case values], kind}], first match wins
+#   family   {process family -> kind}, by the source's explore type field
+#   default  the kind when nothing else matched
+# The kind travels to the map as the `_kind` property (a leading underscore
+# cannot collide with a publisher column, and the popup skips it).
+# ---------------------------------------------------------------------------
+KINDS = ('obvious', 'subtle', 'geomorph', 'cat', 'other')
+
+
+def symbol_kind(sid, props):
+    sym = SOURCES[sid].get('symbol') or {}
+    for rule in sym.get('when', ()):
+        v = props.get(rule['field'])
+        if v is not None and str(v).strip().lower() in rule['in']:
+            return rule['kind']
+    fam = sym.get('family')
+    if fam:
+        tf = (SOURCES[sid].get('explore') or {}).get('type_field')
+        v = props.get(tf) if tf else None
+        if v is not None:
+            k = fam.get(family_of(sid, v))
+            if k:
+                return k
+    return sym.get('default', 'other')
+
+
+def symbol_kinds(sid):
+    """Every kind a source's rule can produce, in KINDS order (the layer
+    list's swatches)."""
+    sym = SOURCES[sid].get('symbol') or {}
+    got = {r['kind'] for r in sym.get('when', ())} | set((sym.get('family') or {}).values())
+    got.add(sym.get('default', 'other'))
+    return [k for k in KINDS if k in got]
 
 
 # ---------------------------------------------------------------------------
@@ -291,9 +541,26 @@ SOURCES = {
 #                  somebody else noticed it, and crediting the promoter would
 #                  quietly overwrite that. A source with a compiler of record
 #                  names them (Canada does); most cannot, and a blank is then
-#                  the honest answer. On a LINK to an existing record, noted_by
-#                  is only filled when blank: the record already says who
-#                  noticed it, possibly independently of the source.
+#                  the honest answer. A source may name a field of theirs
+#                  that cites where the landslide was first identified
+#                  (`noted_by_from`); its first author is then credited
+#                  instead (Hig, 2026-11-24). On a LINK to an existing record,
+#                  noted_by is only filled when blank: the record already says
+#                  who noticed it, possibly independently of the source.
+#
+#   set            column -> value written on promotion AND on link, e.g.
+#                  Schaefer 2026's insar_other = True. Only ever raises a
+#                  boolean to True (an existing True is not touched, a False is
+#                  overridden by their positive observation); the rule cascade
+#                  then runs, since these columns feed derived rules
+#                  (insar_other -> insar_creep -> creep behaviour, class).
+#                  Unlinking does NOT undo it: the earlier value is not kept.
+#
+#   links          one row per (our record, their source, their id) in
+#                  landslide_external_links: a record may derive from several
+#                  outside records (Hig, 2026-11-24), each with its own
+#                  sentence. Replaced the external_source / external_id
+#                  columns, which held one and are no longer read or written.
 #
 # `owner` is left alone on purpose. It means who is responsible for the record
 # HERE, which really is the editor who promoted it.
@@ -319,7 +586,37 @@ def _dggs_source(row):
     return f'{m} ({d})'
 
 
-_DETAIL_FORMATS = {'dggs_source': _dggs_source}
+_CONF = {'A': 'high', 'B': 'moderate', 'C': 'low'}
+
+
+def _schaefer_conf(row):
+    """Their A/B/C ratings, spelled out from their data dictionary."""
+    p, d = (str(row.get('con_pre') or '').strip(), str(row.get('con_del') or '').strip())
+    out = []
+    if p:
+        out.append(f'presence {p}' + (f' ({_CONF[p]})' if p in _CONF else ''))
+    if d:
+        out.append(f'outline {d}' + (f' ({_CONF[d]})' if d in _CONF else ''))
+    return ', '.join(out)
+
+
+def _schaefer_los(row):
+    """Their line-of-sight rates, Sentinel-1 2019-2021 (mm/yr, as published)."""
+    a, k = row.get('avg_los'), row.get('peak_los')
+    if a is None and k is None:
+        return ''
+    bits = []
+    if a is not None:
+        bits.append(f'average {float(a):.1f}')
+    if k is not None:
+        bits.append(f'peak {float(k):.1f}')
+    path = str(row.get('path_list') or '').strip()
+    return (', '.join(bits) + ' mm/yr line of sight, Sentinel-1 2019–2021'
+            + (f', path {path}' if path else ''))
+
+
+_DETAIL_FORMATS = {'dggs_source': _dggs_source, 'schaefer_conf': _schaefer_conf,
+                   'schaefer_los': _schaefer_los}
 
 
 def _rules(sid):
@@ -342,7 +639,7 @@ def promotion_text(sid, ext_id, row):
             note = r['id_note'].format(**{k: ('' if v is None else v) for k, v in row.items()})
         except (KeyError, IndexError):
             note = ''
-    out = [f'{_lead(sid)}, as {ext_id}{note}.']
+    out = [f'{_lead(sid)}, as {r.get("id_prefix", "")}{ext_id}{note}.']
     for d in r.get('details') or []:
         if 'format' in d:
             v = _DETAIL_FORMATS[d['format']](row)
@@ -357,36 +654,105 @@ def promotion_text(sid, ext_id, row):
     return ' '.join(out)
 
 
-def _text_patterns(sid):
-    """Regexes for every wording of this source's sentence we have ever
-    written: the current form with any id and details, then the legacy ones."""
-    s, r = _rules(sid)
+def _id_pattern(sid, ext_id=None):
+    """The current wording's regex, for one id or (ext_id None) any id."""
+    _, r = _rules(sid)
     labels = '|'.join(re.escape(d['label']) for d in r.get('details') or [])
-    # The id and any id_note hold no full stop or opening quote.
-    cur = re.escape(_lead(sid)) + r', as [^.\u201c]+?\.'
+    if ext_id is None:
+        idp = r'[^.“]+?'                       # ids and id_notes hold neither
+    else:
+        idp = re.escape(r.get('id_prefix', '') + str(ext_id)) + r'(?: \([^.)“]*\))?'
+    p = re.escape(_lead(sid)) + r', as ' + idp + r'\.'
     if labels:
-        cur += rf'(?: (?:{labels}): “[^”]*”\.)*'
-    pats = [cur]
-    for old in list(r.get('legacy') or []) + [f"Noted in {s.get('title', sid)}."]:
-        pats.append(re.escape(old))
-    return [re.compile(p) for p in pats]
+        p += rf'(?: (?:{labels}): “[^”]*”\.)*'
+    return re.compile(p)
 
 
-def merge_promotion_text(sid, existing, new):
-    """`existing` ongoing_work with this source's sentence replaced by `new`
-    (first wording found), or `new` put in front when there is none."""
+def _legacy_patterns(sid):
+    """Earlier, id-less wordings (see the source's `legacy`)."""
+    s, r = _rules(sid)
+    return [re.compile(re.escape(old))
+            for old in list(r.get('legacy') or []) + [f"Noted in {s.get('title', sid)}."]]
+
+
+def _text_patterns(sid):
+    """Every wording of this source's sentence, any id (backfill detection)."""
+    return [_id_pattern(sid)] + _legacy_patterns(sid)
+
+
+def merge_promotion_text(sid, ext_id, existing, new):
+    """`existing` ongoing_work with the sentence for THIS record of theirs
+    replaced by `new`; else an id-less legacy sentence of this source replaced
+    (it was written for the one link a record could have then); else `new` put
+    in front. Sentences for other links -- another source, or another record
+    in the same source -- are left alone: a record of ours may derive from
+    several (Hig, 2026-11-24)."""
     existing = (existing or '').strip()
-    for pat in _text_patterns(sid):
+    for pat in [_id_pattern(sid, ext_id)] + _legacy_patterns(sid):
         if pat.search(existing):
             return pat.sub(lambda _m: new, existing, count=1)
     return f'{new} {existing}'.strip()
 
 
-def promote_values(sid):
-    """noted_by for a NEW promoted record: the source's compiler of record, or
-    None = CLEAR the column (the draw commit filled it with the promoter)."""
+def remove_promotion_text(sid, ext_id, existing):
+    """`existing` with the sentence for this record of theirs taken out."""
+    out = _id_pattern(sid, ext_id).sub('', existing or '', count=1)
+    return re.sub(r'\s{2,}', ' ', out).strip()
+
+
+# -- noted_by ---------------------------------------------------------------
+_AUTH_USGS = re.compile(r"^\s*([A-Z][\w'\-]+(?: [A-Z][\w'\-]+)?),\s*((?:[A-Z]\.\s*-?)+)")
+_AUTH_INIT = re.compile(r"^\s*([A-Z][\w'\-]+)\s+([A-Z]{1,3})\b")
+
+
+def _first_author(cur, citation):
+    """The first author of a citation, as a noted_by value. If someone with
+    that surname and first initial is already credited somewhere in noted_by,
+    their name is reused as written there ("Bretwood Higman", not "B.
+    Higman"), so one person stays one value in the filters. Otherwise
+    "C.P. Hults". None when the citation does not open with an author (an
+    agency, say), and the source's own rule then applies."""
+    c = ' '.join(str(citation or '').split())
+    m = _AUTH_USGS.match(c)
+    if m:
+        surname, initials = m.group(1), re.sub(r'\s+', '', m.group(2))
+    else:
+        m = _AUTH_INIT.match(c)
+        if not m:
+            return None
+        surname, initials = m.group(1), '.'.join(m.group(2)) + '.'
+    first = initials[:1].upper()
+    cur.execute("""
+        SELECT noted_by, count(*) FROM landslides
+         WHERE lower(noted_by) LIKE %s
+         GROUP BY 1 ORDER BY 2 DESC
+    """, ('%' + surname.lower(),))
+    for name, _n in cur.fetchall():
+        parts = (name or '').replace('.', ' ').split()
+        if len(parts) >= 2 and parts[-1].lower() == surname.lower() \
+                and parts[0][:1].upper() == first:
+            return name
+    return f'{initials} {surname}'
+
+
+def noted_by_for(cur, sid, row):
+    """noted_by for a record promoted from `row`: the source's `noted_by_from`
+    field's first author where they cite where the landslide was first
+    identified (Hig, 2026-11-24: "If the original source is noted, let's use
+    that"), else the source's `noted_by` (its compiler of record), else None,
+    which CLEARS the column the draw commit filled with the promoter."""
     _, r = _rules(sid)
-    return {'noted_by': r.get('noted_by')}
+    # A source that names who noticed each record (Belair 2026) is taken at
+    # its word, as written.
+    nf = r.get('noted_by_field')
+    if nf and str(row.get(nf) or '').strip():
+        return str(row.get(nf)).strip()
+    f = r.get('noted_by_from')
+    if f and row.get(f):
+        who = _first_author(cur, row.get(f))
+        if who:
+            return who
+    return r.get('noted_by')
 
 
 class PromotionError(Exception):
@@ -398,8 +764,8 @@ class PromotionError(Exception):
 def mirrored_row(cur, sid, layer, ext_id):
     """Their record as {column: value}, by THEIR id. None if the mirror has no
     such id, which is how a hand-typed or wrong id is caught before it is
-    stamped onto our record (three DGGS promotions carried the mirror's
-    OBJECTID instead of their points_id until 2026-11-24)."""
+    linked to our record (three DGGS promotions carried the mirror's OBJECTID
+    instead of their points_id until 2026-11-24)."""
     t = table_name(sid, layer)
     cur.execute('SELECT to_regclass(%s)', (t,))
     if not cur.fetchone()[0]:
@@ -413,36 +779,96 @@ def mirrored_row(cur, sid, layer, ext_id):
     return row
 
 
-def apply_promotion(cur, ls_id, sid, layer, ext_id, *, fresh):
-    """Stamp provenance and write the rule fields onto landslide `ls_id`, in
-    the caller's transaction. `fresh` = the record was just drawn for this
-    promotion (noted_by is overwritten); otherwise it is an existing record
-    being linked (noted_by only filled when blank). Returns what changed."""
+LINKS = 'landslide_external_links'
+
+
+def links_ready(cur):
+    cur.execute('SELECT to_regclass(%s)', (LINKS,))
+    return bool(cur.fetchone()[0])
+
+
+def links_of(cur, ls_id):
+    """[(source, ext_id), ...] for one landslide, oldest first."""
+    cur.execute(f'SELECT source, ext_id FROM {LINKS} WHERE landslide_id = %s '
+                f'ORDER BY linked_at, source, ext_id', (ls_id,))
+    return [tuple(r) for r in cur.fetchall()]
+
+
+def apply_promotion(cur, ls_id, sid, layer, ext_id, *, fresh, who=None):
+    """Link landslide `ls_id` to their record and write the rule fields, in the
+    caller's transaction. `fresh` = the record was just drawn for this
+    promotion (noted_by is overwritten); otherwise an existing record is being
+    linked (noted_by only filled when blank). Links already on the record stay:
+    each has its own sentence in ongoing_work. Returns what changed."""
     if sid not in SOURCES or layer not in SOURCES[sid]['fetch']['layers']:
         raise PromotionError('unknown source or layer', 404)
+    if not links_ready(cur):
+        raise PromotionError('links table missing: run manage.py migrate_external_links', 503)
     row = mirrored_row(cur, sid, layer, ext_id)
     if row is None:
         raise PromotionError(f'{SOURCES[sid]["short"]} has no record {ext_id} in {layer}', 404)
-    cur.execute('SELECT unique_name, ongoing_work, noted_by, external_source, external_id '
-                'FROM landslides WHERE id = %s FOR UPDATE', (ls_id,))
+    cur.execute('SELECT unique_name, ongoing_work, noted_by FROM landslides '
+                'WHERE id = %s FOR UPDATE', (ls_id,))
     cur_row = cur.fetchone()
     if cur_row is None:
         raise PromotionError(f'no landslide {ls_id}', 404)
-    name, ow, nb, old_sid, old_eid = cur_row
-    new_ow = merge_promotion_text(sid, ow, promotion_text(sid, ext_id, row))
-    rule_nb = promote_values(sid)['noted_by']
-    if fresh:
-        new_nb = rule_nb
-    else:
-        new_nb = nb if (nb or '').strip() else rule_nb
-    cur.execute('UPDATE landslides SET external_source = %s, external_id = %s, '
-                'ongoing_work = %s, noted_by = %s, updated_at = NOW() WHERE id = %s',
-                (sid, str(ext_id), new_ow, new_nb, ls_id))
+    name, ow, nb = cur_row
+    before = links_of(cur, ls_id)
+    new_ow = merge_promotion_text(sid, ext_id, ow, promotion_text(sid, ext_id, row))
+    rule_nb = noted_by_for(cur, sid, row)
+    new_nb = rule_nb if fresh else (nb if (nb or '').strip() else rule_nb)
+    cur.execute('UPDATE landslides SET ongoing_work = %s, noted_by = %s, '
+                'updated_at = NOW() WHERE id = %s', (new_ow, new_nb, ls_id))
+    set_applied = _apply_set_rules(cur, ls_id, sid)
+    cur.execute(f'INSERT INTO {LINKS} (landslide_id, source, ext_id, linked_by) '
+                f'VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING',
+                (ls_id, sid, str(ext_id), who))
     return {'landslide_id': ls_id, 'name': name,
             'external_source': sid, 'external_id': str(ext_id),
             'ongoing_work': new_ow, 'noted_by': new_nb,
-            'previous': {'external_source': old_sid or None, 'external_id': old_eid or None,
-                         'ongoing_work': ow, 'noted_by': nb}}
+            'links': links_of(cur, ls_id), 'set': set_applied,
+            'previous': {'links': before, 'ongoing_work': ow, 'noted_by': nb}}
+
+
+_SET_COLUMN = re.compile(r'^[a-z_][a-z0-9_]*$')
+
+
+def _apply_set_rules(cur, ls_id, sid):
+    """The source's `set` rules onto landslide `ls_id`, then the derived-rule
+    cascade if anything changed (as a form save of those fields would). Only
+    True is written, and only where the column is not already True. Returns
+    {column: True} for what changed."""
+    _, r = _rules(sid)
+    changed = {}
+    for col, val in (r.get('set') or {}).items():
+        if val is not True or not _SET_COLUMN.match(col):
+            raise PromotionError(f'unsupported set rule {col}={val!r} for {sid}', 500)
+        cur.execute(f'UPDATE landslides SET {col} = TRUE '
+                    f'WHERE id = %s AND {col} IS DISTINCT FROM TRUE', (ls_id,))
+        if cur.rowcount:
+            changed[col] = True
+    if changed:
+        from . import derived
+        derived.apply_rules_for_landslide(cur, ls_id)
+    return changed
+
+
+def remove_link(cur, ls_id, sid, ext_id):
+    """Undo one link: the row and its sentence. noted_by is left as it is --
+    it may have been settled by hand since."""
+    if not links_ready(cur):
+        raise PromotionError('links table missing: run manage.py migrate_external_links', 503)
+    cur.execute(f'DELETE FROM {LINKS} WHERE landslide_id = %s AND source = %s AND ext_id = %s',
+                (ls_id, sid, str(ext_id)))
+    if not cur.rowcount:
+        raise PromotionError(f'landslide {ls_id} is not linked to {sid} {ext_id}', 404)
+    cur.execute('SELECT unique_name, ongoing_work FROM landslides WHERE id = %s FOR UPDATE', (ls_id,))
+    name, ow = cur.fetchone()
+    new_ow = remove_promotion_text(sid, ext_id, ow)
+    cur.execute('UPDATE landslides SET ongoing_work = %s, updated_at = NOW() WHERE id = %s',
+                (new_ow, ls_id))
+    return {'landslide_id': ls_id, 'name': name, 'ongoing_work': new_ow,
+            'links': links_of(cur, ls_id)}
 
 
 def source(sid):
@@ -590,6 +1016,92 @@ def arcgis_features(service, layer_id, page=1000):
     return seen, expected
 
 
+_NP_PG = {'f': 'double precision', 'i': 'bigint', 'u': 'bigint', 'b': 'boolean'}
+
+
+def zip_shp_rows(url, shp=None):
+    """A zipped shapefile -> (columns, rows), columns as (col, pgtype, their
+    field name) and rows as (GeoJSON geometry, {col: value}). Read with pyogrio
+    (GDAL in its wheel, already used by the import flow); 3D geometry is
+    flattened, since a Z in a landslide outline is an artefact of their export,
+    not a measurement anyone made. Numeric fields keep their declared type.
+    `shp` names the shapefile when the zip holds several. A projected file is
+    brought to longitude/latitude (rasterio, GDAL in its wheel)."""
+    import os
+    import tempfile
+
+    import pyogrio.raw
+    import shapely
+    from shapely.geometry import mapping
+
+    import zipfile
+
+    import time
+    import urllib.error
+
+    # ScienceBase answers a busy moment with a 502 or a short "error code: 502"
+    # page (often, in 2026-11); a few spaced tries get through.
+    data = b''
+    for attempt in range(5):
+        try:
+            data = _get(url)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == 4:
+                raise
+            data = b''
+        if data[:2] == b'PK':
+            break
+        time.sleep(5 * (attempt + 1))
+    if data[:2] != b'PK':
+        raise ValueError(f'not a zip ({len(data)} bytes: {data[:60]!r}); try again')
+    fd, path = tempfile.mkstemp(suffix='.zip')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+        with zipfile.ZipFile(path) as z:
+            shps = [n for n in z.namelist() if n.lower().endswith('.shp')]
+        if shp:
+            shps = [n for n in shps if n.split('/')[-1].lower() == shp.lower()]
+        if len(shps) != 1:
+            raise ValueError(f'expected one .shp in the zip'
+                             f'{" named " + shp if shp else ""}, found {shps}')
+        meta, _fids, geoms, fields = pyogrio.raw.read(f'/vsizip/{path}/{shps[0]}')
+    finally:
+        os.unlink(path)
+    crs = str(meta.get('crs') or '')
+    reproject = None
+    if crs and crs.upper() not in ('EPSG:4326', 'OGC:CRS84'):
+        from rasterio.warp import transform_geom
+        reproject = lambda g: transform_geom(crs, 'EPSG:4326', g, precision=7)
+    names = list(meta['fields'])
+    cols = []
+    for name, dt in zip(names, meta['dtypes']):
+        kind = getattr(dt, 'kind', None) or str(dt)[:1]
+        cols.append((_col(name), _NP_PG.get(kind, 'text'), name))
+    rows = []
+    for i, wkb in enumerate(geoms):
+        g = None
+        if wkb is not None:
+            g = mapping(shapely.force_2d(shapely.from_wkb(wkb)))
+            if reproject:
+                g = reproject(g)
+        props = {}
+        for (c, t, _), arr in zip(cols, fields):
+            v = arr[i]
+            if v is None or (t != 'text' and v != v):          # None / NaN
+                props[c] = None
+            elif t == 'double precision':
+                props[c] = float(v)
+            elif t == 'bigint':
+                props[c] = int(v)
+            elif t == 'boolean':
+                props[c] = bool(v)
+            else:
+                props[c] = (str(v) or None)
+        rows.append((g, props))
+    return cols, rows
+
+
 def csv_rows(url):
     """Header plus rows, as text. A BOM on the first header cell is common in
     published CSVs and would otherwise make the first column unfindable."""
@@ -651,12 +1163,15 @@ def api_external_sources(request):
                     order.append(col)
                 layers.append({'layer': layer, 'label': L['label'],
                                'geom': L['geom'], 'count': n,
+                               'context': bool(L.get('context')),
+                               'overview': L.get('overview', True),
                                'fields': fields, 'field_order': order})
             if layers:
                 out.append({
                     'id': sid, 'title': s['title'], 'short': s['short'],
                     'citation': s['citation'], 'url': s['url'],
                     'licence': s['licence'], 'colour': s['colour'],
+                    'kinds': symbol_kinds(sid),
                     'primary_layer': s['primary_layer'], 'layers': layers,
                 })
         conn.rollback()
@@ -675,7 +1190,11 @@ def _promote_or_link(request, sid, layer, ext_id, fresh):
     try:
         cur = conn.cursor()
         try:
-            applied = apply_promotion(cur, ls_id, sid, layer, ext_id, fresh=fresh)
+            if fresh is None:
+                applied = remove_link(cur, ls_id, sid, ext_id)
+            else:
+                applied = apply_promotion(cur, ls_id, sid, layer, ext_id, fresh=fresh,
+                                          who=_who(request))
         except PromotionError as e:
             conn.rollback()
             return JsonResponse({'error': str(e)}, status=e.status)
@@ -724,40 +1243,132 @@ def api_external_link(request, sid, layer, ext_id):
 
 
 @inventory_editor_required
+@require_http_methods(['POST'])
+def api_external_unlink(request, sid, layer, ext_id):
+    """Remove one link from a landslide of ours, with its sentence in
+    ongoing_work. POST {"landslide_id": N}. Editor-only. For a wrong link;
+    the landslide itself is untouched otherwise."""
+    if sid not in SOURCES:
+        return JsonResponse({'error': 'unknown source'}, status=404)
+    return _promote_or_link(request, sid, layer, ext_id, fresh=None)
+
+
+@inventory_editor_required
+@require_http_methods(['GET'])
+def api_landslide_links(request, landslide_id):
+    """The outside records a landslide of ours is linked to, for the
+    "Promoted from" cards on its edit and review forms:
+    {links: [{source, ext_id, layer}]} (layer = the source's primary layer;
+    a promotion is recorded by source and id, not layer)."""
+    conn = _get_conn()
+    try:
+        cur = conn.cursor()
+        if not links_ready(cur):
+            conn.rollback()
+            return JsonResponse({'links': [], 'not_migrated': True})
+        rows = links_of(cur, landslide_id)
+        conn.rollback()
+    finally:
+        _put_conn(conn)
+    return JsonResponse({'links': [
+        {'source': sid, 'ext_id': eid,
+         'layer': (SOURCES.get(sid) or {}).get('primary_layer')}
+        for sid, eid in rows if sid in SOURCES]})
+
+
+@inventory_editor_required
 @require_http_methods(['GET'])
 def api_external_nearby(request, sid, layer, ext_id):
     """Our records nearest their record, for the popup's Link list. Distance is
-    from their point to our centroid (polygons can be large, so the nearest
-    centroid is a suggestion, not a verdict). Deprecated records excluded."""
+    from their geometry to our centroid (0 when ours sits inside their
+    outline); a suggestion, not a verdict. Deprecated records excluded."""
     if sid not in SOURCES or layer not in SOURCES[sid]['fetch']['layers']:
         return JsonResponse({'error': 'unknown source or layer'}, status=404)
     t = table_name(sid, layer)
     conn = _get_conn()
     try:
         cur = conn.cursor()
-        cur.execute(f'SELECT ST_X(ST_PointOnSurface(geom)), ST_Y(ST_PointOnSurface(geom)) '
-                    f'FROM {t} WHERE ext_id = %s LIMIT 1', (str(ext_id),))
-        p = cur.fetchone()
-        if not p or p[0] is None:
+        cur.execute(f'SELECT 1 FROM {t} WHERE ext_id = %s LIMIT 1', (str(ext_id),))
+        if not cur.fetchone():
             conn.rollback()
             return JsonResponse({'error': 'no such record'}, status=404)
-        cur.execute("""
-            SELECT id, unique_name, external_source, external_id, reviewed_at IS NULL,
-                   round(ST_Distance(ST_SetSRID(ST_MakePoint(centroid_lon, centroid_lat), 4326)::geography,
-                                     ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography))
-              FROM landslides
-             WHERE deprecated_at IS NULL AND centroid_lon IS NOT NULL
-             ORDER BY ST_SetSRID(ST_MakePoint(centroid_lon, centroid_lat), 4326)
-                      <-> ST_SetSRID(ST_MakePoint(%s, %s), 4326)
-             LIMIT 6
-        """, (p[0], p[1], p[0], p[1]))
+        # Distance from THEIR geometry, so one of ours inside their outline is
+        # 0 m. A KNN shortlist by their point-on-surface, then the exact sort.
+        cur.execute(f"""
+            WITH g AS (SELECT geom, ST_PointOnSurface(geom) AS p FROM {t}
+                        WHERE ext_id = %s LIMIT 1),
+            near AS (
+                SELECT l.id, l.unique_name,
+                       l.reviewed_at IS NULL AS pending,
+                       ST_SetSRID(ST_MakePoint(l.centroid_lon, l.centroid_lat), 4326) AS c
+                  FROM landslides l, g
+                 WHERE l.deprecated_at IS NULL AND l.centroid_lon IS NOT NULL
+                 ORDER BY ST_SetSRID(ST_MakePoint(l.centroid_lon, l.centroid_lat), 4326) <-> g.p
+                 LIMIT 20)
+            SELECT n.id, n.unique_name, n.pending,
+                   round(ST_Distance(n.c::geography, g.geom::geography)) AS d
+              FROM near n, g ORDER BY d, n.id LIMIT 6
+        """, (str(ext_id),))
         rows = cur.fetchall()
+        # Overlap first (Hig, 2026-11-24: "start by assuming it's a landslide
+        # that has strong overlap"). Our outlines that touch theirs, all roles
+        # of a record unioned: for an outline, the shared area as a share of
+        # each and as intersection-over-union; for a point, whether one of our
+        # outlines contains it.
+        cur.execute(f"""
+            WITH g AS (SELECT ST_MakeValid(geom) AS geom FROM {t} WHERE ext_id = %s LIMIT 1),
+            cand AS (
+                SELECT p.landslide_id, ST_Union(ST_MakeValid(p.geom)) AS u
+                  FROM landslide_polygons p
+                  JOIN landslides l ON l.id = p.landslide_id AND l.deprecated_at IS NULL, g
+                 WHERE p.geom && g.geom AND ST_Intersects(p.geom, g.geom)
+                 GROUP BY p.landslide_id)
+            SELECT c.landslide_id, l.unique_name, l.reviewed_at IS NULL,
+                   ST_Area(ST_Intersection(c.u, g.geom)::geography),
+                   ST_Area(c.u::geography), ST_Area(g.geom::geography),
+                   ST_Dimension(g.geom)
+              FROM cand c JOIN landslides l ON l.id = c.landslide_id, g
+        """, (str(ext_id),))
+        overlaps = []
+        for lid, name, pending, inter, a_ours, a_theirs, dim in cur.fetchall():
+            o = {'id': lid, 'name': name, 'pending': pending}
+            if dim < 2:
+                o.update({'contains': True, 'strong': True, 'score': 1.0})
+            else:
+                inter = inter or 0.0
+                union = (a_ours or 0) + (a_theirs or 0) - inter
+                iou = inter / union if union > 0 else 0.0
+                of_t = inter / a_theirs if a_theirs else 0.0
+                of_o = inter / a_ours if a_ours else 0.0
+                # Strong: they substantially share ground. IoU alone undersells
+                # one outline nested in another -- their deforming patch inside
+                # our larger landslide (Gilbert A: all of theirs inside ours, IoU
+                # 0.10) -- so theirs lying mostly inside ours counts, as does a
+                # moderate IoU where one shares half or more (Pothole Glacier
+                # 2016: 0.56 of theirs, IoU 0.25).
+                strong = (iou >= 0.3 or of_t >= 0.8
+                          or (max(of_t, of_o) >= 0.5 and iou >= 0.2))
+                o.update({'iou': round(iou, 3), 'of_theirs': round(of_t, 3),
+                          'of_ours': round(of_o, 3), 'strong': strong,
+                          'score': iou + (1.0 if strong else 0.0) + 0.1 * of_t})
+            overlaps.append(o)
+        overlaps.sort(key=lambda o: (-o['score'], o['id']))
+        ids = [r[0] for r in rows] + [o['id'] for o in overlaps]
+        links = {}
+        if ids and links_ready(cur):
+            cur.execute(f'SELECT landslide_id, source, ext_id FROM {LINKS} '
+                        f'WHERE landslide_id = ANY(%s) ORDER BY linked_at', (ids,))
+            for lid, src, eid in cur.fetchall():
+                links.setdefault(lid, []).append([src, eid])
+        for o in overlaps:
+            o['links'] = links.get(o['id'], [])
+            o.pop('score', None)
         conn.rollback()
     finally:
         _put_conn(conn)
-    return JsonResponse({'records': [
-        {'id': r[0], 'name': r[1], 'external_source': r[2] or None,
-         'external_id': r[3] or None, 'pending': r[4], 'distance_m': int(r[5])}
+    return JsonResponse({'overlaps': overlaps, 'records': [
+        {'id': r[0], 'name': r[1], 'pending': r[2], 'distance_m': int(r[3]),
+         'links': links.get(r[0], [])}
         for r in rows]})
 
 
@@ -793,9 +1404,22 @@ def api_external_record(request, sid, layer, ext_id):
                 continue
             cols.append(col)
             labels[col] = comment or col
-        cur.execute(f'SELECT {", ".join(cols)}, ST_X(geom), ST_Y(geom) FROM {t} '
+        # A point on the outline for polygon sources (ST_X takes points only);
+        # for a point it is the point itself.
+        cur.execute(f'SELECT {", ".join(cols)}, ST_X(ST_PointOnSurface(geom)), '
+                    f'ST_Y(ST_PointOnSurface(geom)) FROM {t} '
                     f'WHERE ext_id = %s LIMIT 1', (str(ext_id),))
         row = cur.fetchone()
+        # ?geom=1: their full outline, for promotion to start from. The map's
+        # copy comes out of MapLibre's tiles, clipped and simplified per zoom,
+        # so it is not the outline they published. 9 decimals is what Terra
+        # Draw and the draw stage accept (see revise.js COORD_PRECISION).
+        geom = None
+        if row and request.GET.get('geom'):
+            cur.execute(f'SELECT ST_AsGeoJSON(geom, 9) FROM {t} WHERE ext_id = %s LIMIT 1',
+                        (str(ext_id),))
+            g = cur.fetchone()
+            geom = json.loads(g[0]) if g and g[0] else None
         # Editors: the record's review too, so the explorer's popup opens with
         # the same Review box the overlay popup has.
         review = (_reviews_for(cur, sid, layer, [str(ext_id)]).get(str(ext_id), {})
@@ -818,6 +1442,7 @@ def api_external_record(request, sid, layer, ext_id):
                    'citation': s['citation'], 'url': s['url'],
                    'licence': s['licence'], 'colour': s['colour']},
         'layer': layer, 'labels': labels, 'order': cols, 'properties': props,
+        **({'geometry': geom} if geom else {}),
     })
 
 
@@ -886,6 +1511,7 @@ def api_external(request, sid, layer):
             if hasattr(v, 'isoformat'):
                 props[k] = v.isoformat()
         props = _populated(props)
+        props['_kind'] = symbol_kind(sid, props)
         if reviews:
             props.update(reviews.get(str(props.get('ext_id')), {}))
         feats.append({'type': 'Feature',
@@ -893,6 +1519,80 @@ def api_external(request, sid, layer):
                       'properties': props})
     return JsonResponse({'type': 'FeatureCollection', 'features': feats,
                          'truncated': truncated, 'source': sid, 'layer': layer})
+
+
+@require_http_methods(['GET'])
+def api_external_overview(request, sid, layer):
+    """One layer WHOLE, but light: for the zoomed-out map (Hig, 2026-12-15:
+    the inventories should show at any zoom). A point per record (a point on
+    the outline for a polygon, which is under a pixel at these zooms anyway),
+    their id and the symbol kind, as parallel arrays. Nothing else: a click
+    asks `record/` for the fields. A `context` layer (a study area) is sent
+    as its outline instead, lightly simplified. Cached per process and keyed
+    on the mirror's fetch time, as the explorer's payload is."""
+    import gzip
+    from django.http import HttpResponse
+    from . import views as _v
+    s = SOURCES.get(sid)
+    L = s and s['fetch']['layers'].get(layer)
+    if not L or L.get('overview') is False:
+        return JsonResponse({'error': 'unknown source or layer'}, status=404)
+    t = table_name(sid, layer)
+    conn = _get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT to_regclass(%s)", (t,))
+        if not cur.fetchone()[0]:
+            conn.rollback()
+            return JsonResponse({'error': 'not mirrored here'}, status=404)
+        cur.execute(f'SELECT max(fetched_at) FROM {t}')
+        stamp = str(cur.fetchone()[0])
+        key = f'ext_overview:{sid}/{layer}'
+        entry = _v._cache.get(key)
+        if not entry or entry.get('stamp') != stamp:
+            if L.get('context'):
+                cur.execute(f"""SELECT ST_AsGeoJSON(ST_SimplifyPreserveTopology(geom, 0.0005), 5)
+                                  FROM {t} WHERE geom IS NOT NULL ORDER BY id""")
+                out = {'type': 'FeatureCollection', 'features': [
+                    {'type': 'Feature', 'geometry': json.loads(r[0]),
+                     'properties': {'_kind': 'other'}} for r in cur.fetchall()]}
+            else:
+                # Only the columns the source's symbol rule reads.
+                sym = s.get('symbol') or {}
+                want = [r['field'] for r in sym.get('when', ())]
+                tf = (s.get('explore') or {}).get('type_field')
+                if sym.get('family') and tf:
+                    want.append(tf)
+                cur.execute("SELECT column_name FROM information_schema.columns "
+                            "WHERE table_name = %s", (t,))
+                have = {r[0] for r in cur.fetchall()}
+                want = [c for c in dict.fromkeys(want) if c in have]
+                extra = ''.join(f', {c}' for c in want)
+                cur.execute(f"""
+                    SELECT ext_id, ST_X(p), ST_Y(p){extra}
+                      FROM (SELECT *, ST_PointOnSurface(geom) AS p FROM {t}
+                             WHERE geom IS NOT NULL) q
+                     ORDER BY id""")
+                ext, xy, kinds = [], [], []
+                for r in cur.fetchall():
+                    ext.append(r[0])
+                    xy.extend((round(r[1], 4), round(r[2], 4)))
+                    kinds.append(KINDS.index(symbol_kind(sid, dict(zip(want, r[3:])))))
+                out = {'kinds': list(KINDS), 'ext': ext, 'xy': xy, 'k': kinds}
+            body = json.dumps(out, separators=(',', ':')).encode('utf-8')
+            entry = {'stamp': stamp, 'raw': body, 'gz': gzip.compress(body, 6)}
+            _v._cache[key] = entry
+        conn.rollback()
+    finally:
+        _put_conn(conn)
+    if 'gzip' in request.META.get('HTTP_ACCEPT_ENCODING', ''):
+        resp = HttpResponse(entry['gz'], content_type='application/json')
+        resp['Content-Encoding'] = 'gzip'
+    else:
+        resp = HttpResponse(entry['raw'], content_type='application/json')
+    resp['Cache-Control'] = 'no-cache'
+    resp['Vary'] = 'Accept-Encoding'
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -936,9 +1636,11 @@ def _reviews_for(cur, sid, layer, ext_ids):
                 d['_review_note'] = note
     # Promotion records only (source, their id), not the layer, so a promotion
     # shows on whichever of the source's layers carries that id.
-    cur.execute("""
-        SELECT external_id, id, unique_name FROM landslides
-         WHERE external_source = %s AND external_id = ANY(%s) ORDER BY id
+    if not links_ready(cur):
+        return out
+    cur.execute(f"""
+        SELECT k.ext_id, l.id, l.unique_name FROM {LINKS} k JOIN landslides l ON l.id = k.landslide_id
+         WHERE k.source = %s AND k.ext_id = ANY(%s) ORDER BY l.id
     """, (sid, ids))
     for eid, lid, name in cur.fetchall():
         out.setdefault(eid, {}).setdefault('_promoted', []).append([lid, name])
@@ -1171,7 +1873,7 @@ def _explore_payload(cur, sid):
     sel = [f'{f["expr"]}' if f.get('expr') else f['field'] for f in facets]
     type_field = ex['type_field'] if ex['type_field'] in have else 'NULL'
     cur.execute(f"""
-        SELECT ext_id, {name_sql}, round(ST_X(geom)::numeric, 5), round(ST_Y(geom)::numeric, 5),
+        SELECT ext_id, {name_sql}, round(ST_X(ST_PointOnSurface(geom))::numeric, 5), round(ST_Y(ST_PointOnSurface(geom))::numeric, 5),
                {type_field}{''.join(', ' + x for x in sel)}
           FROM {t} WHERE geom IS NOT NULL ORDER BY id
     """)
@@ -1277,11 +1979,13 @@ def api_external_reviews(request, sid, layer):
             cur.execute("""SELECT ext_id, category_id FROM ext_reviews
                             WHERE source = %s AND layer = %s""", (sid, layer))
             revs = {e: c for e, c in cur.fetchall()}
-        cur.execute("""SELECT external_id, id, unique_name FROM landslides
-                        WHERE external_source = %s ORDER BY id""", (sid,))
         prom = {}
-        for e, i, nm in cur.fetchall():
-            prom.setdefault(e, []).append([i, nm])
+        if links_ready(cur):
+            cur.execute(f"""SELECT k.ext_id, l.id, l.unique_name
+                              FROM {LINKS} k JOIN landslides l ON l.id = k.landslide_id
+                             WHERE k.source = %s ORDER BY l.id""", (sid,))
+            for e, i, nm in cur.fetchall():
+                prom.setdefault(e, []).append([i, nm])
         conn.rollback()
     finally:
         _put_conn(conn)

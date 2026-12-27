@@ -165,6 +165,9 @@
             var src = style.sources[id];
             if (src) Object.keys(src).forEach(function (k) { if (src[k] === undefined) delete src[k]; });
         });
+        // "Full screen resolution" (ls_hires.js) has already halved the
+        // declared sizes on the live map; start from the sizes as written.
+        if (window.LSHiRes) style = LSHiRes.restore(style);
         var k = Math.round(Math.log(scale) / Math.LN2);
         if (k <= 0) return style;
         var f = Math.pow(2, k);

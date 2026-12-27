@@ -16,9 +16,13 @@ Columns:
   - role         text      source | body | deposit
   - geom         geometry(MultiPolygon, 4326)
   - created_at   timestamptz
+  - promote      jsonb     {sid, layer, ext_id}: the outside-inventory record
+                           this polygon is being promoted from, or NULL. Kept
+                           here, not in the browser, so it survives a reload
+                           or a closed tool until commit (added 2026-12-17).
 
 Per-editor scoped: every query filters editor_id. Idempotent — CREATE TABLE /
-INDEX IF NOT EXISTS. Safe to re-run.
+INDEX / ADD COLUMN IF NOT EXISTS. Safe to re-run.
 """
 from django.core.management.base import BaseCommand
 
@@ -32,6 +36,7 @@ CREATE TABLE IF NOT EXISTS provisional_polygons (
     geom         geometry(MultiPolygon, 4326) NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE provisional_polygons ADD COLUMN IF NOT EXISTS promote jsonb;
 CREATE INDEX IF NOT EXISTS provisional_polygons_editor_idx
     ON provisional_polygons (editor_id);
 """

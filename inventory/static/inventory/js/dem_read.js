@@ -20,6 +20,8 @@
  *
  *   LSDemRead.ARCTICDEM                 // PGC's 2 m mosaic, read live; NAVD88 in Alaska (datumShift)
  *   LSDemRead.arcticCovers(lat)         // worth asking ArcticDEM here at all?
+ *   LSDemRead.ARCTICDEM_512             // the same, as 512 px exports (dem_diff.js)
+ *   LSDemRead.dropTile(src, z, x, y)    // forget one cached tile
  *
  * An `imageServer` source is an ArcGIS ImageServer read as float32 TIFF
  * exports of each 256 px web-mercator tile (decoded here; ArcGIS writes them
@@ -48,6 +50,12 @@ window.LSDemRead = (function () {
                     renderingRule: { rasterFunction: 'Height Orthometric' },
                     datumShift: 'ak',
                     datum: 'NAVD88 (GEOID12B) in Alaska; EGM2008 elsewhere (PGC orthometric heights)' };
+  // The same source as one 512 px export per tile, for dem_diff.js: its
+  // pixels then sit on Mapterhorn's 512 px grid at the same zoom, and a tile
+  // is one request to PGC, not four.
+  var ARCTICDEM_512 = { id: 'arcticdem512', title: ARCTICDEM.title, maxzoom: 15, native: 2, exportSize: 512,
+                        imageServer: ARCTICDEM.imageServer, renderingRule: ARCTICDEM.renderingRule,
+                        datumShift: 'ak', datum: ARCTICDEM.datum };
   // EGM2008 -> NAVD88 for sources marked datumShift: 'ak'. PGC's orthometric
   // heights sit about a metre below NAVD88 in south-central Alaska (1.06 m at
   // Petrof Lake, 2026-11-21), which on a profile beside 3DEP or the lidar
@@ -163,7 +171,8 @@ window.LSDemRead = (function () {
   }
   function imageServerUrl(source, z, x, y) {
     var s = TILE_CIRC / Math.pow(2, z), x0 = -TILE_CIRC / 2 + x * s, y1 = TILE_CIRC / 2 - y * s;
-    var q = 'bbox=' + [x0, y1 - s, x0 + s, y1].join(',') + '&bboxSR=3857&imageSR=3857&size=256,256' +
+    var px = source.exportSize || 256;
+    var q = 'bbox=' + [x0, y1 - s, x0 + s, y1].join(',') + '&bboxSR=3857&imageSR=3857&size=' + px + ',' + px +
             '&format=tiff&pixelType=F32&noData=' + NODATA + '&noDataInterpretation=esriNoDataMatchAny' +
             '&interpolation=RSP_BilinearInterpolation&f=image';
     if (source.renderingRule) q += '&renderingRule=' + encodeURIComponent(JSON.stringify(source.renderingRule));
@@ -206,6 +215,9 @@ window.LSDemRead = (function () {
     tileCache[key] = p;
     return p;
   }
+  // Forget one cached tile. For a caller that walks many tiles (an overlay);
+  // a profile's handful stay cached for the session.
+  function dropTile(source, z, x, y) { delete tileCache[source.id + '/' + z + '/' + x + '/' + y]; }
   // Bilinear read of one source at one point; NaN where there is no data.
   function elevationAt(source, z, lon, lat) {
     var t = tileXY(lon, lat, z), tx = Math.floor(t[0]), ty = Math.floor(t[1]);
@@ -240,7 +252,7 @@ window.LSDemRead = (function () {
     return z;
   }
 
-  return { MAPTERHORN: MAPTERHORN, ARCTICDEM: ARCTICDEM, arcticCovers: arcticCovers, datumShiftAt: datumShiftAt,
+  return { MAPTERHORN: MAPTERHORN, ARCTICDEM: ARCTICDEM, ARCTICDEM_512: ARCTICDEM_512, dropTile: dropTile, arcticCovers: arcticCovers, datumShiftAt: datumShiftAt,
            decodeTiff: decodeTiff, surveySource: surveySource, archive: archive, tileFor: tileFor,
            elevationAt: elevationAt, readAt: readAt, zoomFor: zoomFor,
            metersPerPixel: metersPerPixel };
