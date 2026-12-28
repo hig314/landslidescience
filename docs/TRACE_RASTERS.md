@@ -215,3 +215,34 @@ and a copyable line naming the two scene ids.
   logic by a node run of `bracket.js` against the real scene list with a
   made-up event date (it reached the tightest clear pair in about 20
   answers). The panel itself in a browser: by Hig.
+
+### Planet as a further source (notes only, 2026-12-28; not started)
+
+Hig has Planet access through the US federal civilian route (NASA's
+Commercial SmallSat Data Acquisition programme, CSDA) and asked whether
+Planet's imagery can be searched by program. It can; nothing is built.
+
+- **What it would add**: RapidEye (5 m, 2009 to 2020) for the years where
+  the optical record is Landsat alone, and PlanetScope (3 m, about 2016 on,
+  near-daily), far denser than Sentinel-2.
+- **Planet's interfaces** (docs.planet.com/develop/apis/, read 2026-12-28):
+  the Data API searches scenes by geometry, date and filters (it also has a
+  STAC form, like the two searches above); the tile service serves any one
+  scene as XYZ tiles by scene id, which is what a chip would be cut from
+  without ordering the scene; Orders and Subscriptions deliver full scenes
+  and are what a download quota counts. All take an account API key.
+- **CSDA terms, from older NASA pages, to be checked against Hig's own
+  agreement**: PlanetScope and RapidEye only (no SkySat), scientific
+  non-commercial use, new imagery held back 30 days, and one page gives a
+  first quota of 5 million km2 a user.
+- **Not established**: whether a CSDA account's key may call the Data API
+  and the tile service, and whether tile previews count against quota. Ask
+  CSDA or Planet support before any building.
+- **Constraints if built**: Planet imagery is licensed, so its chips and any
+  layer made from one are editor-only, never public as the Landsat and
+  Sentinel ones are (uploaded Planet scenes are already handled that way);
+  the key goes in each environment's `.env`, added by Hig, and is used
+  server-side only (a tile URL carries the key, so the browser must never be
+  given one: the server fetches and cuts the chip). It would be a fourth
+  source beside `landsat.py` and `sentinel1.py`, with its own row in the
+  panel's source menu.

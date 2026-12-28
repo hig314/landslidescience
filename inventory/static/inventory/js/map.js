@@ -550,7 +550,7 @@
     // The wiper's shared state object. Declared here, ahead of the draw tool
     // (draw_ui.js), which is handed it at start-up; the wiper section below
     // explains the fields.
-    var _swipe = { map: null, container: null, divider: null, basemapId: null, x: 50, on: false };
+    var _swipe = { map: null, container: null, divider: null, handle: null, basemapId: null, x: 50, on: false };
 
     // Editor drawing on the map page: New button, draw control and session panel, provisional and pending layers, pinned labels, promotion of a mirrored record: draw_ui.js (moved out 2026-11-14).
     var _LSDrawUI = window.LSDrawUI.init({
@@ -2507,10 +2507,22 @@
         _swipe.map.jumpTo({ center: map.getCenter(), zoom: map.getZoom(),
                             bearing: map.getBearing(), pitch: map.getPitch() });
     }
+    // The divider stops SWIPE_EDGE_PX short of either edge, so its handle is
+    // always whole and on screen: at 0 or 100 the line sat half outside the
+    // map area with the handle cut in two, and the position is kept in the
+    // URL and the saved view, so a reload brought it back just as hard to
+    // grab (Hig, 2026-12-28). Before the map area has a width (a wiper
+    // restored from the hash at start-up) the value is taken as given;
+    // _swipeEnable applies the limit again once there is one.
+    var SWIPE_EDGE_PX = 18;
     function _swipeSetX(x) {
-        _swipe.x = Math.max(0, Math.min(100, x));
+        var host = document.getElementById('map').parentNode;
+        var w = host ? host.clientWidth : 0;
+        var m = w > 4 * SWIPE_EDGE_PX ? SWIPE_EDGE_PX / w * 100 : 0;
+        _swipe.x = Math.max(m, Math.min(100 - m, isFinite(x) ? +x : 50));
         if (_swipe.container) _swipe.container.style.clipPath = 'inset(0 0 0 ' + _swipe.x + '%)';
         if (_swipe.divider) _swipe.divider.style.left = _swipe.x + '%';
+        if (_swipe.handle) _swipe.handle.style.left = _swipe.x + '%';
     }
     function _swipeStyleFor(bm) { return LSBasemaps.styleFor(bm); }
 
@@ -2528,20 +2540,30 @@
         divr.id = 'swipe-divider';
         divr.style.cssText = 'position:absolute;top:0;bottom:0;left:' + _swipe.x + '%;width:3px;margin-left:-1.5px;' +
             'background:#fff;box-shadow:0 0 3px rgba(0,0,0,.6);z-index:3;cursor:ew-resize;touch-action:none;';
+        // The handle is a sibling of the line, not its child, so that it can
+        // sit above the floating panels (the right-pane panel and the record
+        // panel are z-index 9 and 10 and cover most of the map's right edge):
+        // a divider dragged under one of them could not be taken hold of again.
         var handle = document.createElement('div');
-        handle.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:26px;height:26px;' +
+        handle.id = 'swipe-handle';
+        handle.title = 'Drag to move the divider';
+        handle.style.cssText = 'position:absolute;top:50%;left:' + _swipe.x + '%;transform:translate(-50%,-50%);width:26px;height:26px;' +
             'border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);color:#5D4037;font-size:13px;' +
-            'display:flex;align-items:center;justify-content:center;';
+            'display:flex;align-items:center;justify-content:center;z-index:11;cursor:ew-resize;touch-action:none;user-select:none;';
         handle.textContent = '⇄';
-        divr.appendChild(handle);
         host.appendChild(divr);
+        host.appendChild(handle);
         _swipe.divider = divr;
+        _swipe.handle = handle;
         // LSTools.drag ends the gesture on pointercancel and lostpointercapture
         // as well as pointerup. The hand-rolled version ended only on pointerup,
         // so a drag interrupted by a tab switch left `dragging` true and the
         // divider glued to the next pointer that wandered past. onEnd runs on a
         // cancel too: the position is already applied, so the hash should say so.
-        LSTools.drag(divr, {
+        var dragOpts = {
+            // Left button only: a right-click (or ctrl-click on a Mac) opens the
+            // browser's menu, which swallows the pointerup.
+            onStart: function (e) { if (e.pointerType === 'mouse' && e.button !== 0) return false; },
             onMove: function (e) {
                 var r = host.getBoundingClientRect();
                 _swipeSetX((e.clientX - r.left) / r.width * 100);
@@ -2550,7 +2572,9 @@
                 if (_mapReady) writeHashState();   // capture the divider position (sx=)
                 if (window.LSReview) LSReview.layoutChanged();
             }
-        });
+        };
+        LSTools.drag(divr, dragOpts);
+        LSTools.drag(handle, dragOpts);
 
         var bm = findBasemap(_swipe.basemapId) || findBasemap(DEFAULT_BASEMAP_ID);
         _swipe.basemapId = bm.id;
@@ -2572,7 +2596,7 @@
             _swipeAddData(cmap);
         });
         map.on('move', _swipeSyncView);
-        map.on('resize', function () { if (_swipe.map) _swipe.map.resize(); });
+        map.on('resize', function () { if (_swipe.map) _swipe.map.resize(); if (_swipe.on) _swipeSetX(_swipe.x); });
     }
 
     function _swipeEnable(basemapId) {
@@ -2584,6 +2608,8 @@
         _swipe.on = true;
         if (_swipe.container) _swipe.container.style.display = '';
         if (_swipe.divider) _swipe.divider.style.display = '';
+        if (_swipe.handle) _swipe.handle.style.display = 'flex';
+        _swipeSetX(_swipe.x);   // the edge limit, now that the map area has a width
         _swipeSyncView();
         if (_swipe.map) _swipe.map.resize();
         _syncSwipeUI();   // button label + the right-pane control panel
@@ -2595,6 +2621,7 @@
         _swipe.on = false;
         if (_swipe.container) _swipe.container.style.display = 'none';
         if (_swipe.divider) _swipe.divider.style.display = 'none';
+        if (_swipe.handle) _swipe.handle.style.display = 'none';
         _syncSwipeUI();
         if (_mapReady) writeHashState();
         _anOverlaysChanged();

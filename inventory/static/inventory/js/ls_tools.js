@@ -289,7 +289,16 @@ window.LSTools = (function () {
             if (o.onEnd) o.onEnd(e, { cancelled: !!cancelled, startX: sx, startY: sy });
         }
         function down(e) {
-            if (pid !== null) return;
+            // A gesture still marked live when a fresh press arrives from the
+            // same pointer, or from a new primary one, ended without telling
+            // us (a browser menu or a system gesture took the pointerup, and
+            // capture was never ours to lose). Close it, or this element
+            // ignores every later press. A second finger during a real drag
+            // is not primary and is still ignored.
+            if (pid !== null) {
+                if (e.pointerId !== pid && !e.isPrimary) return;
+                end(null, true);
+            }
             if (o.onStart && o.onStart(e) === false) return;   // "not a drag"
             pid = e.pointerId; sx = e.clientX; sy = e.clientY;
             try { el.setPointerCapture(pid); } catch (err) {}
@@ -297,6 +306,9 @@ window.LSTools = (function () {
         }
         function move(e) {
             if (pid === null || e.pointerId !== pid) return;
+            // A mouse moving with no button down is no longer dragging: the
+            // release was missed. End here, not glued to the cursor.
+            if (e.pointerType === 'mouse' && e.buttons === 0) { end(e, true); return; }
             if (o.onMove) o.onMove(e);
         }
         function up(e) { end(e, false); }
