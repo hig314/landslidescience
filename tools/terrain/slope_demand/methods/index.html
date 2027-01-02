@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimum required strength: how strong must a mountain be? (methods, working draft)</title>
+<style>
+body { background:#fffff8; color:#111; font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif; margin:0; line-height:1.55; }
+main { max-width:760px; margin:0 auto; padding:28px 24px 60px; }
+h1 { font-weight:400; font-size:30px; margin:0 0 4px; } .subtitle { font-style:italic; color:#555; margin:0 0 18px; }
+h2 { font-weight:400; font-style:italic; font-size:21px; margin:36px 0 8px; } p,li { font-size:15px; } a { color:#2b5f8a; }
+.eq { display:block; font-family:"Times New Roman",Times,serif; font-size:17px; margin:10px 0 10px 28px; overflow-x:auto; } .eq .no { float:right; color:#888; font-size:13px; }
+table { border-collapse:collapse; font-size:13px; margin:10px 0; } th { font-weight:400; font-style:italic; color:#666; text-align:left; border-bottom:1px solid #ccc; padding:2px 12px 2px 0; } td { padding:2px 12px 2px 0; font-variant-numeric:tabular-nums; }
+figure { margin:22px 0; padding:14px 0; border-top:1px solid #ddd; border-bottom:1px solid #ddd; } figcaption { font-size:13.5px; color:#333; margin-top:8px; }
+figure, figure input, figure select, figure button, .tip { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; } svg { display:block; width:100%; height:auto; }
+.tk { font-size:11px; fill:#666; } .lb { font-size:12px; fill:#333; }
+.ctl { display:flex; flex-wrap:wrap; gap:6px 20px; font-size:13px; margin-bottom:10px; align-items:center; } .ctl label { display:flex; align-items:center; gap:7px; } .ctl input[type=range] { width:120px; } .val { min-width:46px; color:#333; font-variant-numeric:tabular-nums; }
+.read { font-size:13px; color:#222; margin:8px 0 0; } .key { font-size:12px; color:#333; display:flex; gap:16px; flex-wrap:wrap; margin:4px 0; } .key i { display:inline-block; width:16px; height:3px; vertical-align:middle; margin-right:5px; } .key b { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+.maps { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .maps div { position:relative; font-size:12.5px; } .maps canvas { width:100%; display:block; image-rendering:pixelated; cursor:crosshair; }
+.mk { position:absolute; width:11px; height:11px; margin:-7px 0 0 -7px; border:2px solid #f47230; border-radius:50%; pointer-events:none; display:none; } .cv { position:relative; }
+.tip { position:fixed; display:none; background:#fff; border:1px solid #ccc; box-shadow:0 2px 8px rgba(0,0,0,.12); padding:6px 9px; font-size:12px; pointer-events:none; z-index:9; max-width:220px; }
+.draft { font-size:13px; color:#7a4a00; border-left:3px solid #d9a441; padding-left:10px; } details summary { cursor:pointer; font-size:13.5px; } .refs li { font-size:13.5px; margin-bottom:5px; }
+@media (max-width:600px) { .maps { grid-template-columns:1fr; } }
+</style></head><body><main>
+<h1>Minimum required strength</h1>
+<p style="font-size:13px;color:#555">Called &ldquo;slope demand&rdquo; in earlier drafts, and still in the code and in this page&rsquo;s address. &ldquo;Demand&rdquo; below is shorthand for it: the strength the slope needs in order to stand as steep as it is, at an assumed friction angle.</p>
+<p class="subtitle">How strong must a mountain be to stand as it does, and at what size does it ask the most?</p>
+<p class="draft">Working draft, 28 December 2026. Exploratory and not published. No landslide mapping was used anywhere in this work.</p>
+<p style="font-size:13px"><a href="/inventory/methods/">Inventory and map methods</a> · <a href="/inventory/methods/#slope-demand">Minimum required strength in brief</a> · <a href="/inventory/methods/global-layers/">Global layers</a> (the worldwide run, glacier contact, and the climate layers built beside it) · <a href="/inventory/">the map</a></p>
+
+
+<h2 id="idea">1. The idea</h2>
+<p>SCOOPS (Scoops3D; Reid et al. 2015) tries millions of spherical failure surfaces under a landscape and finds the weakest. We use it backwards. Fix a friction angle φ, and ask how much cohesion each surface would need to just hold. The highest answer at a place is the strength that the shape of the ground demands there.</p>
+<p>What makes this useful is not any one sphere. It is that the answer has a <em>size</em>. Small pieces of a mountain are held by cohesion; very large ones are too gentle, on average, to slide. In between is a size at which strength is lowest relative to the stress that drives sliding. This page shows that this size, and the demand at it, follow from one measurement: <strong>how the mean slope of the ground falls as you average over wider areas</strong>.</p>
+
+<h2 id="scale">2. Why there is a worst size</h2>
+<p>Take a piece of ground whose mean slope is β and whose mean thickness is <i>h</i>, measured square to the slope. With unit weight γ, the mean shear and normal stresses on its base are</p>
+<span class="eq">τ = γ h sin β,&nbsp;&nbsp; σ = γ h cos β <span class="no">(1)</span></span>
+<p>and the ratio of strength to driving stress is the sum of two terms:</p>
+<span class="eq">F = (c + σ tan φ) / τ = c / (γ h sin β) + tan φ / tan β <span class="no">(2)</span></span>
+<p>Now let the piece grow, keeping its proportions. Thickness grows with it, so the cohesion term falls. But a mountain has finite relief, so the mean slope β also falls, and the friction term rises. One falling term plus one rising term has a minimum at a size that is neither zero nor infinite. Setting F = 1 gives the demand:</p>
+<span class="eq">c<sub>req</sub> = γ h sin(β − φ) / cos φ <span class="no">(3)</span></span>
+<p>The size with the highest demand is also the size with the lowest F when exactly that much cohesion is supplied: press the button in Figure 1 to see F touch 1 there.</p>
+<figure>
+<div class="ctl"><label>Form <select id="f1form"><option value="round">Round: spire or mesa</option><option value="long">Long ridge</option><option value="edge">Edge of a plateau</option></select></label>
+<label>Flat top, half-width <input type="range" id="f1w" min="0" max="2000" step="50" value="0"><span class="val"><span id="f1wv">0</span> m</span></label><label>Height <input type="range" id="f1h" min="200" max="2500" step="50" value="1000"><span class="val"><span id="f1hv">1000</span> m</span></label><label>Face <input type="range" id="f1s" min="20" max="60" step="1" value="40"><span class="val"><span id="f1sv">40</span>°</span></label><label>Friction angle <input type="range" id="f1p" min="15" max="30" step="1" value="20"><span class="val"><span id="f1pv">20</span>°</span></label><label>Cohesion supplied <input type="range" id="f1c" min="0" max="2500" step="10" value="300"><span class="val"><span id="f1cv">300</span> kPa</span></label><button id="f1set">Supply exactly the highest demand</button></div>
+<svg id="f1sec" viewBox="0 0 712 240"></svg>
+<div class="maps"><svg id="f1a" viewBox="0 0 356 220"></svg><svg id="f1b" viewBox="0 0 356 220"></svg></div>
+<div class="key"><span><i style="background:#191919"></i>F, the total</span><span><i style="background:#f47230"></i>cohesion ÷ driving stress</span><span><i style="background:#00b894"></i>friction ÷ driving stress</span></div>
+<p class="read" id="f1read"></p>
+<figcaption><b>Figure 1.</b> A bowl of fixed proportions, the best shape for the face, at every size. For each size, the footprint is placed where the mean slope is highest. The section shows the bowl the method assumes there, and for comparison a sphere of the same width and depth, the kind of surface SCOOPS searches. Point at a curve to see that size on the mountain. Widen the flat top to turn a spire into a mesa: the footprint can grow back over the top without dropping down the far side, so the worst failure gets larger and the demand rises.</figcaption>
+</figure>
+<p>For small slopes there is a neat way to say it. Let E(<i>a</i>) be the drop in mean height across a footprint of radius <i>a</i>. Thickness is a fixed fraction of <i>a</i>, so</p>
+<span class="eq">c<sub>req</sub> ∝ γ · max<sub>a</sub> [ E(a) − a tan φ ] <span class="no">(4)</span></span>
+<p>The demand is the <em>relief in excess of what friction can hold</em>, at the scale where that excess is greatest. This is the Legendre transform of the relief curve, so sweeping φ traces out the curve's upper envelope: a set of maps at several friction angles holds the same information as the envelope of relief against scale. If mean slope falls as a power of scale, tan β ∝ <i>a</i><sup>−m</sup>, the worst size is where tan β = tan φ / (1 − m). It is a close relative of the "excess topography" of Blöthe et al. (2015), the height of rock above a surface at a threshold angle. The difference is that here a scale is selected, and the result is a strength.</p>
+
+<h2 id="slope">3. Which slope?</h2>
+<p>A failure surface dips differently at its head and its toe, and the ground above it is rough. Which slope belongs in equation 3? There is an exact answer. Let the ground be <i>z</i>, the failure surface <i>s</i>, and the thickness <i>T</i> = <i>z</i> − <i>s</i>, which is zero around the edge. Then</p>
+<span class="eq">∫ T ∇z dA − ∫ T ∇s dA = ∫ T ∇T dA = ½ ∫ ∇(T²) dA = 0 <span class="no">(5)</span></span>
+<p>so the thickness-weighted mean gradient of <em>any</em> failure surface equals the thickness-weighted mean gradient of the ground above it, whatever its shape.</p>
+<figure>
+<div class="ctl"><label>Position <input type="range" id="f2x" min="500" max="1900" value="1200"></label><label>Width <input type="range" id="f2a" min="120" max="480" value="380"></label><label>Depth below the straight line <input type="range" id="f2d" min="20" max="260" value="150"></label><label>Bumps in the green failure surface <input type="range" id="f2w" min="0" max="0.9" step="0.05" value="0.4"></label></div>
+<svg id="f2s" viewBox="0 0 712 300"></svg><p class="read" id="f2read"></p>
+<figcaption><b>Figure 2.</b> Three failure surfaces under the same stretch of ground: the sphere that SCOOPS would try, the bowl this method assumes, and a bumpy one that no method would propose. For each, the mean gradient of the ground and of the surface agree, when both are weighted by the thickness of rock between them. The sphere and the bowl are nearly the same curve until the depth is a large part of the width. Their numbers differ by a few percent, because the rock is spread a little differently over each. Ground beyond a crest counts against the slope, in proportion to how much rock lies there.</figcaption>
+</figure>
+<p>For shallow surfaces the driving stress depends on the failure surface only through this mean and the mean thickness, so we can drop the search over failure geometries. The driving slope is a property of the ground and a footprint. We take the simplest thickness, that of a shallow bowl, <i>T</i> ∝ 1 − <i>r</i>²/<i>a</i>², and measure the mean slope β(<i>a</i>) with that weighting: a single convolution of the height map for each radius <i>a</i>.</p>
+
+<h2 id="cap">4. How thick, and does curvature matter?</h2>
+<p>For a given volume, a deeper bowl carries more stress, but its toe turns uphill and friction there resists. The best shape for a plane slope depends only on β and φ. We found it once with the SCOOPS solver, for spheres under a plane, and stored it as a table. A 35° slope with φ = 20° prefers a bowl with a radius of curvature about twice <i>r</i><sub>0</sub> = 1.36 V<sup>1/3</sup>, a footprint radius of 0.89 <i>r</i><sub>0</sub> and a depth of 0.26 <i>r</i><sub>0</sub>.</p>
+<p>Curved ground changes the thickness. If the ground is convex by <i>k</i><sub>s</sub> down the slope and <i>k</i><sub>t</sub> across it, a bowl of radius R and volume V has a central thickness of</p>
+<span class="eq">D = (V/π)<sup>1/2</sup> [ (k<sub>s</sub> + 1/R)(k<sub>t</sub> + 1/R) ]<sup>1/4</sup> <span class="no">(6)</span></span>
+<p>The fourth root makes curvature a gentle control. Both directions act alike: a nose holds more rock over a given footprint than a hollow.</p>
+<figure>
+<div class="ctl"><label>Slope <input type="range" id="f3b" min="0" max="9" value="3"><span class="val"><span id="f3bv"></span>°</span></label></div>
+<svg id="f3s" viewBox="0 0 712 390"></svg>
+<figcaption><b>Figure 3.</b> Demand on curved ground, as a multiple of the demand on a plane of the same slope, from the SCOOPS solver at φ = 20° and fixed volume. Curvature is in units of 1/<i>r</i><sub>0</sub>; for 10⁷ m³, <i>r</i><sub>0</sub> is 293 m. Values where hollows are strongest (−0.8) sit at the edge of what a closed bowl allows and are unreliable.</figcaption>
+</figure>
+
+<h2 id="recipe">5. The recipe</h2>
+<ol>
+<li>For footprint radii <i>a</i> from about 150 m to 3.5 km, in steps of 13%, measure the mean slope β(<i>a</i>) everywhere.</li>
+<li>From β and φ, the table gives the best bowl: its volume and the cohesion it demands. Discard volumes under 10⁷ m³.</li>
+<li>Give that demand to every cell in the footprint, and keep the highest over all radii.</li>
+</ol>
+<p>It returns three things for each place: the demand, the <em>size</em> that sets it, and the curve β(<i>a</i>), which describes the form of the hillside itself. <strong>Nothing was adjusted to match SCOOPS maps.</strong> The only input from the solver is the table for a plane.</p>
+
+<h2 id="test">6. Does it match SCOOPS?</h2>
+<figure>
+<div class="ctl"><label>Place <select id="f4site"></select></label><label>Friction angle <input type="range" id="f4p" min="15" max="30" step="1" value="20"><span class="val"><span id="f4pv">20</span>°</span></label><label>Smallest volume <input type="range" id="f4v" min="7.03" max="9" step="0.0985" value="7.03"><span class="val"><span id="f4vv"></span></span></label></div>
+<div class="maps"><div>From the geometry<div class="cv"><canvas id="f4g"></canvas><span class="mk" id="f4gx"></span></div></div><div>From SCOOPS, φ = <span id="f4rp">20</span>°<div class="cv"><canvas id="f4r"></canvas><span class="mk" id="f4rx"></span></div></div></div>
+<svg id="f4leg" viewBox="0 0 712 32" style="margin-top:8px"></svg><p class="read" id="f4read"></p>
+<svg id="f4c" viewBox="0 0 712 200"></svg>
+<div class="key"><span><i style="background:#257de0"></i>geometry, footprints centred on the marked place</span><span><b style="background:#fffff8;border:2px solid #257de0;border-radius:50%"></b>geometry, the map's value there</span><span><b style="background:#f47230;transform:rotate(45deg);border-radius:0"></b>SCOOPS, the map's value there</span></div>
+<figcaption><b>Figure 4.</b> Cohesion demanded over 20 km squares. The curves show the marked place across scale: at first, where SCOOPS demands the most. Point at a map to see another; click to keep it. The gray part of the curve is below the volume limit. Each map's value at a place is the largest demand of any surface that covers it, wherever that surface is centred, so the two symbols can sit above the curve; the diamond is SCOOPS's answer, at the size of its winning sphere. SCOOPS kept only that winner, so it has no curve across sizes. SCOOPS was run on each square at every whole degree of the friction slider, from 15° to 30°, for every volume from 10⁷ to 10¹⁰ m³; the geometric method has plane tables at 15°, 20°, 25° and 30° only and interpolates between them. The geometric map is computed in your browser as you move the sliders, from slope alone on 200 m cells, with glacier ice treated as rock. The colours are the eight classes of the statewide map; Figure 6 shows that map itself.</figcaption>
+</figure>
+<p>Over the first 16 patches of Alaska and northwest Canada, from sharp spires to flat-topped mountains, the geometric demand is a median of 1.02 to 1.16 times the SCOOPS demand, the correlation is 0.91 to 0.97, and the highest value on a patch is a median of 1.04 times the SCOOPS maximum. Slope measured at any single scale, for a failure of 10⁷ m³, does far worse.</p>
+<figure><div class="key"><span><b style="background:#257de0"></b>general mountains</span><span><b style="background:#f47230"></b>spires</span><span><b style="background:#00b894"></b>flat-topped mountains</span></div>
+<svg id="f5s" viewBox="0 0 712 275"></svg>
+<figcaption><b>Figure 5.</b> Each dot is one patch. The jump comes from letting each place choose its own scale. Adding local curvature does not improve the match.</figcaption>
+<details><summary>The numbers</summary><table id="f5t"></table></details></figure>
+<p>The gentle, rounded country at Debauch Mountain in the Nulato Hills was added later, and is the weakest case: ratio 1.20, correlation 0.82. SCOOPS demands cohesion of 12% of the ground there and never more than 101 kPa, and the geometry marks too wide an area (overlap 0.47). Where demand is close to zero, the method overstates how much ground demands any.</p>
+<p>Three attempts to break it:</p>
+<ul>
+<li><b>Other friction angles.</b> At 15°, 25° and 30° on four patches, the median ratio stays between 1.03 and 1.10. The correlation is 0.84 to 0.97, lowest where little ground demands anything.</li>
+<li><b>A different SCOOPS search.</b> Against the older exhaustive search over single decades of volume, on three patches: median ratio 1.04 to 1.16, correlation 0.91 to 0.97.</li>
+<li><b>A blind sample of the whole state.</b> After the statewide map was made (φ = 15°, with the cone and bowl correction of section 7), SCOOPS was run on twelve 20 km squares drawn at random from Alaska's land, from the Seward Peninsula to the Fairweather Range. Median ratio 1.07 to 1.13 (1.10 over all), correlation 0.91 to 0.98, and 82% to 94% of the ground within 30% of SCOOPS. The critical volumes differ by a typical factor of 1.15 to 1.5. The geometric map runs about 10% high everywhere, and again marks too much ground where little demands any: the two methods overlap by 0.62 and 0.69 in the two squares where under 15% of the ground demands cohesion, and by 0.93 or better in the eight squares where most of it does.</li>
+<li><b>Structure in the error.</b> Slope, both curvatures, position, and the ground 1 km up and down slope together explain only 4% of the variance in the remaining error.</li>
+</ul>
+
+<h2 id="summit">7. Beyond the summit: spires and mesas</h2>
+<p>What lies behind the crest matters. For 1 km of relief and a 35° face, SCOOPS demands 577 kPa of a spire and 738 kPa of a broad mesa, and the critical volume is almost three times larger on the mesa. The wide footprint captures most of this without a special term, because by equation 5 ground falling away behind the crest lowers the mean slope. Ridges match within about 3% whether the far side drops, lies flat or rises.</p>
+<p>What remains is shape in plan. Slope alone reads isolated cones 13 to 15% low and the inside of a bowl 12 to 18% high. The curvature table corrects the bowl but overshoots cones and mesas by 9 to 17%, because a cone is not a smooth quadratic. In real terrain the same tendency is present but small: the geometry reads 16% above SCOOPS in the strongest hollows, and 2% above on the strongest noses.</p>
+<h3 id="gross">One gross number for cones and bowls</h3>
+<p>A single number removes most of this. Take the curvature across the slope, measured over the whole footprint, times the footprint radius: κ = k<sub>t</sub> a. It is positive where the ground wraps around a cone, negative inside a bowl, and zero on a ridge or a plain face. Then scale the demand:</p>
+<div class="eq"><span>c′ = c (1 + g κ), &nbsp; g = 0.20 where κ &gt; 0, &nbsp; g = 0.48 where κ &lt; 0</span><span class="no"></span></div>
+<p>Bowls need the stronger correction. The two gains were fitted to 54 ideal landforms and to no real terrain, so the ideal rows below show how well the form fits, and the real row is the test.</p>
+<table><tr><th>Geometry ÷ SCOOPS</th><th>Slope only</th><th>With κ</th></tr>
+<tr><td>Cones and mesas (18), median and range</td><td>0.91 (0.87–0.97)</td><td>1.00 (0.97–1.03)</td></tr>
+<tr><td>Bowls (12)</td><td>1.34 (1.02–1.55)</td><td>1.02 (0.89–1.16)</td></tr>
+<tr><td>Ridges, plateau edges, valleys, spurs (24)</td><td>0.98 (0.95–1.02)</td><td>0.98 (0.95–1.02)</td></tr>
+<tr><td>Real patches (17): median ratio; correlation</td><td>1.05; 0.937</td><td>1.07; 0.941</td></tr></table>
+<p>These bowls are tighter than the amphitheatre above, so their error is larger. On real terrain the overall match hardly changes, because strong isolated cones and bowls are a small share of the ground. The gain is on those forms. The figures on this page still use slope alone.</p>
+<details><summary>Ideal landforms, all results</summary><table id="lft"></table></details>
+
+<h3 id="map">The map, checked</h3>
+<p>Figure 4 runs a simplified version in your browser, so that the sliders can move: slope only, 200 m cells, glacier ice as rock, and a friction angle of 20°. The statewide map differs in five ways. It uses φ = 15°, 50 m cells, sizes up to 10¹¹ m³, the cone and bowl correction above, and ground without its ice and with an estimated sea floor. Figure 6 shows the map's own cells, in the map's own colours, beside SCOOPS run afterwards on the same ground with the same settings. The twelve squares were drawn at random from the finished map.</p>
+<figure>
+<div class="ctl"><label>Square <select id="f6site"></select></label> <a id="f6go" href="/inventory/" style="font-size:13px"></a></div>
+<div class="maps"><div>The statewide map (50 m cells)<div class="cv"><canvas id="f6g"></canvas><span class="mk" id="f6gx"></span></div></div><div>SCOOPS on the same ground, φ = 15°<div class="cv"><canvas id="f6r"></canvas><span class="mk" id="f6rx"></span></div></div></div>
+<svg id="f6leg" viewBox="0 0 712 32" style="margin-top:8px"></svg><p class="read" id="f6read"></p>
+<figcaption><b>Figure 6.</b> Twenty-kilometre squares of the statewide minimum required strength map, exactly as mapped, and SCOOPS on the same ground. The colours are the map's eight classes. Point at either for both values and the size each method found worst. Click to mark a place, then follow the link to see it on the map itself. Pale blue is sea.</figcaption>
+</figure>
+
+<h2 id="depends">8. What the answer depends on</h2>
+<h3>Friction angle</h3>
+<p>The amount of cohesion depends strongly on φ. The pattern depends on it much less. Each row compares the geometric map with the one at 20°, over the first 16 patches.</p>
+<table><tr><th>φ</th><th>Demand, relative to 20°</th><th>Rank correlation with 20°</th><th>Most demanding tenth of ground in common</th><th>Ground that demands any</th></tr>
+<tr><td>5°</td><td>4.7 ×</td><td>0.86</td><td>78%</td><td>97%</td></tr><tr><td>10°</td><td>3.0 ×</td><td>0.92</td><td>81%</td><td>93%</td></tr>
+<tr><td>15°</td><td>1.8 ×</td><td>0.98</td><td>90%</td><td>86%</td></tr><tr><td>20°</td><td>1</td><td>1</td><td>100%</td><td>77%</td></tr>
+<tr><td>25°</td><td>0.51 ×</td><td>0.96</td><td>92%</td><td>63%</td></tr><tr><td>30°</td><td>0.26 ×</td><td>0.88</td><td>84%</td><td>46%</td></tr></table>
+<p>So the map is best read as a ranking of ground, with kilopascals attached to a stated φ. A low angle keeps gentle mountains on the map. A high one erases them: in the Chena hills the ranking at 30° has almost nothing in common with that at 20°. A low angle also moves the critical size up, because friction catches a growing failure later.</p>
+<h3>Ice</h3>
+<p>Subtracting the IceBoost ice thickness and running both methods on the bed, the match holds (median ratio 1.06 to 1.07, correlation 0.89 to 0.96, against 1.02 to 1.05 and 0.93 to 0.96 on the ice surface). By SCOOPS, mean demand rises 2% around Mount St. Elias, 10% in the Fairweather Range, and 66% on the broad glaciers west of St. Elias, where steep trough walls appear from under ice up to 840 m thick. The ice is removed, so its support of the walls is not counted.</p>
+<p id="contact">Running the method both ways, with the ice taken off and with the ice counted as rock, and subtracting, gives a map of where the ice is standing in for ground that would otherwise ask for more. That layer, <em>glacier buttressing (upper bound)</em>, and the run of this method over all land are described on <a href="/inventory/methods/global-layers/#contact">the global layers page</a>.</p>
+<h3>Water in fjords</h3>
+<p>We tried a simple guess, a floor that falls away from the shore at a fraction of the slope of the wall above and levels off at a cap. Against soundings in Kachemak Bay's fjord arms (median depth 27 m) it does worse than assuming one typical depth: the mean error is 24 m against 20 m. There it barely matters: using the real depths instead of a flat sea raises the demand near the shore by 4%. Beside upper Lynn Canal, assumed floors of 100, 200 and 400 m raise the demand near the shore by 6, 9 and 14% over a flat sea. ETOPO's coarser floor raises it by 19%. The statewide map uses ETOPO in open water, and near shore and in narrow arms a typical depth taken from the open water nearby.</p>
+<h2 id="limits">9. What this is not</h2>
+<ul>
+<li>A forecast of landslides. It measures shape. Rock that is asked for more strength may well have it.</li>
+<li>Independent of SCOOPS's simplifications: uniform dry rock, spherical surfaces, no earthquakes, water, structure or bedding. In the maps on this page ice counts as rock, and ground is cut at sea level (section 8 tests both).</li>
+<li>Exact cell by cell. The central two-thirds of cells spread by roughly 12 to 30% about the median on most patches, and by more where demand is close to zero.</li>
+<li>Tested outside northwestern North America, or on terrain models coarser than the 50 m grid used here.</li>
+</ul>
+
+<h2 id="refs">References</h2>
+<ul class="refs">
+<li>Blöthe, J. H., Korup, O., Schwanghart, W. (2015). Large landslides lie low: Excess topography in the Himalaya-Karakoram ranges. <i>Geology</i>. doi:10.1130/G36527.1</li>
+<li>Reid, M. E. et al. (2015). Scoops3D: software to analyze three-dimensional slope stability throughout a digital landscape. USGS Techniques and Methods 14-A1.</li>
+<li>Schmidt, K. M., Montgomery, D. R. (1995). Limits to relief. <i>Science</i> 270, 617–620.</li>
+<li>Wood, J. (1996). The geomorphological characterisation of digital elevation models. PhD thesis, University of Leicester. (Fitting quadratics over windows of many sizes.)</li>
+</ul>
+</main><script src="data.js"></script><script src="figures.js"></script></body></html>

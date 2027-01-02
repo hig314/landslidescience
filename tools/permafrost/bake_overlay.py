@@ -52,13 +52,14 @@ def main():
     run([GDAL / 'gdaldem', 'color-relief', '-alpha', '-q', '-co', 'COMPRESS=ZSTD', '-co', 'TILED=YES',
          '-co', 'BIGTIFF=YES', src, ramp, rgba])
     tiles = work / 'tiles'
-    print(f'== {oid}: tiles z3-z{maxz}')
+    minz = int(os.environ.get('BAKE_MINZOOM', '3'))     # 0 for a global layer: on the globe the zoom falls towards a pole
+    print(f'== {oid}: tiles z{minz}-z{maxz}')
     fmt = os.environ.get('BAKE_FMT', 'png').lower()
     fmt_args = ['-f', 'WEBP', '--co', f"QUALITY={os.environ.get('BAKE_QUALITY', '85')}"] if fmt == 'webp' else []
-    run([GDAL / 'gdal', 'raster', 'tile', '--min-zoom', 3, '--max-zoom', maxz, '-r', 'bilinear',
+    run([GDAL / 'gdal', 'raster', 'tile', '--min-zoom', minz, '--max-zoom', maxz, '-r', 'bilinear',
          '--convention', 'xyz', '--skip-blank', '--webviewer', 'none', '-j', 'ALL_CPUS',
          '--no-intersection-ok', *fmt_args, rgba, tiles])
-    ds = {'id': oid, 'title': title, 'min_zoom': 3, 'max_zoom': maxz}
+    ds = {'id': oid, 'title': title, 'min_zoom': minz, 'max_zoom': maxz}
     mb = work / f'{oid}.mbtiles'
     n = BL.dir_to_mbtiles(tiles, mb, ds, fmt, desc)
     out = B / 'pmtiles' / f'{oid}.pmtiles'

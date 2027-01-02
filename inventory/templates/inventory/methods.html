@@ -28,12 +28,20 @@
 
 <h2>Methods</h2>
 
+<p class="methods-family">
+  <strong>Methods pages:</strong>
+  <a href="{% url 'inventory:methods' %}">Inventory and map</a> &middot;
+  <a href="{% url 'inventory:methods_slope_demand' %}">Minimum required strength</a> &middot;
+  <a href="{% url 'inventory:methods_global' %}">Global layers</a> &middot;
+  <a href="{% url 'lidar_methods' %}">Lidar viewer</a>
+</p>
+
 <p class="methods-intro">
   This page documents how data is structured, displayed, and analyzed in the
   Alaska Landslide Inventory viewer. It covers the classification system,
   how map features are positioned, how areas and volumes are derived, the
-  automated rules that maintain consistency across columns, and how the two
-  timeline charts work.
+  automated rules that maintain consistency across columns, how the two
+  timeline charts work, and how each map layer and analysis tool is made.
 </p>
 
 <p class="methods-intro" style="background:#f7f4f1; padding:10px 14px; border-left:3px solid #b8a78f; border-radius:3px;">
@@ -45,18 +53,36 @@
 
 <nav class="methods-toc">
   <strong>Contents</strong>
-  <ol>
+  <p class="toc-part">The inventory</p>
+  <ul class="toc-sec">
     <li><a href="#data-sources">Data sources and structure</a></li>
     <li><a href="#classification">Classification system</a></li>
     <li><a href="#polygons">Polygons and map placement</a></li>
     <li><a href="#areas-volumes">Areas and volumes</a></li>
     <li><a href="#rules">Automated rules and audit</a></li>
     <li><a href="#temporal">Temporal data and year encoding</a></li>
-    <li><a href="#seasonal">Seasonal timing chart</a></li>
-    <li><a href="#timeline">Timeline chart</a></li>
     <li><a href="#filters">Filter mechanics</a></li>
+  </ul>
+  <p class="toc-part">The Layers tab</p>
+  <ul class="toc-sec">
+    <li><a href="#layers">Map layers and overlays</a>
+      <ul class="toc-groups">
+        <li><strong><a href="#layers-climate">Climate</a>:</strong> <a href="#daymet">Precipitation and air temperature (Daymet)</a> &middot; <a href="#gpex">Extreme 10-day precipitation (GPEX, exploratory)</a> &middot; <a href="#climate-temperature">Mean annual air temperature (Gruber) and ground temperature (Obu)</a></li>
+        <li><strong><a href="#layers-surface">Surface</a>:</strong> <a href="#dem-statistics">DEM statistics: elevation, aspect, northness</a> &middot; <a href="#slope-scales">Slope at fixed horizontal scales</a> &middot; <a href="#landform-statistics">Landform statistics (exploratory)</a> &middot; <a href="#dem-visualizations">DEM visualizations: hillshade, presets, contours</a> &middot; <a href="#dem-difference">ArcticDEM &minus; 3DEP</a></li>
+        <li><strong><a href="#layers-surface-change">Surface change</a>:</strong> <a href="#opera-insar">InSAR velocity, ascending and descending (OPERA)</a> &middot; <a href="#nrcan-insar">InSAR velocity, ascending (NRCan: Canada and southeast Alaska)</a> &middot; <a href="#coherence">Radar coherence</a> &middot; <a href="#dist">Surface disturbance, annual</a></li>
+        <li><strong><a href="#layers-susceptibility">Landslide susceptibility</a>:</strong> <a href="#susceptibility">Published susceptibility maps</a> &middot; <a href="#slope-demand">Minimum required strength (exploratory)</a> &middot; <a href="#glacier-contact">Glacier buttressing (exploratory)</a> &middot; <a href="#global-layers">Global layers (exploratory)</a></li>
+        <li><strong><a href="#layers-glaciers">Glaciers</a>:</strong> <a href="#glacier-area">Glacier covered area 2020</a> &middot; <a href="#glacier-velocity">Glacier speed, seasonal amplitude and speed trend (ITS_LIVE)</a> &middot; <a href="#glacier-thinning">Glacier elevation change (Hugonnet)</a> &middot; <a href="#iceboost">Ice thickness, bed elevation, bed overdeepenings (IceBoost)</a></li>
+        <li><strong><a href="#layers-subsurface">Subsurface</a>:</strong> <a href="#permafrost">Permafrost</a> &middot; <a href="#geology">Bedrock geology</a></li>
+        <li><strong><a href="#layers-display">Display</a>:</strong> <a href="#display-resolution">Full resolution</a></li>
+      </ul></li>
+  </ul>
+  <p class="toc-part">The Analysis tab</p>
+  <ul class="toc-sec">
+    <li><a href="#analysis">Analysis tools</a>: <a href="#seasonal">Seasonal timing chart</a> &middot; <a href="#timeline">Timeline chart</a> &middot; <a href="#analysis-panel">Cross two overlays</a> &middot; <a href="#stereonet">Slope-aspect stereonet</a> &middot; <a href="#opera-histogram">OPERA velocity in view</a></li>
+  </ul>
+  <ul class="toc-sec">
     <li><a href="#limitations">Known limitations</a></li>
-  </ol>
+  </ul>
 </nav>
 
 
@@ -111,7 +137,7 @@
   <a href="{% url 'inventory:naming' %}">Naming conventions</a>.
 </p>
 
-<h4>Other people&rsquo;s inventories, shown alongside ours</h4>
+<h4 id="other-inventories">Other people&rsquo;s inventories, shown alongside ours</h4>
 <p>
   The map can display third-party landslide inventories as separate overlays.
   They are <strong>mirrored verbatim and never merged into this inventory</strong>:
@@ -252,7 +278,7 @@
   filled by the editor.
 </p>
 
-<h4>Spatial subsets (regions)</h4>
+<h4 id="regions">Spatial subsets (regions)</h4>
 <p>
   Subsets come in two kinds. <strong>Tags</strong> are hand-curated
   groupings; the <code>alaska-2025</code> publication subset is a tag whose
@@ -276,627 +302,7 @@
   </li>
 </ul>
 
-<h4>OPERA InSAR velocity overlays</h4>
-<p>
-  The map can overlay Sentinel-1 InSAR line-of-sight velocity (ascending and
-  descending tracks) from the <strong>OPERA DISP-S1</strong> product suite
-  (&copy;&nbsp;NASA/JPL), as mosaicked and served by the
-  <a href="https://displacement.asf.alaska.edu/" target="_blank" rel="noopener">Alaska
-  Satellite Facility's displacement portal</a>; this site re-serves those
-  tiles through a caching proxy and renders them with ASF's color ramp.
-  Display caveats: the tiles are 8-bit quantized (&asymp;0.24&nbsp;mm/yr
-  steps) and <strong>clipped at &plusmn;30&nbsp;mm/yr</strong>, so
-  fast-moving landslides saturate — treat the overlay as exploratory
-  visualization, not measurement.
-</p>
-<p>
-  The Analysis tab's <em>OPERA velocity — asc &times; desc</em> panel is a
-  <strong>2-D histogram</strong> of the same value tiles across the pixels
-  currently on screen: ascending velocity on x, descending on y (log-scaled
-  density), computed client-side from the tile pyramid for pixels covered by
-  both tracks. Because the two tracks look at the ground from opposite
-  sides, motion signatures separate by direction: density stretched along
-  <code>y&nbsp;=&nbsp;&minus;x</code> indicates opposite line-of-sight signs
-  — east/west aspect-driven downslope motion — while
-  <code>y&nbsp;=&nbsp;x</code> indicates same-sign motion in both looks
-  (subsidence-like / vertical). The same quantization and clipping caveats
-  apply; counts are pixels, uncorrected for the modest area-per-pixel
-  variation across a view's latitude span.
-</p>
-
-<h4>NRCan InSAR velocity overlay (Canada and SE Alaska)</h4>
-<p>
-  A third InSAR overlay shows the ascending line-of-sight velocity from
-  Natural Resources Canada's
-  <a href="https://open.canada.ca/data/en/dataset/1da588c1-0dc6-45e4-9e63-9acf2fdc353a" target="_blank" rel="noopener"><em>Pilot
-  national scale maps of active deformation processes in Canada</em></a>
-  (S.&nbsp;Samsonov, Canada Centre for Mapping and Earth Observation;
-  Open Government Licence – Canada): Sentinel-1 data from 2017–2024, snow-free
-  season only, processed with GAMMA and MSBAS v10 at 40&nbsp;m. Coverage is
-  Canada plus parts of southeast Alaska. NRCan filtered out long-wavelength
-  signal (postglacial rebound, tectonics) so that small-scale processes such
-  as landslides stand out, and describe the map as a pilot that is expected to
-  contain processing artifacts. The tiles come pre-coloured from NRCan's
-  GeoDatacube map service with NRCan's own ramp, spanning
-  <strong>&plusmn;120&nbsp;mm/yr</strong>, four times the OPERA range, so the
-  two do not share a colour scale. Negative values are motion away from the
-  satellite, as in OPERA. Only the ascending mosaic is offered as a map
-  service; the descending, vertical and east-west mosaics are published as
-  downloads only and are not shown here.
-</p>
-
-<h4>Landslide susceptibility overlays</h4>
-<p>
-  Four published susceptibility models are shown as overlays, coloured on one
-  pale-to-dark purple scale so they can be read against one another (purple
-  rather than the usual yellow to red, so the landslide dots, several of
-  which are red or yellow, stay readable on top). None of them
-  is ours, and they answer the question in different ways.
-</p>
-<ul>
-  <li>
-    <strong>USGS lw and n10</strong> &mdash; the Slope-Relief Threshold
-    models of Belair and others (2024), 90&nbsp;m, Alaska. Each cell counts
-    how many of its 10&nbsp;m sub-cells are susceptible (0&ndash;81); the
-    overlay groups the counts into low, high and very high.
-  </li>
-  <li>
-    <strong>Alaska DGGS</strong> &mdash; <em>Susceptibility to deep-seated
-    landslides in Alaska</em> (Wikstrom Jones &amp; Larsen 2025, PIR 2025-3,
-    doi:10.14509/31691), 20&nbsp;m: rock strength from the state geologic map
-    crossed with slope class. DGGS publishes it only as a map service; our
-    copy was recovered from that service cell for cell.
-  </li>
-  <li>
-    <strong>NASA global</strong> &mdash; Stanley &amp; Kirschbaum (2017,
-    <a href="https://doi.org/10.1007/s11069-017-2757-y" target="_blank" rel="noopener"><em>Natural Hazards</em> 87</a>),
-    in the February 2023 update NASA distributes: a heuristic combination of
-    slope, geology, distance to faults, roads and forest loss, in five classes
-    from very low to very high on a 30&nbsp;arc-second grid (about 1&nbsp;km),
-    72&deg;N to 60&deg;S. It is the only one of the four that covers ground
-    outside Alaska, and by far the coarsest: one cell holds more than a
-    hundred cells of the USGS models. The sea is transparent. Classes are
-    shown exactly as published; below the grid's own resolution the picture
-    is an average of the class colours.
-  </li>
-</ul>
-
-<h4>Bedrock geology overlay</h4>
-<p>
-  The <strong>Bedrock geology</strong> overlay is the USGS
-  <a href="https://doi.org/10.3133/sim3340" target="_blank" rel="noopener">Geologic
-  Map of Alaska</a> (Wilson, Hults, Mull and Karl, 2015, Scientific
-  Investigations Map 3340, 1:1,584,000, public domain), drawn from
-  <a href="https://macrostrat.org" target="_blank" rel="noopener">Macrostrat</a>'s
-  tile service (CC&nbsp;BY&nbsp;4.0) and coloured by age on the international
-  chronostratigraphic scale rather than with the publication's unit colours.
-  Clicking the map queries Macrostrat for the unit under the cursor and shows
-  its name, age range and lithology. This is the same statewide map that
-  supplies rock strength to the DGGS susceptibility model above, so the two
-  layers read against each other. At 1:1.58&nbsp;M the unit boundaries are
-  kilometre-scale: the layer says what rock a slope is in, not where the
-  contact is. Statewide it is the only seamless map; DGGS quadrangle
-  mapping is finer where it exists.
-</p>
-
-<h4>ITS_LIVE glacier velocity overlays</h4>
-<p>
-  Three glacier-flow overlays derive from the NASA MEaSUREs
-  <a href="https://its-live.jpl.nasa.gov/" target="_blank" rel="noopener">ITS_LIVE</a>
-  v2 summary mosaic (120&nbsp;m, Alaska region, CC0):
-  climatological <strong>speed</strong> (2014&ndash;2022 window, log color
-  scale &mdash; glacier speeds span five orders of magnitude),
-  <strong>seasonal amplitude</strong> (amplitude of the fitted annual
-  velocity cycle &mdash; where flow is strongly seasonal), and the
-  <strong>speed trend</strong> (dv/dt: red = accelerating, blue =
-  decelerating; near-steady ice renders transparent so only genuine change
-  shows). Tiles are pre-rendered from the project's source rasters; colors
-  are baked, so the ramps live in the repository
-  (<code>tools/itslive_color_*.txt</code>). These layers are most relevant
-  to slow landslides carrying the <em>Glacier contact</em> feature.
-  Velocity data generated using auto-RIFT (Gardner et&nbsp;al., 2018) and
-  provided by the NASA MEaSUREs ITS_LIVE project (Gardner et&nbsp;al., 2025,
-  doi:10.5067/JQ6337239C96).
-</p>
-
-<h4>Glacier thinning overlay</h4>
-<p>
-  A companion <strong>glacier elevation-change</strong> overlay shows dh/dt
-  for 2000&ndash;2019 from
-  <a href="https://doi.org/10.1038/s41586-021-03436-z" target="_blank"
-     rel="noopener">Hugonnet et&nbsp;al. (2021)</a> (100&nbsp;m, ASTER/
-  satellite-stereo geodetic rates; dataset doi:10.6096/13, CC&nbsp;BY&nbsp;4.0):
-  red = thinning, blue = thickening, with near-balance ice
-  (|dh/dt|&nbsp;&lt;&nbsp;0.25&nbsp;m/yr, below typical per-pixel noise)
-  rendered transparent. A <strong>smoothed</strong> checkbox on the overlay
-  swaps in an edge-preserving (bilateral-filtered) build with a color scale
-  sensitive down to &plusmn;0.04&nbsp;m/yr: the filter averages same-regime
-  noise while leaving sharp steps (glacier margins, drawdown fronts) intact,
-  which makes slight signals &mdash; notably accumulation-zone
-  <em>thickening</em> &mdash; visible that the standard scale's noise floor
-  hides. Unlike the ITS_LIVE velocity layers this dataset is a
-  fixed 2000&ndash;2019 analysis &mdash; no updating successor at comparable
-  resolution exists as of 2026 &mdash; so treat it as a two-decade average,
-  not current conditions. Paired with the velocity overlays it frames the
-  glacier-dynamics context of <em>Glacier contact</em> landslides:
-  thinning rate, flow speed, its seasonality, and its trend.
-</p>
-
-<h4>DEM visualizations (Mapterhorn and ArcticDEM)</h4>
-<p>
-  Six layers under <em>Surface</em> (choose the source, then <em>Visualization</em>, then the type; the group shows one surface layer at a time, with the contours available over any of them) shade two elevation models in the
-  browser, with the same Hillshade and Preset (5&nbsp;m elevation bands,
-  slope and hillshade) used for the lidar surveys, and a <em>Landscape
-  preset</em> for broad views: the same colours repeating every 100&nbsp;m of
-  elevation, the slope ramp fed with slope measured across 60&nbsp;m (the
-  steepest line through a 60&nbsp;m circle, as in the <em>Slope, 60&nbsp;m</em>
-  layer, but computed for the whole planet from Mapterhorn's terrain on a
-  grid of 38&nbsp;m or finer and kept at about 40&nbsp;m a pixel at
-  60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
-  hillshade over both. In both presets flat ground carries no slope colour
-  (it fades out below 10&deg;), since the bands already show where the
-  ground is flat. The sea in Mapterhorn's terrain is left
-  undrawn, and land below sea level (Death Valley, the Dutch polders) is
-  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
-  ground at exactly 0&nbsp;m that connects to deep water (deeper than
-  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
-  by passages at least about 400&nbsp;m wide. Its limits: water at
-  0&nbsp;m that is cut off from the sea, or reached only by a narrower
-  channel, is drawn as flat ground (a lake, a lagoon behind barrier
-  islands, a tidal creek); marsh that the terrain stores as exactly
-  0&nbsp;m and that lies open to the sea is left undrawn; and where the
-  source resolved the water surface, waves and all, the sea is drawn as
-  ground.
-  Zoomed out, a pixel's slope colour is an average of the colours under it
-  that leans toward the steep ones. A first version (December 2026). Neither model is hosted
-  here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP
-  1/3&nbsp;arc-second (about 10&nbsp;m) in the United States, the
-  Copernicus GLO-30 model (30&nbsp;m) elsewhere, and national lidar where
-  Mapterhorn carries it (Copernicus DEM &copy; DLR e.V. 2010&ndash;2014 and
-  &copy; Airbus Defence and Space GmbH 2014&ndash;2018, provided under
-  COPERNICUS by the European Union and ESA). <strong>ArcticDEM</strong> is
-  the Polar Geospatial Center's 2&nbsp;m mosaic of WorldView stereo
-  elevation models (University of Minnesota, with NGA and NSF support),
-  read as elevation from PGC's public image service. Its heights are
-  relative to the WGS84 ellipsoid, not NAVD88, so ArcticDEM's 5&nbsp;m bands
-  are not contours of the lidar's datum. Both draw just above the basemap, under the lidar
-  surveys and the other overlays. Zoomed out they mainly show where there
-  is data; ArcticDEM's coarse levels shade faintly.
-</p>
-<p>
-  A fifth row, <strong>ArcticDEM &minus; 3DEP</strong>, maps the height
-  difference between the two models across Alaska: the Polar Geospatial
-  Center's 10&nbsp;m ArcticDEM mosaic (v4.1, satellite stereo from 2007 to
-  2022, a surface model that includes trees and buildings) minus USGS 3DEP as
-  Mapterhorn serves it (in Alaska mostly IfSAR flown about 2010 to 2020), on a
-  grid of about 10&nbsp;m. ArcticDEM's ellipsoidal heights are first moved to
-  NAVD88 (GEOID12B). Green means ArcticDEM is higher (forest canopy, deposits,
-  thickening or advancing ice); purple means it is lower (thinning ice, scars,
-  erosion). The colour saturates at 20&nbsp;m on a square-root scale and fades
-  toward zero, so agreement leaves the map clear. This layer is hosted here
-  (computed once by <code>tools/terrain/demdiff/bake_demdiff.py</code>), and
-  every zoom level is the average of the full-resolution values.
-</p>
-<p>
-  The two models are not in register: they sit a few metres apart horizontally
-  (median about 4&nbsp;m across the state, a tenth of the fitted blocks over 10&nbsp;m), which by itself would colour every slope by the
-  direction it faces. That offset is measured and removed before subtracting.
-  In blocks about 1.2&nbsp;km across, on ground steeper than 12&deg; and off
-  glaciers, the difference is fitted as a horizontal shift of the 3DEP surface
-  plus a constant; the block estimates are filtered, smoothed into one
-  continuous field, and 3DEP is resampled at the shifted positions. Vertical
-  differences are kept. Where lidar surveys hosted here could be used as a
-  third reference, both models were off, ArcticDEM by a median of 2.5&nbsp;m
-  and 3DEP by 3.8&nbsp;m, so the correction is to the pair, not to either one.
-  Limits to keep in mind: each pixel compares two different years that the
-  layer does not state; bands along the edges of ArcticDEM's image strips and
-  errors of either model near sharp ridges remain; on glaciers and flat ground
-  the shift is carried in from neighbouring blocks; grey marks land where
-  ArcticDEM has no real data (its filled areas, lakes included); and within a
-  few kilometres past the Alaska border the reference is whatever Mapterhorn
-  carries there.
-</p>
-
-<p id="display-resolution">
-  <strong>Full resolution</strong> (the box in the top bar). On a
-  high-density display the map's lines and labels are already drawn at the
-  screen's own pixels, but each picture tile of a basemap or overlay is
-  stretched over four. Ticked, those layers load one zoom level deeper, so
-  they are as sharp as an exported image. It loads about four times the
-  tiles, so the map moves more slowly, and it gains nothing once a layer is
-  at its deepest zoom. Layers drawn on request by other agencies' map
-  servers are left as they are. The setting is remembered in your browser
-  and is not part of a link. The switch in the <em>Base maps</em> heading
-  turns the basemap off, leaving the map on white.
-</p>
-
-<h4>DEM statistics overlays</h4>
-<p>
-  Under <em>Surface &rarr; DEM statistics</em>,
-  <strong>elevation</strong>, <strong>aspect</strong>
-  and <strong>northness</strong> (cos&nbsp;aspect&nbsp;&times;&nbsp;sin&nbsp;slope,
-  &minus;1 a steep south face to +1 a steep north face), and the analysis panel's slope axis, are drawn from one
-  60&nbsp;m terrain grid over Alaska and the Yukon margin, built from
-  USGS 3DEP 1/3&nbsp;arc-second elevation as served by Mapterhorn and
-  projected to Alaska Albers; they are the same grids the permafrost
-  downscale below uses, so an analysis that crosses them with a permafrost
-  layer is comparing like with like. Slope and aspect are the standard
-  Horn gradient on the 60&nbsp;m grid; in the aspect <em>layer</em> flat
-  cells carry aspect 0 and so read as north-facing, which is why northness
-  (zero on flat ground) is the better layer for slope-direction questions.
-  In the analysis panel's aspect axis flat cells are left out instead:
-  read as 0 they put 2.5&nbsp;% of the land in the first bin, a threefold
-  spike at north. A second, smaller artefact remains on ground under
-  1&deg; of slope, where the gradient's two components are often equal
-  and aspect piles up at 45&deg;, 135&deg;, 225&deg; and 315&deg; (three
-  to four times the neighbouring degrees; invisible above 1&deg;); it is
-  a property of the derived grid, so read the aspect axis of nearly flat
-  ground with that in mind. Sea is masked
-  at the grid's own 60&nbsp;m. <strong>Contours</strong>, under
-  <em>DEM visualizations</em>,
-  are drawn in the browser from the same 3DEP
-  terrain tiles rather than stored, at an interval that follows the zoom
-  &mdash; 1000&nbsp;m at the state scale down to 10&nbsp;m at site scale
-  &mdash; with the heavier line labelled.
-</p>
-
-<h4>Slope at fixed horizontal scales</h4>
-<p>
-  Slope depends on the distance it is measured over, so the map offers it at
-  six scales rather than one, and <strong>a row's scale does not change as you
-  zoom</strong>. <strong>Local</strong> is ordinary slope (the Horn gradient) on
-  a grid of about 9&nbsp;m. The other five, <strong>60&nbsp;m, 200&nbsp;m,
-  500&nbsp;m, 1&nbsp;km and 2&nbsp;km</strong>, measure the steepest line of
-  that horizontal length centred on each pixel: of all the diameters of a
-  circle of that diameter around the pixel, the one whose two ends differ most
-  in height sets the pixel's slope. On a plane this is the plane's own slope at
-  every scale. On real ground it falls as the scale grows, because few slopes
-  stay steep for long: a pixel is coloured at 2&nbsp;km only where the ground
-  drops steeply across a full kilometre either side of it, so that row picks out
-  the great walls rather than the gullies and ledges in them.
-</p>
-<p>
-  The heights are USGS 3DEP 1/3&nbsp;arc-second as served by Mapterhorn. Each
-  scale is computed on a grid about a twelfth of its length (9&nbsp;m for
-  60&nbsp;m, up to about 140&nbsp;m for 2&nbsp;km), with heights averaged to that
-  grid, and the 24 directions tried leave a plane at most 0.2&nbsp;% shallow.
-  Water keeps its own height in the calculation, so a sea cliff reads as a
-  cliff, and is then left uncoloured. The source carries some sea as a constant
-  height rather than 0&nbsp;m, so exactly flat ground below 5&nbsp;m is treated
-  as water too; lakes above that are drawn as flat ground. Coverage is Alaska
-  only for now. All six rows share the colour standard of the lidar viewer:
-  nearly clear below 32&deg;, then yellow at 40&deg;, red at 45&deg; and purple
-  at 50&deg;, the band around the angle of repose where the information is.
-</p>
-<p>
-  <strong>Zooming out averages the picture, not the slope.</strong> Each
-  coarser level is the mean of the coloured image beneath it, so ground with
-  scattered cliffs takes a faint wash of colour in proportion to how much of
-  it is steep. A pale pixel zoomed out can therefore hold a small cliff; zoom
-  in to read angles. The analysis panel's slope axis is still ordinary slope on
-  the 60&nbsp;m Albers grid described above, not these rows.
-</p>
-
-<h4>Permafrost overlays</h4>
-<p>
-  Three published permafrost products are shown as overlays, each as its
-  authors issued it, plus a terrain downscale of the two coarse ones built
-  here. They measure <strong>different quantities</strong> and should not be
-  read as three estimates of one thing:
-</p>
-<ul>
-  <li>
-    <strong>Permafrost zonation index</strong> (PZI) &mdash;
-    <a href="https://doi.org/10.5194/tc-6-221-2012" target="_blank" rel="noopener">Gruber
-    (2012)</a>, 30 arc-second (&asymp;1&nbsp;km). The fraction of a cell
-    expected to hold permafrost, derived from mean annual air temperature
-    (MAAT) through a fixed curve and intended for the continuous-to-isolated
-    zonation. It is an index of likely extent, not a probability at a point,
-    and carries no local information beyond the climatology it was drawn from.
-  </li>
-  <li>
-    <strong>Permafrost probability</strong> and <strong>mean annual ground
-    temperature</strong> (MAGT) at the top of the permafrost &mdash;
-    <a href="https://doi.org/10.1016/j.earscirev.2019.04.023" target="_blank"
-       rel="noopener">Obu et&nbsp;al. (2019)</a>, 1&nbsp;km, 2000&ndash;2016
-    (data: doi:10.1594/PANGAEA.888600, CC&nbsp;BY&nbsp;4.0). A TTOP
-    equilibrium model driven by MODIS land-surface temperature and ERA
-    reanalysis, with snow and vegetation offsets; probability is the share
-    of the model ensemble with MAGT below 0&nbsp;&deg;C. The 0&nbsp;&deg;C
-    contour of the MAGT layer is the modelled permafrost boundary.
-  </li>
-  <li>
-    <strong>Near-surface permafrost probability</strong> &mdash;
-    <a href="https://doi.org/10.1016/j.rse.2015.07.019" target="_blank"
-       rel="noopener">Pastick et&nbsp;al. (2015)</a>, 30&nbsp;m, Alaska only
-    (USGS, public domain). Probability of permafrost <em>within the top
-    metre</em>, from a decision-tree model trained on field observations
-    with Landsat, terrain and climate predictors. Water, glacier ice,
-    developed, barren and cultivated land were not modelled and are blank;
-    the barren class is exactly the alpine ground where the other layers
-    matter most, so above treeline this layer says nothing rather than
-    &ldquo;no permafrost&rdquo;.
-  </li>
-</ul>
-<p>
-  <strong>Terrain downscale (60&nbsp;m).</strong> A 1&nbsp;km cell in Alaskan
-  mountains spans several hundred metres of relief and every aspect, which is
-  the scale at which a landslide sits. The two coarse products are therefore
-  re-expressed on a 60&nbsp;m grid (USGS 3DEP via Mapterhorn) using the
-  elevation dependence they already contain, anchored on the published value
-  so that each 1&nbsp;km cell's own number is preserved and only the
-  within-cell terrain variation is added. The local lapse rate is a
-  <em>kernel-weighted regression</em>: at every 1&nbsp;km cell the product is
-  regressed on elevation over its neighbourhood with Gaussian weights
-  (15&nbsp;km), so the lapse field is continuous and as smooth as the kernel
-  &mdash; contrasts wider than that (interior against coast) survive,
-  cell-to-cell noise does not &mdash; and where a neighbourhood has too little
-  relief to determine a lapse (the North Slope, the deltas) a 50&nbsp;km
-  kernel takes over.
-</p>
-<p>
-  For Gruber, the published PZI is a normal cumulative curve of MAAT
-  (&Phi;((T&#8320; &minus; MAAT)/&sigma;); it reproduces his values to 0.002
-  rms), but his product floors values below 0.1 at 0.01 and cuts to zero at
-  about 0&nbsp;&deg;C, which would put a step into any elevation profile. The
-  downscale moves MAAT by the fitted lapse (median &minus;5.2&nbsp;&deg;C/km,
-  10th&ndash;90th percentile &minus;5.9 to &minus;3.9; free-air is
-  &minus;6.5) and converts it through the same curve rescaled to reach exactly
-  zero at 0&nbsp;&deg;C, refitted to his cells at or above 0.1
-  (T&#8320;&nbsp;=&nbsp;&minus;4.58&nbsp;&deg;C, &sigma;&nbsp;=&nbsp;2.67,
-  residual s.d. 0.004), so the 60&nbsp;m index is continuous from 0 to 1.
-  The downscaled MAAT itself is offered as a layer. For Obu, MAGT is regressed
-  on elevation <em>and</em> northness
-  (cos&nbsp;aspect&nbsp;&times;&nbsp;sin&nbsp;slope), because land-surface
-  temperature does respond to aspect; the fitted lapse is weak and variable
-  (median &minus;1.4&nbsp;&deg;C/km &mdash; snow insulation is doing real work
-  in that model) and the aspect term is negative, north-facing colder, in
-  93&nbsp;% of cells (median &minus;0.41&nbsp;&deg;C per unit northness).
-  Probability is recomputed as &Phi;(&minus;MAGT&nbsp;/&nbsp;s.d.) with each
-  cell's published spread. Obu has no value over glaciers and some
-  near-glacier ground; the kernel fit is estimated through those gaps from the
-  valid cells around them and the 60&nbsp;m layers are written there too
-  &mdash; read them against the <strong>Glacier covered area 2020</strong>
-  outline (Roberts-Pierel and others 2022, NSIDC G10040, Landsat-derived),
-  which is what the Glaciers category carries for exactly this purpose: on ice
-  the value is the model extended, not the model.
-</p>
-<p>
-  The one independent check is Pastick: over a million 60&nbsp;m cells where
-  every layer is valid, the downscaled Obu probability correlates with
-  Pastick's at r&nbsp;=&nbsp;0.85 against 0.85 for the 1&nbsp;km original,
-  0.66 against 0.66 where the 1&nbsp;km cell spans 200&ndash;500&nbsp;m of
-  relief and 0.65 against 0.64 above 500&nbsp;m; Gruber's PZI changes by less
-  than 0.01 at every relief band. So by this test the downscale is close to
-  neutral &mdash; and because Pastick is blank on barren ground, the test
-  cannot see the alpine slopes where the redistribution is largest. A
-  patch-extraction tool in the repository (<code>tools/permafrost/patch.py</code>)
-  draws, for any 10&nbsp;km circle, the published 1&nbsp;km cells against the
-  60&nbsp;m cloud and the fitted lapse and curve, which is how the fits are
-  judged site by site &mdash; and the same check is on the map: with two
-  permafrost products on the analysis panel's axes (below), its
-  <em>Sample</em> tool reads any circle of the map and the
-  <em>Permafrost detail</em> button draws the published 1&nbsp;km cells and
-  the 60&nbsp;m downscale against elevation, with the fitted lapse and
-  curve, and lets you download the numbers.
-</p>
-<h4>The analysis panel: any two overlays as axes</h4>
-<p>
-  The Analysis tab's <strong>Cross two overlays</strong> panel draws the
-  joint distribution of any two mapped quantities over all terrain, with
-  every landslide placed at its own values &mdash; the question
-  <em>where does this ground sit in the space of two things we can map,
-  and where do the landslides sit in that same space?</em> The axes are the
-  two sides of the map's wiper: set up a wiper with two overlays and they
-  become x (left) and y (right); pick axes in the panel and the wiper is
-  made to show them, so the map always shows what the plot is crossing.
-  Twenty-nine quantities can be axes today: elevation, slope, aspect and
-  northness from the 60&nbsp;m terrain; slope at the five other fixed
-  scales of the slope overlays (local, 200&nbsp;m, 500&nbsp;m, 1&nbsp;km and
-  2&nbsp;km); the three landform statistics (ridge radius, ridge scale
-  exponent n, and valley fall F, whose axis is its base-10 logarithm because
-  F spans three decades: 0 is 1&nbsp;m, 1 is 10&nbsp;m, 2 is 100&nbsp;m); Daymet mean annual precipitation and air temperature (the
-  precipitation axis stops at 3000&nbsp;mm, wetter ground counts in its last
-  bin); the Gruber, Obu and Pastick
-  permafrost products and our downscales; the four susceptibility models
-  (USGS lw and n10, DGGS, and NASA's global map); summer radar coherence;
-  and ITS_LIVE ice speed.
-</p>
-<p>
-  <strong>How the terrain density is built.</strong> Every quantity is
-  point-sampled from its native raster at the centre of each cell of a
-  1&nbsp;km equal-area lattice (EPSG:3338, 5.9&nbsp;million cells, 2.3
-  million on land). For a 1&nbsp;km product that is exactly the published
-  value; for a 60&nbsp;m one it is a systematic 1-in-278 sample of the
-  field. It is deliberately not a mean over the cell: a landslide centroid
-  reads the 60&nbsp;m slope it sits on, and a density of kilometre-mean
-  slopes would be a smoother distribution than the one the landslides are
-  drawn from, so the comparison would mislead. The density of any pair is
-  computed on request from those samples (land cells with a value for
-  both, inside the reviewed area &mdash; below) and drawn in
-  discrete log classes of km² per cell (scaled to the plot&rsquo;s
-  fullest cell) as the <em>terrain</em> plot. Beside
-  it, on the same axes and over a faint copy of the same terrain, the
-  <em>landslides</em> plot draws each landslide as a point, or per cell as
-  a count or a rate (landslides per 1000&nbsp;km² of terrain with those
-  values), the latter being the reading that says anything: the terrain
-  density is what turns "landslides are here" into "landslides are here
-  more than terrain is". A grid slider coarsens both plots together in
-  factor-of-two steps, each step merging 2&times;2 of the cells below it:
-  a merged cell's count is the sum of its cells' counts and its terrain
-  the sum of their areas, so its rate is the area-weighted mean of the
-  rates below it, empty cells included &mdash; never a mean of rates. The
-  rate's colour scale is fixed (0.1 to 1000 landslides per 1000&nbsp;km²,
-  the mean over the reviewed area being about 1.0), so the same colour means the same
-  rate at every grid step and on every pair of axes, and coarsening shows
-  rates falling as the landslides are spread over more terrain; the count
-  scale is relative to the plot's fullest cell. A cell holding landslides
-  but no sampled terrain has no rate and is shown in the off-scale colour
-  rather than dropped.
-  <strong>The reviewed area.</strong> A rate means something only over
-  ground that has been searched for landslides, so the terrain counted,
-  and the landslides counted, are those inside the <em>reviewed area</em>:
-  today Alaska's land (1.5&nbsp;million&nbsp;km²), to which areas are
-  added as they are reviewed &mdash; added as further polygons, never by
-  editing the first. The lattice extends into Yukon, British Columbia and
-  the Northwest Territories, and until 2026-10-31 that ground (830,000
-  km², almost none of it yet reviewed) was counted too, which put every
-  rate at about two thirds of its value. A cell is inside when its centre
-  is, and a landslide when its centroid's cell is; the panel says how many
-  landslides fall outside and are left out. Review is not uniform across
-  Alaska, but nowhere in it has been left out, which is what the
-  denominator assumes. The two USGS susceptibility models cover Alaska
-  only and are left blank beyond it (their rasters carry zeros over
-  Canadian ground, which would otherwise read as unsusceptible). The DGGS and NASA
-  susceptibility classes are ordinal, so those axes are spaced by class
-  position, not class number (NASA's 30 arc-second cells are read at the
-  lattice point, nearest cell; its sea and unassessed ground have no
-  value); a flat cell has no aspect and is left out of that axis.
-  The 60&nbsp;m slope axis is ordinary slope on the 60&nbsp;m terrain grid,
-  not the steepest 60&nbsp;m line the 60&nbsp;m slope overlay draws; the other
-  five slope axes are the overlays' own measure, evaluated at each lattice
-  point and each landslide centroid from the same 3DEP elevations, with the
-  same water and Alaska masks. Those five can be brushed but do not paint
-  the map, because no value archive of them is published.
-</p>
-<p>
-  <strong>Sample and brush.</strong> The <em>Sample</em> tool shows a
-  circle of the chosen diameter (up to 100&nbsp;km) under the cursor as it
-  moves over the map; each click makes the ground inside it the
-  <em>subset</em>, and turning the tool off removes it. The other subset
-  is the map view (<em>map view</em> in the panel, the same box as
-  <em>Limit counts to map view</em> on the Inventory tab); the two are
-  exclusive. A subset is a set of whole 1&nbsp;km lattice cells &mdash; a
-  cell is in when its centre is, a landslide when its centroid&rsquo;s
-  cell is &mdash; so the landslides counted and the terrain they are
-  counted over share one footprint, and a sample&rsquo;s cells are
-  outlined on the map so the blockiness of that footprint is visible.
-  The terrain plot then shows the subset&rsquo;s terrain alone, with the
-  median and 10&ndash;90&nbsp;% range of each axis; the landslide plot shows only the subset&rsquo;s landslides,
-  and its rate divides them by the subset&rsquo;s terrain. The map&rsquo;s
-  filters (types, classes, ages, sizes, features) also apply to the
-  landslides counted; they do not change the terrain. While the panel is open each side of the wiper
-  shows exactly one overlay, and only one that can be an axis &mdash;
-  choosing another replaces it and the plot follows. A click on either
-  plot brushes a small box around it, a drag any box; the landslides
-  inside are marked on the map, and where both axes have 60&nbsp;m value
-  archives (elevation, slope, aspect, northness and the four permafrost
-  downscales) the box also <strong>paints the map</strong> in the sample's
-  orange: every 60&nbsp;m cell whose two values fall inside it is
-  coloured, on both sides of the wiper, from zoom&nbsp;8 in &mdash; the
-  answer to "where is the ground that is both steep and above
-  1000&nbsp;m?", read in the browser from the same value tiles the sample
-  uses. With the two USGS susceptibility models on the axes the box also
-  sets the lw and n10 filter sliders. The panel's state (axes, grid step,
-  box, paint on or off, sample circle) travels in the page URL, so a view
-  can be shared.
-</p>
-<p>
-  <strong>What the downscale is and is not.</strong> It adds no new
-  observations: it redistributes each 1&nbsp;km value across the terrain
-  inside the cell according to a fitted local lapse, so the published value is
-  preserved and valley floors and ridgelines are separated. It cannot see
-  cold-air pooling, snow redistribution, soil or vegetation differences at
-  the 60&nbsp;m scale, and it inherits every limitation of the parent model.
-  The 1&nbsp;km layers are the published science; the 60&nbsp;m layers are
-  this project's inference from them and are labelled as such in the layer
-  list. Attribution: Gruber (2012), Obu et&nbsp;al. (2019), Pastick
-  et&nbsp;al. (2015), Roberts-Pierel et&nbsp;al. (2022); downscaled layers
-  &copy; landslidescience.org, built on Mapterhorn / USGS 3DEP terrain. Build
-  code is in <code>tools/permafrost/</code> of the site repository.
-</p>
-<p>
-  <strong>Landform statistics (exploratory).</strong> Three Surface layers
-  describe the shape of the ground and nothing else: no rock strength,
-  climate or process goes into them. All are measured on the Mapterhorn /
-  USGS 3DEP terrain at 10&nbsp;m, carried onto the neighbouring slopes, and
-  then smoothed with a 1&nbsp;km Gaussian, so they show a regional signature
-  and not individual landforms. <em>Ridge radius</em>: at each ridge crest a
-  smooth surface is fitted to the terrain inside a disc 500&nbsp;m across, and
-  the radius of the circular arc that matches its cross-section over the
-  crest is kept; a small radius is a sharp ridge, a large one a round ridge.
-  The value is carried down the slopes below each crest. It cannot read
-  above about 1,560&nbsp;m at this disc size, so lowlands sit at that
-  limit. <em>Ridge scale exponent n</em>: the base-2 logarithm of the ratio
-  of the radius from a 1&nbsp;km disc to the radius from the 500&nbsp;m disc at the
-  same crest. A round crest gives 0, straight flanks meeting at an edge give
-  1, and a crest that steepens toward its top gives more. In low relief it
-  rests on few crests and shows blocky patches. <em>Valley fall across the
-  floor F</em>: along streams draining at least 2&nbsp;km&sup2;, the
-  down-valley gradient (over about 1&nbsp;km of stream either way) times the
-  width of the valley floor, the width being measured across the valley out
-  to where the ground rises 10&nbsp;m within 50&nbsp;m on each side. It is the
-  height the valley falls in one floor-width: high where a floor is both
-  steep and wide. Reaches with a glacier on the floor, or with no wall
-  found within 3&nbsp;km, are left out, and the value is carried up the
-  slopes that drain to each reach. Known weaknesses: a tributary crossing a
-  larger valley's floor reads that floor's width; wide lowland floors read
-  high on width alone; and drainage area is counted only within about
-  5&nbsp;km of each 50&nbsp;km working block. These are first versions, shown
-  for inspection. All three can be axes of the <em>Cross two overlays</em>
-  panel, read from the 40&nbsp;m smoothed fields at the lattice points and at
-  each landslide&rsquo;s centroid, so a landslide reads the signature of the
-  landscape around it rather than the crest or floor it sits on; they brush
-  but do not paint the map. Build code is in <code>tools/terrain/landform/</code>.
-</p>
-<p>
-  <strong>Precipitation and air temperature (Daymet).</strong> The Climate
-  group also carries two layers from
-  <a href="https://doi.org/10.3334/ORNLDAAC/2130" target="_blank" rel="noopener">Daymet
-  Version&nbsp;4&nbsp;R1</a> (Thornton et&nbsp;al. 2022, ORNL DAAC), a
-  1&nbsp;km grid of daily weather interpolated from station records: mean
-  annual precipitation and mean annual air temperature (the mean of the daily
-  maximum and minimum), each the average of Daymet's own annual summaries for
-  1991&ndash;2020, with a cell kept only where all thirty years have a
-  value. They are shown as published, with no downscaling of ours. Daymet
-  is an interpolation between stations with an elevation regression, and
-  Alaska's stations are few and low: in high, ungauged terrain, and
-  especially on the glaciated coastal ranges, its precipitation is the
-  least constrained number on this map, and published products disagree
-  there by large factors. Read it as the regional pattern (an order of
-  magnitude from the Arctic coastal plain to the Gulf coast), not as a
-  measurement at a point. Its temperature is a second, independent
-  climatology beside Gruber's, on the same colour scale. Build code is in
-  <code>tools/climate/</code>.
-</p>
-
-<h4>The slope-aspect stereonet</h4>
-<p>
-  Aspect is cyclic, so a linear axis puts 359&deg; and 1&deg; at opposite
-  ends of the plot. The Analysis tab's <strong>Slope-aspect stereonet</strong>
-  draws the same two plots as the panel above on a circle, read like a domed
-  hill seen from above: the direction from the centre is the aspect, the
-  distance from the centre is the slope, linear from flat at the centre to
-  the rim (a polar plot, not an equal-area projection). Each point is the
-  pole to a slope, so the angle between two points is how different the two
-  slopes are, and near-flat ground facing north and facing south are
-  neighbours. The plot is divided into <strong>cells of equal solid
-  angle</strong> on that hemisphere (the zonal construction of Leopardi,
-  2006): a cap of near-flat ground of any aspect, then rings of 6, 12,
-  18&nbsp;&hellip; cells out to 60&deg;, each ring centring a cell on north
-  and staggered against the next. Gentle slopes therefore get few aspect
-  divisions and steep slopes many, and every cell is the same angular size.
-  Sparse cells are drawn as they are; choosing fewer, larger cells is the
-  remedy. On the page an outer cell looks up to about a fifth larger than the
-  cap, because the radius is linear in slope; it is not more ground.
-  The <strong>aspect effect</strong> view divides the landslides in each cell
-  by the number expected from slope alone: the cell's terrain times the
-  landslide rate at its slope, smoothed over 2&deg; of slope from the same
-  terrain and landslides. 1 means slope alone accounts for the cell; the
-  colour scale is symmetric about 1 in powers of two and widens to fit the
-  data. Rate is steeply dependent on slope (about tenfold from flat ground
-  to 10&ndash;20&deg;), and this ratio removes that, so what remains is the
-  effect of aspect at a given slope.
-  Terrain, landslide values, the reviewed area and the subsets are those of
-  the panel above. Aspect here is <strong>measured from true north</strong>:
-  the stored aspect grid is measured on the Alaska Albers grid, whose north
-  leans from true north by up to about 20&deg; at the edges of the state
-  (18&deg; in the western Aleutians, 21&deg; at the southern panhandle), so
-  every cell and landslide is rotated by the local grid convergence. The
-  aspect axis of the panel above and the aspect overlay are still on grid
-  north.
-</p>
-<h4>Country attribution</h4>
+<h4 id="country">Country attribution</h4>
 <p>
   Each record carries a derived <code>country</code> attribute: the primary
   polygon's centroid is resolved against the
@@ -908,7 +314,7 @@
   a site outside every survey region still carries its nationality.
 </p>
 
-<h4>Field photos</h4>
+<h4 id="photos">Field photos</h4>
 <p>
   Records can carry <strong>field photographs</strong>, uploaded by
   inventory editors and stored alongside the database (a
@@ -954,7 +360,7 @@
   recency.
 </p>
 
-<h4>Slow landslides</h4>
+<h4 id="slow-landslides">Slow landslides</h4>
 <table class="methods-table">
   <tr><th>Class</th><th>Color</th><th>Meaning</th></tr>
   <tr>
@@ -984,7 +390,7 @@
   </tr>
 </table>
 
-<h4>Large catastrophic landslides since 2012</h4>
+<h4 id="large-catastrophic-landslides-since-2012">Large catastrophic landslides since 2012</h4>
 <table class="methods-table">
   <tr><th>Class</th><th>Color</th><th>Meaning</th></tr>
   <tr>
@@ -1017,7 +423,7 @@
   </tr>
 </table>
 
-<h4>Other catastrophic landslides</h4>
+<h4 id="other-catastrophic-landslides">Other catastrophic landslides</h4>
 <table class="methods-table">
   <tr><th>Class</th><th>Color</th><th>Meaning</th></tr>
   <tr>
@@ -1054,7 +460,7 @@
 <!-- ================================================================== -->
 <h3 id="polygons">3. Polygons and map placement</h3>
 
-<h4>Polygon roles</h4>
+<h4 id="polygon-roles">Polygon roles</h4>
 <p>Each polygon in the database has a <strong>role</strong>:</p>
 <ul>
   <li>
@@ -1071,7 +477,7 @@
   </li>
 </ul>
 
-<h4>The <code>is_primary</code> flag</h4>
+<h4 id="the-is-primary-flag">The <code>is_primary</code> flag</h4>
 <p>
   Every landslide that has been digitized to completion carries exactly one
   primary polygon, used for dot placement on the map:
@@ -1106,7 +512,7 @@
   membership, and country attribution stay consistent with the geometry.
 </p>
 
-<h4>Centroid placement</h4>
+<h4 id="centroid-placement">Centroid placement</h4>
 <p>
   Each landslide's dot is drawn at the centroid of a single representative
   polygon, computed in EPSG:3338 then reprojected to WGS&nbsp;84:
@@ -1140,7 +546,7 @@
 <!-- ================================================================== -->
 <h3 id="areas-volumes">4. Areas and volumes</h3>
 
-<h4>Polygon areas</h4>
+<h4 id="polygon-areas">Polygon areas</h4>
 <p>
   Per-polygon areas (stored in <code>landslide_polygons.area</code>) are
   computed by PostGIS as <code>ST_Area(ST_Transform(geom, 3338))</code> and
@@ -1149,7 +555,7 @@
   <a href="{% url 'inventory:rule_detail' name='polygon_area' %}" class="rule-link">polygon_area rule</a>
 </p>
 
-<h4>Landslide-level role aggregates</h4>
+<h4 id="landslide-level-role-aggregates">Landslide-level role aggregates</h4>
 <p>
   Polygon areas are summed by role into three columns on the
   <code>landslides</code> table:
@@ -1172,7 +578,7 @@
   </li>
 </ul>
 
-<h4>Size threshold for inclusion</h4>
+<h4 id="size-threshold-for-inclusion">Size threshold for inclusion</h4>
 <p>
   The boolean <code>size_inclusion</code> column marks whether a landslide
   meets the inventory's size criterion:
@@ -1190,7 +596,7 @@
   <a href="{% url 'inventory:rule_detail' name='size_inclusion' %}" class="rule-link">size_inclusion rule</a>.
 </p>
 
-<h4>Volume estimation</h4>
+<h4 id="volume-estimation">Volume estimation</h4>
 <p>
   Per-polygon volume estimates (<code>landslide_polygons.polygon_volume</code>)
   branch on the parent landslide's type and the polygon's role:
@@ -1230,7 +636,7 @@
   on the landslides table.
 </p>
 
-<h4>Estimated vs preferred volume</h4>
+<h4 id="estimated-vs-preferred-volume">Estimated vs preferred volume</h4>
 <p>
   <code>volume_estimated</code> is the landslide-level rule output:
 </p>
@@ -1266,7 +672,7 @@
   landslides with a manually-entered <code>volume_site_specific</code>.
 </p>
 
-<h4>Slider scales</h4>
+<h4 id="slider-scales">Slider scales</h4>
 <p>
   Area and volume sliders use a <strong>logarithmic scale</strong>:
 </p>
@@ -1309,7 +715,7 @@
   the appropriate caches.
 </p>
 
-<h4>Rule dependency chains</h4>
+<h4 id="rule-dependency-chains">Rule dependency chains</h4>
 <p>
   Rules are organized into dependency chains. Within a chain, earlier rules
   must be applied before later rules read meaningful values.
@@ -1391,7 +797,7 @@
   </tr>
 </table>
 
-<h4>Notable rule logic</h4>
+<h4 id="notable-rule-logic">Notable rule logic</h4>
 
 <p>
   <strong><code>insar_creep</code></strong>
@@ -1512,7 +918,7 @@
   the mix of precise dates and order-of-magnitude age estimates.
 </p>
 
-<h4>Precise dates</h4>
+<h4 id="precise-dates">Precise dates</h4>
 <p>Catastrophic landslides may have:</p>
 <ul>
   <li>
@@ -1540,129 +946,14 @@
 
 
 <!-- ================================================================== -->
-<h3 id="seasonal">7. Seasonal timing chart</h3>
-
-<p>
-  The seasonal histogram shows <strong>when in the year</strong> catastrophic
-  events occur. Only landslides with seismic datetimes or valid date brackets
-  are included.
-</p>
-
-<h4>Binning</h4>
-<p>
-  The year is divided into <strong>37 bins</strong>: 36 bins of 10 days each
-  (days 1&ndash;10, 11&ndash;20, &hellip;, 351&ndash;360) plus one shorter
-  bin for the remaining 5&ndash;6 days. The final bin's bar height is
-  normalized to a 10-day equivalent so it is visually comparable.
-</p>
-
-<h4>Weight distribution</h4>
-<ul>
-  <li>
-    <strong>Point events</strong> (seismic datetime): full weight of 1.0
-    assigned to the bin containing that day of year.
-  </li>
-  <li>
-    <strong>Range events</strong> (date bracket): weight is spread
-    proportionally across all bins the range overlaps. Each bin receives
-    weight = (days of overlap with bin) / (total span in days). A 30-day
-    bracket contributes 1.0 total, distributed across the ~3 bins it
-    touches, rather than counting once in each bin.
-  </li>
-</ul>
-
-<h4>Max uncertainty slider</h4>
-<p>
-  The "Max uncertainty" slider (default: 30 days) excludes range events with
-  spans longer than the slider value. Setting it to 0 shows only seismically
-  detected events.
-</p>
-
-<h4>Volume weighting and log scale</h4>
-<p>
-  Two checkboxes change the y-axis:
-</p>
-<ul>
-  <li>
-    <strong>volume weighted</strong>: each event contributes its
-    <code>volume_preferred</code> rather than a count of 1. The largest
-    single event in each bin is highlighted as a darker stripe at the top of
-    that bar.
-  </li>
-  <li>
-    <strong>log</strong>: switches the y-axis to base-10 log, useful when
-    one or two large events dominate.
-  </li>
-</ul>
-
-
-<!-- ================================================================== -->
-<h3 id="timeline">8. Timeline chart</h3>
-
-<p>
-  The timeline histogram shows <strong>when in history</strong> landslides
-  occurred. All landslides with resolvable temporal data are included
-  (not just time-bracketed events).
-</p>
-
-<h4>Bin structure</h4>
-<p>
-  The chart uses <strong>variable-width bins</strong> reflecting increasing
-  data completeness in recent periods:
-</p>
-<table class="methods-table">
-  <tr><th>Period</th><th>Bin width</th><th>Visual width</th></tr>
-  <tr><td>Holocene (year = &minus;1)</td><td>~10,000 years</td><td>27 units</td></tr>
-  <tr><td>Modern pre-2000 (year = 0)</td><td>~150 years</td><td>45 units</td></tr>
-  <tr><td>Annual 2000&ndash;2011</td><td>1 year each</td><td>9 units each</td></tr>
-  <tr><td>Monthly 2012&ndash;present</td><td>1 month each</td><td>1 unit each</td></tr>
-</table>
-<p>
-  The 2012+ zone is highlighted with a blue background, indicating the
-  period of most complete satellite coverage and systematic inventory.
-</p>
-
-<h4>Rate normalization</h4>
-<p>
-  Raw counts are converted to events per year:
-</p>
-<ul>
-  <li>Holocene count &divide; 10,000</li>
-  <li>Modern count &divide; 150</li>
-  <li>Annual bins (2000&ndash;2011): already per-year</li>
-  <li>Monthly bins &times; 12 to annualize</li>
-</ul>
-<p>
-  The Holocene and Modern divisors are approximate &mdash; order-of-magnitude
-  normalizations for visual comparison, not precise rate estimates.
-</p>
-
-<h4>Monthly spreading (2012+)</h4>
-<ul>
-  <li>
-    <strong>Seismic point</strong>: assigned entirely to the month of the
-    seismic detection.
-  </li>
-  <li>
-    <strong>Date range</strong>: weight is spread proportionally across
-    months based on the fraction of the range falling in each month.
-  </li>
-  <li>
-    <strong>Year only</strong>: spread equally across all 12 months of that
-    year (1/12 each).
-  </li>
-</ul>
-
-
-<!-- ================================================================== -->
-<h3 id="filters">9. Filter mechanics</h3>
+<h3 id="filters">7. Filter mechanics</h3>
 
 <p>
   All filtering is performed client-side on the full dataset. The map and
   both charts respond to the same set of filters.
 </p>
 
-<h4>Type and class checkboxes</h4>
+<h4 id="type-and-class-checkboxes">Type and class checkboxes</h4>
 <p>
   Type (Slow / Catastrophic) and class checkboxes are combined with AND
   logic. The class checkbox list always renders every known class; classes
@@ -1673,7 +964,7 @@
   them out entirely.
 </p>
 
-<h4>Landslide features and include-only checkboxes</h4>
+<h4 id="landslide-features-and-include-only-chec">Landslide features and include-only checkboxes</h4>
 <p>
   Each landslide feature in the vocabulary (grouped by the type it applies
   to) has a three-way control: <strong>must have</strong>, <strong>no
@@ -1720,26 +1011,936 @@
   change keep their own columns.
 </p>
 
-<h4>Area, volume, and age sliders</h4>
+<h4 id="area-volume-and-age-sliders">Area, volume, and age sliders</h4>
 <p>
   These apply a minimum threshold using &ge; comparison. Landslides with
   missing data for the filtered attribute pass through unconditionally.
 </p>
 
-<h4>Viewport limiting</h4>
+<h4 id="viewport-limiting">Viewport limiting</h4>
 <p>
   Both charts always restrict to the current map viewport. The sidebar
   counts can optionally be restricted to the viewport via the "Limit counts
   to map view" checkbox.
 </p>
 
-<h4>URL state</h4>
+<h4 id="url-state">URL state</h4>
 <p>
   All filter settings, slider positions, and panel visibility are encoded in
   the URL query string &mdash; filtered views can be shared as links that
   reproduce the exact same view.
 </p>
 
+
+<!-- ================================================================== -->
+<h3 id="layers">8. Map layers and overlays</h3>
+
+<p>
+  Everything under the map&rsquo;s <em>Layers</em> tab, <strong>in the order the
+  tab lists it</strong>: find a layer here under the same group it sits in
+  there. A layer from an outside source has its citation first and a sentence
+  or two on how it was made. A layer built here has a short account, with the
+  full method folded beneath it or on a page of its own
+  (<a href="{% url 'inventory:methods_slope_demand' %}">minimum required strength</a>, <a href="{% url 'inventory:methods_global' %}">the global layers</a>).
+</p>
+
+<h4 id="layers-climate">Climate</h4>
+
+<h5 id="daymet">Precipitation and air temperature (Daymet)</h5>
+<p class="methods-src"><a href="https://doi.org/10.3334/ORNLDAAC/2130" target="_blank" rel="noopener">Daymet Version&nbsp;4&nbsp;R1</a>, Thornton et&nbsp;al. (2022), ORNL DAAC.</p>
+<p>
+  Daily weather on a 1&nbsp;km grid, interpolated from station records with an
+  elevation regression. We show the 1991&ndash;2020 means of annual
+  precipitation and of air temperature, as published. Alaska&rsquo;s stations
+  are few and low, so in high glaciated terrain its precipitation is the least
+  constrained number on this map: read it as a regional pattern, not a
+  measurement at a point.
+</p>
+
+<h5 id="gpex">Extreme 10-day precipitation (GPEX, exploratory)</h5>
+<p class="methods-src"><a href="https://doi.org/10.4121/12764429.v4" target="_blank" rel="noopener">GPEX</a>, Gr&uuml;ndemann et&nbsp;al. (2023). CC&nbsp;BY&nbsp;4.0.</p>
+<p>
+  The largest precipitation total expected in any ten days, once in 10 years
+  and once in 500, on a 0.1&deg; grid fitted to 38 years of the MSWEP record,
+  for all land except Antarctica.
+  In Alaska it reads about 40% above NOAA Atlas&nbsp;14. The 500-year level is
+  an extrapolation, offered two ways. A second product, PXR-2 (Courty
+  et&nbsp;al. 2019, from the ERA5 reanalysis, 0.25&deg;), is shown beside it
+  unmixed; it covers Antarctica and reads lower in the far north. Detail, and the comparison with
+  Atlas&nbsp;14, on <a href="{% url 'inventory:methods_global' %}#precipitation">the global layers page</a>.
+</p>
+
+<h5 id="climate-temperature">Mean annual air temperature (Gruber) and ground temperature (Obu)</h5>
+<p>
+  These two belong to the permafrost products and are described with them
+  under <a href="#permafrost">Subsurface</a>.
+</p>
+
+<h4 id="layers-surface">Surface</h4>
+
+<h5 id="dem-statistics">DEM statistics: elevation, aspect, northness</h5>
+<p>
+  One 60&nbsp;m grid of Alaska and the Yukon margin, from USGS 3DEP elevation as
+  served by Mapterhorn. Northness is cos(aspect) &times; sin(slope), from
+  &minus;1 on a steep south face to +1 on a steep north face. The permafrost
+  downscale uses the same grid.
+</p>
+<details class="methods-more">
+<summary>Detail and known artefacts</summary>
+<p>
+  Under <em>Surface &rarr; DEM statistics</em>,
+  <strong>elevation</strong>, <strong>aspect</strong>
+  and <strong>northness</strong> (cos&nbsp;aspect&nbsp;&times;&nbsp;sin&nbsp;slope,
+  &minus;1 a steep south face to +1 a steep north face), and the analysis panel's slope axis, are drawn from one
+  60&nbsp;m terrain grid over Alaska and the Yukon margin, built from
+  USGS 3DEP 1/3&nbsp;arc-second elevation as served by Mapterhorn and
+  projected to Alaska Albers; they are the same grids the permafrost
+  downscale below uses, so an analysis that crosses them with a permafrost
+  layer is comparing like with like. Slope and aspect are the standard
+  Horn gradient on the 60&nbsp;m grid; in the aspect <em>layer</em> flat
+  cells carry aspect 0 and so read as north-facing, which is why northness
+  (zero on flat ground) is the better layer for slope-direction questions.
+  In the analysis panel's aspect axis flat cells are left out instead:
+  read as 0 they put 2.5&nbsp;% of the land in the first bin, a threefold
+  spike at north. A second, smaller artefact remains on ground under
+  1&deg; of slope, where the gradient's two components are often equal
+  and aspect piles up at 45&deg;, 135&deg;, 225&deg; and 315&deg; (three
+  to four times the neighbouring degrees; invisible above 1&deg;); it is
+  a property of the derived grid, so read the aspect axis of nearly flat
+  ground with that in mind. Sea is masked
+  at the grid's own 60&nbsp;m. <strong>Contours</strong>, under
+  <em>DEM visualizations</em>,
+  are drawn in the browser from the same 3DEP
+  terrain tiles rather than stored, at an interval that follows the zoom
+  &mdash; 1000&nbsp;m at the state scale down to 10&nbsp;m at site scale
+  &mdash; with the heavier line labelled.
+</p>
+</details>
+
+<h5 id="slope-scales">Slope at fixed horizontal scales</h5>
+<p>
+  Slope measured over six fixed lengths, from about 9&nbsp;m to 2&nbsp;km, as the
+  steepest line of that length through each pixel. A row&rsquo;s scale does not
+  change as you zoom.
+</p>
+<details class="methods-more">
+<summary>Full method</summary>
+<p>
+  Slope depends on the distance it is measured over, so the map offers it at
+  six scales rather than one, and <strong>a row's scale does not change as you
+  zoom</strong>. <strong>Local</strong> is ordinary slope (the Horn gradient) on
+  a grid of about 9&nbsp;m. The other five, <strong>60&nbsp;m, 200&nbsp;m,
+  500&nbsp;m, 1&nbsp;km and 2&nbsp;km</strong>, measure the steepest line of
+  that horizontal length centred on each pixel: of all the diameters of a
+  circle of that diameter around the pixel, the one whose two ends differ most
+  in height sets the pixel's slope. On a plane this is the plane's own slope at
+  every scale. On real ground it falls as the scale grows, because few slopes
+  stay steep for long: a pixel is coloured at 2&nbsp;km only where the ground
+  drops steeply across a full kilometre either side of it, so that row picks out
+  the great walls rather than the gullies and ledges in them.
+</p>
+<p>
+  The heights are USGS 3DEP 1/3&nbsp;arc-second as served by Mapterhorn. Each
+  scale is computed on a grid about a twelfth of its length (9&nbsp;m for
+  60&nbsp;m, up to about 140&nbsp;m for 2&nbsp;km), with heights averaged to that
+  grid, and the 24 directions tried leave a plane at most 0.2&nbsp;% shallow.
+  Water keeps its own height in the calculation, so a sea cliff reads as a
+  cliff, and is then left uncoloured. The source carries some sea as a constant
+  height rather than 0&nbsp;m, so exactly flat ground below 5&nbsp;m is treated
+  as water too; lakes above that are drawn as flat ground. Coverage is Alaska
+  only for now. All six rows share the colour standard of the lidar viewer:
+  nearly clear below 32&deg;, then yellow at 40&deg;, red at 45&deg; and purple
+  at 50&deg;, the band around the angle of repose where the information is.
+</p>
+<p>
+  <strong>Zooming out averages the picture, not the slope.</strong> Each
+  coarser level is the mean of the coloured image beneath it, so ground with
+  scattered cliffs takes a faint wash of colour in proportion to how much of
+  it is steep. A pale pixel zoomed out can therefore hold a small cliff; zoom
+  in to read angles. The analysis panel's slope axis is still ordinary slope on
+  the 60&nbsp;m Albers grid described above, not these rows.
+</p>
+</details>
+
+<h5 id="landform-statistics">Landform statistics (exploratory)</h5>
+<p>
+  Ridge radius, ridge scale exponent and valley fall: three measures of the
+  shape of ridges and valleys, measured on 10&nbsp;m terrain and smoothed over
+  1&nbsp;km. Form only: no rock strength, climate or process goes into them.
+</p>
+<details class="methods-more">
+<summary>Full method</summary>
+<p>
+  Three Surface layers
+  describe the shape of the ground and nothing else: no rock strength,
+  climate or process goes into them. All are measured on the Mapterhorn /
+  USGS 3DEP terrain at 10&nbsp;m, carried onto the neighbouring slopes, and
+  then smoothed with a 1&nbsp;km Gaussian, so they show a regional signature
+  and not individual landforms. <em>Ridge radius</em>: at each ridge crest a
+  smooth surface is fitted to the terrain inside a disc 500&nbsp;m across, and
+  the radius of the circular arc that matches its cross-section over the
+  crest is kept; a small radius is a sharp ridge, a large one a round ridge.
+  The value is carried down the slopes below each crest. It cannot read
+  above about 1,560&nbsp;m at this disc size, so lowlands sit at that
+  limit. <em>Ridge scale exponent n</em>: the base-2 logarithm of the ratio
+  of the radius from a 1&nbsp;km disc to the radius from the 500&nbsp;m disc at the
+  same crest. A round crest gives 0, straight flanks meeting at an edge give
+  1, and a crest that steepens toward its top gives more. In low relief it
+  rests on few crests and shows blocky patches. <em>Valley fall across the
+  floor F</em>: along streams draining at least 2&nbsp;km&sup2;, the
+  down-valley gradient (over about 1&nbsp;km of stream either way) times the
+  width of the valley floor, the width being measured across the valley out
+  to where the ground rises 10&nbsp;m within 50&nbsp;m on each side. It is the
+  height the valley falls in one floor-width: high where a floor is both
+  steep and wide. Reaches with a glacier on the floor, or with no wall
+  found within 3&nbsp;km, are left out, and the value is carried up the
+  slopes that drain to each reach. Known weaknesses: a tributary crossing a
+  larger valley's floor reads that floor's width; wide lowland floors read
+  high on width alone; and drainage area is counted only within about
+  5&nbsp;km of each 50&nbsp;km working block. These are first versions, shown
+  for inspection. All three can be axes of the <em>Cross two overlays</em>
+  panel, read from the 40&nbsp;m smoothed fields at the lattice points and at
+  each landslide&rsquo;s centroid, so a landslide reads the signature of the
+  landscape around it rather than the crest or floor it sits on; they brush
+  but do not paint the map. Build code is in <code>tools/terrain/landform/</code>.
+</p>
+</details>
+
+<h5 id="dem-visualizations">DEM visualizations: hillshade, presets, contours</h5>
+<p class="methods-src">Terrain: <a href="https://mapterhorn.com/" target="_blank" rel="noopener">Mapterhorn</a> (USGS 3DEP about 10&nbsp;m in the United States, Copernicus GLO-30 elsewhere) and <a href="https://www.pgc.umn.edu/data/arcticdem/" target="_blank" rel="noopener">ArcticDEM</a> (Polar Geospatial Center, 2&nbsp;m).</p>
+<p>
+  Hillshade and the lidar viewer&rsquo;s colour presets, drawn in the browser
+  from two elevation models hosted elsewhere. ArcticDEM heights are on the
+  ellipsoid, not NAVD88. Contours are drawn from the 3DEP tiles at an interval
+  that follows the zoom.
+</p>
+<details class="methods-more">
+<summary>Detail: presets, the sea, sources</summary>
+<p>
+  Six layers under <em>Surface</em> (choose the source, then <em>Visualization</em>, then the type; the group shows one surface layer at a time, with the contours available over any of them) shade two elevation models in the
+  browser, with the same Hillshade and Preset (5&nbsp;m elevation bands,
+  slope and hillshade) used for the lidar surveys, and a <em>Landscape
+  preset</em> for broad views: the same colours repeating every 100&nbsp;m of
+  elevation, the slope ramp fed with slope measured across 60&nbsp;m (the
+  steepest line through a 60&nbsp;m circle, as in the <em>Slope, 60&nbsp;m</em>
+  layer, but computed for the whole planet from Mapterhorn's terrain on a
+  grid of 38&nbsp;m or finer and kept at about 40&nbsp;m a pixel at
+  60&deg;&nbsp;N, so slightly gentler than that layer's 9&nbsp;m grid), and
+  hillshade over both. In both presets flat ground carries no slope colour
+  (it fades out below 10&deg;), since the bands already show where the
+  ground is flat. The sea in Mapterhorn's terrain is left
+  undrawn, and land below sea level (Death Valley, the Dutch polders) is
+  drawn: Mapterhorn publishes no water mask, so the sea is taken to be
+  ground at exactly 0&nbsp;m that connects to deep water (deeper than
+  100&nbsp;m in NOAA's ETOPO&nbsp;2022 grid) through other 0&nbsp;m ground,
+  by passages at least about 400&nbsp;m wide. Its limits: water at
+  0&nbsp;m that is cut off from the sea, or reached only by a narrower
+  channel, is drawn as flat ground (a lake, a lagoon behind barrier
+  islands, a tidal creek); marsh that the terrain stores as exactly
+  0&nbsp;m and that lies open to the sea is left undrawn; and where the
+  source resolved the water surface, waves and all, the sea is drawn as
+  ground.
+  Zoomed out, a pixel's slope colour is an average of the colours under it
+  that leans toward the steep ones. A first version (December 2026). Neither model is hosted
+  here. <strong>Mapterhorn</strong> is a global terrain tile set: USGS 3DEP
+  1/3&nbsp;arc-second (about 10&nbsp;m) in the United States, the
+  Copernicus GLO-30 model (30&nbsp;m) elsewhere, and national lidar where
+  Mapterhorn carries it (Copernicus DEM &copy; DLR e.V. 2010&ndash;2014 and
+  &copy; Airbus Defence and Space GmbH 2014&ndash;2018, provided under
+  COPERNICUS by the European Union and ESA). <strong>ArcticDEM</strong> is
+  the Polar Geospatial Center's 2&nbsp;m mosaic of WorldView stereo
+  elevation models (University of Minnesota, with NGA and NSF support),
+  read as elevation from PGC's public image service. Its heights are
+  relative to the WGS84 ellipsoid, not NAVD88, so ArcticDEM's 5&nbsp;m bands
+  are not contours of the lidar's datum. Both draw just above the basemap, under the lidar
+  surveys and the other overlays. Zoomed out they mainly show where there
+  is data; ArcticDEM's coarse levels shade faintly.
+</p>
+</details>
+
+<h5 id="dem-difference">ArcticDEM &minus; 3DEP</h5>
+<p>
+  The height difference between the two models across Alaska at about
+  10&nbsp;m, after ArcticDEM is moved to NAVD88 and a horizontal offset between
+  the two (median about 4&nbsp;m) is measured and removed. Green: ArcticDEM is
+  higher. Purple: lower. Each pixel compares two different years that the layer
+  does not state.
+</p>
+<details class="methods-more">
+<summary>Full method</summary>
+<p>
+  A fifth row, <strong>ArcticDEM &minus; 3DEP</strong>, maps the height
+  difference between the two models across Alaska: the Polar Geospatial
+  Center's 10&nbsp;m ArcticDEM mosaic (v4.1, satellite stereo from 2007 to
+  2022, a surface model that includes trees and buildings) minus USGS 3DEP as
+  Mapterhorn serves it (in Alaska mostly IfSAR flown about 2010 to 2020), on a
+  grid of about 10&nbsp;m. ArcticDEM's ellipsoidal heights are first moved to
+  NAVD88 (GEOID12B). Green means ArcticDEM is higher (forest canopy, deposits,
+  thickening or advancing ice); purple means it is lower (thinning ice, scars,
+  erosion). The colour saturates at 20&nbsp;m on a square-root scale and fades
+  toward zero, so agreement leaves the map clear. This layer is hosted here
+  (computed once by <code>tools/terrain/demdiff/bake_demdiff.py</code>), and
+  every zoom level is the average of the full-resolution values.
+</p>
+<p>
+  The two models are not in register: they sit a few metres apart horizontally
+  (median about 4&nbsp;m across the state, a tenth of the fitted blocks over 10&nbsp;m), which by itself would colour every slope by the
+  direction it faces. That offset is measured and removed before subtracting.
+  In blocks about 1.2&nbsp;km across, on ground steeper than 12&deg; and off
+  glaciers, the difference is fitted as a horizontal shift of the 3DEP surface
+  plus a constant; the block estimates are filtered, smoothed into one
+  continuous field, and 3DEP is resampled at the shifted positions. Vertical
+  differences are kept. Where lidar surveys hosted here could be used as a
+  third reference, both models were off, ArcticDEM by a median of 2.5&nbsp;m
+  and 3DEP by 3.8&nbsp;m, so the correction is to the pair, not to either one.
+  Limits to keep in mind: each pixel compares two different years that the
+  layer does not state; bands along the edges of ArcticDEM's image strips and
+  errors of either model near sharp ridges remain; on glaciers and flat ground
+  the shift is carried in from neighbouring blocks; grey marks land where
+  ArcticDEM has no real data (its filled areas, lakes included); and within a
+  few kilometres past the Alaska border the reference is whatever Mapterhorn
+  carries there.
+</p>
+</details>
+
+<h4 id="layers-surface-change">Surface change</h4>
+
+<h5 id="opera-insar">InSAR velocity, ascending and descending (OPERA)</h5>
+<p class="methods-src"><strong>OPERA DISP-S1</strong>, NASA/JPL, as mosaicked by the <a href="https://displacement.asf.alaska.edu/" target="_blank" rel="noopener">Alaska Satellite Facility displacement portal</a>.</p>
+<p>
+  Ground velocity along the radar&rsquo;s line of sight from Sentinel-1 time
+  series, one layer for each viewing direction; negative is motion away from
+  the satellite. The tiles are ASF&rsquo;s, with ASF&rsquo;s colours, in steps
+  of about 0.24&nbsp;mm/yr and <strong>clipped at &plusmn;30&nbsp;mm/yr</strong>,
+  so fast landslides saturate. Exploratory, not a measurement. The Analysis
+  tab&rsquo;s plot of one direction against the other is
+  <a href="#opera-histogram">described there</a>.
+</p>
+
+<h5 id="nrcan-insar">InSAR velocity, ascending (NRCan: Canada and southeast Alaska)</h5>
+<p class="methods-src"><a href="https://open.canada.ca/data/en/dataset/1da588c1-0dc6-45e4-9e63-9acf2fdc353a" target="_blank" rel="noopener"><em>Pilot national scale maps of active deformation processes in Canada</em></a>, S.&nbsp;Samsonov, Natural Resources Canada. Open Government Licence &ndash; Canada.</p>
+<p>
+  Sentinel-1, 2017&ndash;2024, snow-free season only, processed with GAMMA and
+  MSBAS at 40&nbsp;m, with long-wavelength signal (rebound, tectonics) filtered
+  out so that landslides stand out. NRCan call it a pilot and expect
+  processing artifacts. Its colours are NRCan&rsquo;s and span
+  <strong>&plusmn;120&nbsp;mm/yr</strong>, four times the OPERA range, so the two
+  do not share a scale. Only the ascending mosaic is served as a map.
+</p>
+
+<h5 id="coherence">Radar coherence</h5>
+<p class="methods-src"><a href="https://doi.org/10.1038/s41597-022-01189-6" target="_blank" rel="noopener">Kellndorfer
+    et&nbsp;al. (2022), <em>Scientific Data</em> 9, 73</a>. CC&nbsp;BY&nbsp;4.0.</p>
+<p>
+  How alike two Sentinel-1 radar images taken 12 days apart are, from 0 to
+    1, as the seasonal median of every pair in the year from December 2019,
+    at about 93&nbsp;m. We show summer, VV polarisation. High coherence is
+    where InSAR velocities can be trusted; a low patch on otherwise steady
+    ground can mark a surface that is moving or changing.
+</p>
+
+<h5 id="dist">Surface disturbance, annual</h5>
+<p class="methods-src"><a href="https://www.jpl.nasa.gov/go/opera/products/dist-product-suite/" target="_blank" rel="noopener">OPERA
+    DIST-ANN-HLS</a>, NASA JPL with the University of Maryland; tiles from NASA GIBS.</p>
+<p>
+  Loss of vegetation cover and unusual change in reflectance, detected
+    at 30&nbsp;m in Harmonized Landsat and Sentinel-2 images against each
+    pixel&rsquo;s recent history, and summarised by year as provisional or
+    confirmed. It sees vegetated ground only, and permanent ice is masked.
+    The classes are theirs; the colours are ours.
+</p>
+
+<h4 id="layers-susceptibility">Landslide susceptibility</h4>
+
+<h5 id="susceptibility">Published susceptibility maps</h5>
+<p>
+  Four published models, none of them ours, coloured on one pale-to-dark
+  purple scale so they can be read against each other and the landslide dots
+  stay readable on top. They answer the question in different ways.
+</p>
+<ul class="methods-srclist">
+  <li><strong>USGS lw and n10</strong> &mdash; Belair and others (2024), Slope-Relief
+    Threshold models, 90&nbsp;m, Alaska. Each cell counts how many of its 81
+    10&nbsp;m sub-cells are susceptible; shown as low, high and very high.</li>
+  <li><strong>Alaska DGGS</strong> &mdash; Wikstrom Jones &amp; Larsen (2025),
+    <a href="https://doi.org/10.14509/31691" target="_blank" rel="noopener">PIR 2025-3</a>,
+    deep-seated landslides, 20&nbsp;m: rock strength from the state geologic map
+    crossed with slope class. Published only as a map service; our copy was
+    recovered from it cell for cell.</li>
+  <li><strong>NASA global</strong> &mdash; Stanley &amp; Kirschbaum (2017),
+    <a href="https://doi.org/10.1007/s11069-017-2757-y" target="_blank" rel="noopener"><em>Natural Hazards</em> 87</a>,
+    February 2023 update: a heuristic combination of slope, geology, distance
+    to faults, roads and forest loss, in five classes at about 1&nbsp;km. The
+    only one of the four beyond Alaska, and by far the coarsest.</li>
+</ul>
+
+<h5 id="slope-demand">Minimum required strength (exploratory)</h5>
+<p>
+  (Called &ldquo;slope demand&rdquo; in earlier drafts; &ldquo;demand&rdquo; below is shorthand for it.)
+  How much cohesion uniform dry rock with a friction angle of 15&deg; would
+  need for the ground to stand as it does, at the failure size (10&nbsp;million
+  to 100&nbsp;billion m&sup3;) that asks for the most. It uses the shape of the
+  ground only, with glacier ice removed. It is not a hazard estimate, and the
+  amount depends strongly on the friction angle: read it as a ranking of
+  ground. No landslide was used to tune it. The reasoning, tests and figures
+  to try it with are on <a href="{% url 'inventory:methods_slope_demand' %}">the minimum required strength page</a>.
+</p>
+<details class="methods-more">
+<summary>The layers in this set</summary>
+<p>
+  How much cohesion would uniform
+  dry rock with a friction angle of 15&deg; need for the ground to stand as it
+  does? At each place the mean slope is measured over footprints of many
+  sizes, for failures from 10&nbsp;million to 100&nbsp;billion m&sup3;, and the
+  size that asks for the most is kept. Small pieces of a slope are held by
+  cohesion and very large ones are too gentle on average to slide, so there is
+  a worst size in between. The answer uses the shape of the ground only. It is
+  not a hazard estimate, and the amount in kilopascals depends strongly on the
+  friction angle, so read it as a ranking of ground. A second pair of layers
+  repeats the demand and the worst size at 20&deg;, where 30% of Alaska's land
+  asks for any cohesion instead of 38%, and about half as much. Three companion layers
+  describe the footprint that sets the demand: its volume, its mean slope, and
+  whether the ground there wraps around a cone or closes in like a bowl. The
+  method reproduces a search over spherical failure surfaces (as in the USGS
+  program Scoops3D) and was fixed before being compared with any mapped
+  landslide; landslides were not used to tune it. Glacier ice is removed using
+  IceBoost thickness, so values under glaciers describe the bed. The sea floor
+  near shore and in narrow fjords is a rough estimate from the depth of nearby
+  open water (NOAA ETOPO 2022). The reasoning, the tests against the search
+  and figures to try it with are on
+  <a href="{% url 'inventory:methods_slope_demand' %}">the minimum required strength methods page</a>.
+</p>
+</details>
+
+<h5 id="glacier-contact">Glacier buttressing, upper bound (exploratory)</h5>
+<p>
+  The support a glacier may be giving the slopes around it, listed with the
+  glacier layers: minimum required strength computed with the ice taken off,
+  minus the same computed with the ice counted as rock. Counting ice as rock
+  overstates what it can hold up, so this is an upper bound, best read as a
+  relative value. Where it is positive
+  the ice is standing in for ground that would otherwise ask for more strength;
+  where it is negative the bare bed asks for less. It is a difference of two
+  geometric answers and not a force, and it inherits the age and error of the
+  ice outlines and thicknesses. How it is built, with the other layers of the
+  global run, is on
+  <a href="{% url 'inventory:methods_global' %}#contact">the global layers page</a>.
+</p>
+
+<h5 id="global-layers">Global layers (exploratory)</h5>
+<p>
+  Minimum required strength, glacier buttressing, Gruber&rsquo;s permafrost index on fine
+  terrain, and extreme 10-day precipitation have been built for all land, on
+  one grid, so that they can be crossed anywhere. They are described together,
+  side by side, on
+  <a href="{% url 'inventory:methods_global' %}">the global layers page</a>.
+</p>
+
+<h4 id="layers-glaciers">Glaciers</h4>
+
+<h5 id="glacier-area">Glacier covered area 2020</h5>
+<p class="methods-src"><a href="https://doi.org/10.7265/8esq-w553" target="_blank" rel="noopener">Roberts-Pierel
+    et&nbsp;al. (2022), NSIDC G10040</a>.</p>
+<p>
+  Glacier outlines for Alaska and neighbouring Canada classified from
+    Landsat composites, two-yearly from 1985 to 2020; we show 2020. It is the
+    outline the permafrost and glacier layers should be read against.
+</p>
+
+<h5 id="glacier-velocity">Glacier speed, seasonal amplitude and speed trend (ITS_LIVE)</h5>
+<p class="methods-src"><a href="https://its-live.jpl.nasa.gov/" target="_blank" rel="noopener">ITS_LIVE</a> v2 summary mosaic, NASA MEaSUREs (Gardner et&nbsp;al. 2025, doi:10.5067/JQ6337239C96); velocities by auto-RIFT (Gardner et&nbsp;al. 2018). CC0.</p>
+<p>
+  Glacier surface flow from tracking features between satellite images, at
+  120&nbsp;m, summarised over 2014&ndash;2022: the mean speed (log colour scale),
+  the amplitude of the fitted annual cycle, and the trend (red accelerating,
+  blue decelerating, near-steady ice clear).
+</p>
+
+<h5 id="glacier-thinning">Glacier elevation change (Hugonnet)</h5>
+<p class="methods-src"><a href="https://doi.org/10.1038/s41586-021-03436-z" target="_blank" rel="noopener">Hugonnet et&nbsp;al. (2021), <em>Nature</em> 592</a>; data doi:10.6096/13. CC&nbsp;BY&nbsp;4.0.</p>
+<p>
+  Rate of surface height change for 2000&ndash;2019 from satellite stereo
+  (ASTER), at 100&nbsp;m: red thinning, blue thickening, clear within
+  0.25&nbsp;m/yr of balance. The <em>smoothed</em> box swaps in an
+  edge-preserving filtered build of ours that shows changes down to
+  &plusmn;0.04&nbsp;m/yr. It is a fixed two-decade average, not current
+  conditions.
+</p>
+
+<h5 id="iceboost">Ice thickness, bed elevation, bed overdeepenings (IceBoost)</h5>
+<p class="methods-src"><a href="https://doi.org/10.5194/gmd-18-2545-2025" target="_blank" rel="noopener">Maffezzoli
+    et&nbsp;al. (2025), <em>Geoscientific Model Development</em> 18, 2545</a>;
+    IceBoost v2.0 data, CC&nbsp;BY&nbsp;4.0.</p>
+<p>
+  Glacier thickness at 100&nbsp;m from a gradient-boosted tree model
+    trained on measured thicknesses, with surface slope, velocity, mass
+    balance and distance from the margin among its inputs. Two layers are
+    derived here from it: the bed is the ice surface minus the thickness, and
+    an overdeepening is a closed basin in that bed more than 10&nbsp;m deep,
+    where a lake or fjord arm could form. The same thickness is what
+    <a href="#slope-demand">minimum required strength</a> removes.
+</p>
+
+<h4 id="layers-subsurface">Subsurface</h4>
+
+<h5 id="permafrost">Permafrost</h5>
+<p>
+  Three published permafrost products are shown as overlays, each as its
+  authors issued it, plus a terrain downscale of the two coarse ones built
+  here. They measure <strong>different quantities</strong> and should not be
+  read as three estimates of one thing:
+</p>
+<ul>
+  <li>
+    <strong>Permafrost zonation index</strong> (PZI) &mdash;
+    <a href="https://doi.org/10.5194/tc-6-221-2012" target="_blank" rel="noopener">Gruber
+    (2012)</a>, 30 arc-second (&asymp;1&nbsp;km). The fraction of a cell
+    expected to hold permafrost, derived from mean annual air temperature
+    (MAAT) through a fixed curve and intended for the continuous-to-isolated
+    zonation. It is an index of likely extent, not a probability at a point,
+    and carries no local information beyond the climatology it was drawn from.
+  </li>
+  <li>
+    <strong>Permafrost probability</strong> and <strong>mean annual ground
+    temperature</strong> (MAGT) at the top of the permafrost &mdash;
+    <a href="https://doi.org/10.1016/j.earscirev.2019.04.023" target="_blank"
+       rel="noopener">Obu et&nbsp;al. (2019)</a>, 1&nbsp;km, 2000&ndash;2016
+    (data: doi:10.1594/PANGAEA.888600, CC&nbsp;BY&nbsp;4.0). A TTOP
+    equilibrium model driven by MODIS land-surface temperature and ERA
+    reanalysis, with snow and vegetation offsets; probability is the share
+    of the model ensemble with MAGT below 0&nbsp;&deg;C. The 0&nbsp;&deg;C
+    contour of the MAGT layer is the modelled permafrost boundary.
+  </li>
+  <li>
+    <strong>Near-surface permafrost probability</strong> &mdash;
+    <a href="https://doi.org/10.1016/j.rse.2015.07.019" target="_blank"
+       rel="noopener">Pastick et&nbsp;al. (2015)</a>, 30&nbsp;m, Alaska only
+    (USGS, public domain). Probability of permafrost <em>within the top
+    metre</em>, from a decision-tree model trained on field observations
+    with Landsat, terrain and climate predictors. Water, glacier ice,
+    developed, barren and cultivated land were not modelled and are blank;
+    the barren class is exactly the alpine ground where the other layers
+    matter most, so above treeline this layer says nothing rather than
+    &ldquo;no permafrost&rdquo;.
+  </li>
+</ul>
+<p>
+  <strong>Terrain downscale (60&nbsp;m), built here.</strong> The two 1&nbsp;km
+  products are re-expressed on 60&nbsp;m terrain using a local lapse rate
+  fitted from neighbouring cells, anchored on the published value so that each
+  cell&rsquo;s own number is kept. It adds no observations. For Gruber the
+  map shows this worked for all land north of 60&deg;&nbsp;S, where the
+  published files end (Antarctica is not in them), on the global terrain at
+  about 75&nbsp;m in Alaska; see
+  <a href="{% url 'inventory:methods_global' %}#permafrost">the global layers page</a>.
+  The 60&nbsp;m Alaska grids described below are what the analysis panel reads;
+  the two agree closely (correlation 0.997 for temperature, 0.994 for the index).
+</p>
+<details class="methods-more">
+<summary>Full method of the downscale, and its check</summary>
+<p>
+  <strong>Terrain downscale (60&nbsp;m).</strong> A 1&nbsp;km cell in Alaskan
+  mountains spans several hundred metres of relief and every aspect, which is
+  the scale at which a landslide sits. The two coarse products are therefore
+  re-expressed on a 60&nbsp;m grid (USGS 3DEP via Mapterhorn) using the
+  elevation dependence they already contain, anchored on the published value
+  so that each 1&nbsp;km cell's own number is preserved and only the
+  within-cell terrain variation is added. The local lapse rate is a
+  <em>kernel-weighted regression</em>: at every 1&nbsp;km cell the product is
+  regressed on elevation over its neighbourhood with Gaussian weights
+  (15&nbsp;km), so the lapse field is continuous and as smooth as the kernel
+  &mdash; contrasts wider than that (interior against coast) survive,
+  cell-to-cell noise does not &mdash; and where a neighbourhood has too little
+  relief to determine a lapse (the North Slope, the deltas) a 50&nbsp;km
+  kernel takes over.
+</p>
+<p>
+  For Gruber, the published PZI is a normal cumulative curve of MAAT
+  (&Phi;((T&#8320; &minus; MAAT)/&sigma;); it reproduces his values to 0.002
+  rms), but his product floors values below 0.1 at 0.01 and cuts to zero at
+  about 0&nbsp;&deg;C, which would put a step into any elevation profile. The
+  downscale moves MAAT by the fitted lapse (median &minus;5.2&nbsp;&deg;C/km,
+  10th&ndash;90th percentile &minus;5.9 to &minus;3.9; free-air is
+  &minus;6.5) and converts it through the same curve rescaled to reach exactly
+  zero at 0&nbsp;&deg;C, refitted to his cells at or above 0.1
+  (T&#8320;&nbsp;=&nbsp;&minus;4.58&nbsp;&deg;C, &sigma;&nbsp;=&nbsp;2.67,
+  residual s.d. 0.004), so the 60&nbsp;m index is continuous from 0 to 1.
+  The downscaled MAAT itself is offered as a layer. For Obu, MAGT is regressed
+  on elevation <em>and</em> northness
+  (cos&nbsp;aspect&nbsp;&times;&nbsp;sin&nbsp;slope), because land-surface
+  temperature does respond to aspect; the fitted lapse is weak and variable
+  (median &minus;1.4&nbsp;&deg;C/km &mdash; snow insulation is doing real work
+  in that model) and the aspect term is negative, north-facing colder, in
+  93&nbsp;% of cells (median &minus;0.41&nbsp;&deg;C per unit northness).
+  Probability is recomputed as &Phi;(&minus;MAGT&nbsp;/&nbsp;s.d.) with each
+  cell's published spread. Obu has no value over glaciers and some
+  near-glacier ground; the kernel fit is estimated through those gaps from the
+  valid cells around them and the 60&nbsp;m layers are written there too
+  &mdash; read them against the <strong>Glacier covered area 2020</strong>
+  outline (Roberts-Pierel and others 2022, NSIDC G10040, Landsat-derived),
+  which is what the Glaciers category carries for exactly this purpose: on ice
+  the value is the model extended, not the model.
+</p>
+<p>
+  The one independent check is Pastick: over a million 60&nbsp;m cells where
+  every layer is valid, the downscaled Obu probability correlates with
+  Pastick's at r&nbsp;=&nbsp;0.85 against 0.85 for the 1&nbsp;km original,
+  0.66 against 0.66 where the 1&nbsp;km cell spans 200&ndash;500&nbsp;m of
+  relief and 0.65 against 0.64 above 500&nbsp;m; Gruber's PZI changes by less
+  than 0.01 at every relief band. So by this test the downscale is close to
+  neutral &mdash; and because Pastick is blank on barren ground, the test
+  cannot see the alpine slopes where the redistribution is largest. A
+  patch-extraction tool in the repository (<code>tools/permafrost/patch.py</code>)
+  draws, for any 10&nbsp;km circle, the published 1&nbsp;km cells against the
+  60&nbsp;m cloud and the fitted lapse and curve, which is how the fits are
+  judged site by site &mdash; and the same check is on the map: with two
+  permafrost products on the analysis panel's axes (below), its
+  <em>Sample</em> tool reads any circle of the map and the
+  <em>Permafrost detail</em> button draws the published 1&nbsp;km cells and
+  the 60&nbsp;m downscale against elevation, with the fitted lapse and
+  curve, and lets you download the numbers.
+</p>
+<p>
+  <strong>What the downscale is and is not.</strong> It adds no new
+  observations: it redistributes each 1&nbsp;km value across the terrain
+  inside the cell according to a fitted local lapse, so the published value is
+  preserved and valley floors and ridgelines are separated. It cannot see
+  cold-air pooling, snow redistribution, soil or vegetation differences at
+  the 60&nbsp;m scale, and it inherits every limitation of the parent model.
+  The 1&nbsp;km layers are the published science; the 60&nbsp;m layers are
+  this project's inference from them and are labelled as such in the layer
+  list. Attribution: Gruber (2012), Obu et&nbsp;al. (2019), Pastick
+  et&nbsp;al. (2015), Roberts-Pierel et&nbsp;al. (2022); downscaled layers
+  &copy; landslidescience.org, built on Mapterhorn / USGS 3DEP terrain. Build
+  code is in <code>tools/permafrost/</code> of the site repository.
+</p>
+</details>
+
+<h5 id="geology">Bedrock geology</h5>
+<p class="methods-src"><a href="https://doi.org/10.3133/sim3340" target="_blank" rel="noopener">Geologic Map of Alaska</a>, Wilson, Hults, Mull and Karl (2015), USGS SIM&nbsp;3340, 1:1,584,000; tiles from <a href="https://macrostrat.org" target="_blank" rel="noopener">Macrostrat</a> (CC&nbsp;BY&nbsp;4.0).</p>
+<p>
+  The statewide compilation, coloured by age. A click shows the unit&rsquo;s
+  name, age and lithology. Boundaries are kilometre-scale at this map scale:
+  it says what rock a slope is in, not where the contact is. The same map
+  supplies rock strength to the DGGS susceptibility model.
+</p>
+
+<h4 id="layers-display">Display</h4>
+
+<h5 id="display-resolution">Full resolution</h5>
+<p>
+  The <em>Full resolution</em> box in the top bar. On a
+  high-density display the map's lines and labels are already drawn at the
+  screen's own pixels, but each picture tile of a basemap or overlay is
+  stretched over four. Ticked, those layers load one zoom level deeper, so
+  they are as sharp as an exported image. It loads about four times the
+  tiles, so the map moves more slowly, and it gains nothing once a layer is
+  at its deepest zoom. Layers drawn on request by other agencies' map
+  servers are left as they are. The setting is remembered in your browser
+  and is not part of a link. The switch in the <em>Base maps</em> heading
+  turns the basemap off, leaving the map on white.
+</p>
+
+
+<!-- ================================================================== -->
+<h3 id="analysis">9. Analysis tools</h3>
+
+<p>
+  The tools under the map&rsquo;s <em>Analysis</em> tab, in the order the tab
+  lists them.
+</p>
+
+<h4 id="seasonal">Seasonal timing chart</h4>
+
+<p>
+  The seasonal histogram shows <strong>when in the year</strong> catastrophic
+  events occur. Only landslides with seismic datetimes or valid date brackets
+  are included.
+</p>
+
+<h5 id="binning">Binning</h5>
+<p>
+  The year is divided into <strong>37 bins</strong>: 36 bins of 10 days each
+  (days 1&ndash;10, 11&ndash;20, &hellip;, 351&ndash;360) plus one shorter
+  bin for the remaining 5&ndash;6 days. The final bin's bar height is
+  normalized to a 10-day equivalent so it is visually comparable.
+</p>
+
+<h5 id="weight-distribution">Weight distribution</h5>
+<ul>
+  <li>
+    <strong>Point events</strong> (seismic datetime): full weight of 1.0
+    assigned to the bin containing that day of year.
+  </li>
+  <li>
+    <strong>Range events</strong> (date bracket): weight is spread
+    proportionally across all bins the range overlaps. Each bin receives
+    weight = (days of overlap with bin) / (total span in days). A 30-day
+    bracket contributes 1.0 total, distributed across the ~3 bins it
+    touches, rather than counting once in each bin.
+  </li>
+</ul>
+
+<h5 id="max-uncertainty-slider">Max uncertainty slider</h5>
+<p>
+  The "Max uncertainty" slider (default: 30 days) excludes range events with
+  spans longer than the slider value. Setting it to 0 shows only seismically
+  detected events.
+</p>
+
+<h5 id="volume-weighting-and-log-scale">Volume weighting and log scale</h5>
+<p>
+  Two checkboxes change the y-axis:
+</p>
+<ul>
+  <li>
+    <strong>volume weighted</strong>: each event contributes its
+    <code>volume_preferred</code> rather than a count of 1. The largest
+    single event in each bin is highlighted as a darker stripe at the top of
+    that bar.
+  </li>
+  <li>
+    <strong>log</strong>: switches the y-axis to base-10 log, useful when
+    one or two large events dominate.
+  </li>
+</ul>
+
+<h4 id="timeline">Timeline chart</h4>
+
+<p>
+  The timeline histogram shows <strong>when in history</strong> landslides
+  occurred. All landslides with resolvable temporal data are included
+  (not just time-bracketed events).
+</p>
+
+<h5 id="bin-structure">Bin structure</h5>
+<p>
+  The chart uses <strong>variable-width bins</strong> reflecting increasing
+  data completeness in recent periods:
+</p>
+<table class="methods-table">
+  <tr><th>Period</th><th>Bin width</th><th>Visual width</th></tr>
+  <tr><td>Holocene (year = &minus;1)</td><td>~10,000 years</td><td>27 units</td></tr>
+  <tr><td>Modern pre-2000 (year = 0)</td><td>~150 years</td><td>45 units</td></tr>
+  <tr><td>Annual 2000&ndash;2011</td><td>1 year each</td><td>9 units each</td></tr>
+  <tr><td>Monthly 2012&ndash;present</td><td>1 month each</td><td>1 unit each</td></tr>
+</table>
+<p>
+  The 2012+ zone is highlighted with a blue background, indicating the
+  period of most complete satellite coverage and systematic inventory.
+</p>
+
+<h5 id="rate-normalization">Rate normalization</h5>
+<p>
+  Raw counts are converted to events per year:
+</p>
+<ul>
+  <li>Holocene count &divide; 10,000</li>
+  <li>Modern count &divide; 150</li>
+  <li>Annual bins (2000&ndash;2011): already per-year</li>
+  <li>Monthly bins &times; 12 to annualize</li>
+</ul>
+<p>
+  The Holocene and Modern divisors are approximate &mdash; order-of-magnitude
+  normalizations for visual comparison, not precise rate estimates.
+</p>
+
+<h5 id="monthly-spreading-2012">Monthly spreading (2012+)</h5>
+<ul>
+  <li>
+    <strong>Seismic point</strong>: assigned entirely to the month of the
+    seismic detection.
+  </li>
+  <li>
+    <strong>Date range</strong>: weight is spread proportionally across
+    months based on the fraction of the range falling in each month.
+  </li>
+  <li>
+    <strong>Year only</strong>: spread equally across all 12 months of that
+    year (1/12 each).
+  </li>
+</ul>
+
+<h4 id="analysis-panel">Cross two overlays</h4>
+<p>
+  The joint distribution of any two mapped quantities over all terrain, with
+  every landslide placed at its own values. The axes are the two sides of the
+  map&rsquo;s wiper.
+</p>
+<details class="methods-more">
+<summary>Full description</summary>
+<p>
+  The Analysis tab's <strong>Cross two overlays</strong> panel draws the
+  joint distribution of any two mapped quantities over all terrain, with
+  every landslide placed at its own values &mdash; the question
+  <em>where does this ground sit in the space of two things we can map,
+  and where do the landslides sit in that same space?</em> The axes are the
+  two sides of the map's wiper: set up a wiper with two overlays and they
+  become x (left) and y (right); pick axes in the panel and the wiper is
+  made to show them, so the map always shows what the plot is crossing.
+  Thirty-five quantities can be axes today: elevation, slope, aspect and
+  northness from the 60&nbsp;m terrain; slope at the five other fixed
+  scales of the slope overlays (local, 200&nbsp;m, 500&nbsp;m, 1&nbsp;km and
+  2&nbsp;km); the three landform statistics (ridge radius, ridge scale
+  exponent n, and valley fall F, whose axis is its base-10 logarithm because
+  F spans three decades: 0 is 1&nbsp;m, 1 is 10&nbsp;m, 2 is 100&nbsp;m);
+  minimum required strength and the critical size, mean slope and cone-or-bowl number behind it; Daymet mean annual precipitation and air temperature (the
+  precipitation axis stops at 3000&nbsp;mm, wetter ground counts in its last
+  bin); the Gruber, Obu and Pastick
+  permafrost products and our downscales; the four susceptibility models
+  (USGS lw and n10, DGGS, and NASA's global map); summer radar coherence;
+  and ITS_LIVE ice speed.
+</p>
+<p>
+  <strong>How the terrain density is built.</strong> Every quantity is
+  point-sampled from its native raster at the centre of each cell of a
+  1&nbsp;km equal-area lattice (EPSG:3338, 5.9&nbsp;million cells, 2.3
+  million on land). For a 1&nbsp;km product that is exactly the published
+  value; for a 60&nbsp;m one it is a systematic 1-in-278 sample of the
+  field. It is deliberately not a mean over the cell: a landslide centroid
+  reads the 60&nbsp;m slope it sits on, and a density of kilometre-mean
+  slopes would be a smoother distribution than the one the landslides are
+  drawn from, so the comparison would mislead. The density of any pair is
+  computed on request from those samples (land cells with a value for
+  both, inside the reviewed area &mdash; below) and drawn in
+  discrete log classes of km² per cell (scaled to the plot&rsquo;s
+  fullest cell) as the <em>terrain</em> plot. Beside
+  it, on the same axes and over a faint copy of the same terrain, the
+  <em>landslides</em> plot draws each landslide as a point, or per cell as
+  a count or a rate (landslides per 1000&nbsp;km² of terrain with those
+  values), the latter being the reading that says anything: the terrain
+  density is what turns "landslides are here" into "landslides are here
+  more than terrain is". A grid slider coarsens both plots together in
+  factor-of-two steps, each step merging 2&times;2 of the cells below it:
+  a merged cell's count is the sum of its cells' counts and its terrain
+  the sum of their areas, so its rate is the area-weighted mean of the
+  rates below it, empty cells included &mdash; never a mean of rates. The
+  rate's colour scale is fixed (0.1 to 1000 landslides per 1000&nbsp;km²,
+  the mean over the reviewed area being about 1.0), so the same colour means the same
+  rate at every grid step and on every pair of axes, and coarsening shows
+  rates falling as the landslides are spread over more terrain; the count
+  scale is relative to the plot's fullest cell. A cell holding landslides
+  but no sampled terrain has no rate and is shown in the off-scale colour
+  rather than dropped.
+  <strong>The reviewed area.</strong> A rate means something only over
+  ground that has been searched for landslides, so the terrain counted,
+  and the landslides counted, are those inside the <em>reviewed area</em>:
+  today Alaska's land (1.5&nbsp;million&nbsp;km²), to which areas are
+  added as they are reviewed &mdash; added as further polygons, never by
+  editing the first. The lattice extends into Yukon, British Columbia and
+  the Northwest Territories, and until 2026-10-31 that ground (830,000
+  km², almost none of it yet reviewed) was counted too, which put every
+  rate at about two thirds of its value. A cell is inside when its centre
+  is, and a landslide when its centroid's cell is; the panel says how many
+  landslides fall outside and are left out. Review is not uniform across
+  Alaska, but nowhere in it has been left out, which is what the
+  denominator assumes. The two USGS susceptibility models cover Alaska
+  only and are left blank beyond it (their rasters carry zeros over
+  Canadian ground, which would otherwise read as unsusceptible). The DGGS and NASA
+  susceptibility classes are ordinal, so those axes are spaced by class
+  position, not class number (NASA's 30 arc-second cells are read at the
+  lattice point, nearest cell; its sea and unassessed ground have no
+  value); a flat cell has no aspect and is left out of that axis.
+  The 60&nbsp;m slope axis is ordinary slope on the 60&nbsp;m terrain grid,
+  not the steepest 60&nbsp;m line the 60&nbsp;m slope overlay draws; the other
+  five slope axes are the overlays' own measure, evaluated at each lattice
+  point and each landslide centroid from the same 3DEP elevations, with the
+  same water and Alaska masks. Those five can be brushed but do not paint
+  the map, because no value archive of them is published.
+</p>
+<p>
+  <strong>Sample and brush.</strong> The <em>Sample</em> tool shows a
+  circle of the chosen diameter (up to 100&nbsp;km) under the cursor as it
+  moves over the map; each click makes the ground inside it the
+  <em>subset</em>, and turning the tool off removes it. The other subset
+  is the map view (<em>map view</em> in the panel, the same box as
+  <em>Limit counts to map view</em> on the Inventory tab); the two are
+  exclusive. A subset is a set of whole 1&nbsp;km lattice cells &mdash; a
+  cell is in when its centre is, a landslide when its centroid&rsquo;s
+  cell is &mdash; so the landslides counted and the terrain they are
+  counted over share one footprint, and a sample&rsquo;s cells are
+  outlined on the map so the blockiness of that footprint is visible.
+  The terrain plot then shows the subset&rsquo;s terrain alone, with the
+  median and 10&ndash;90&nbsp;% range of each axis; the landslide plot shows only the subset&rsquo;s landslides,
+  and its rate divides them by the subset&rsquo;s terrain. The map&rsquo;s
+  filters (types, classes, ages, sizes, features) also apply to the
+  landslides counted; they do not change the terrain. While the panel is open each side of the wiper
+  shows exactly one overlay, and only one that can be an axis &mdash;
+  choosing another replaces it and the plot follows. A click on either
+  plot brushes a small box around it, a drag any box; the landslides
+  inside are marked on the map, and where both axes have 60&nbsp;m value
+  archives (elevation, slope, aspect, northness and the four permafrost
+  downscales) the box also <strong>paints the map</strong> in the sample's
+  orange: every 60&nbsp;m cell whose two values fall inside it is
+  coloured, on both sides of the wiper, from zoom&nbsp;8 in &mdash; the
+  answer to "where is the ground that is both steep and above
+  1000&nbsp;m?", read in the browser from the same value tiles the sample
+  uses. With the two USGS susceptibility models on the axes the box also
+  sets the lw and n10 filter sliders. The panel's state (axes, grid step,
+  box, paint on or off, sample circle) travels in the page URL, so a view
+  can be shared.
+</p>
+</details>
+
+<h4 id="stereonet">Slope-aspect stereonet</h4>
+<p>
+  Slope and aspect on a circle: aspect is the direction from the centre, slope
+  the distance out, with terrain and landslides side by side.
+</p>
+<details class="methods-more">
+<summary>Full description</summary>
+<p>
+  Aspect is cyclic, so a linear axis puts 359&deg; and 1&deg; at opposite
+  ends of the plot. The Analysis tab's <strong>Slope-aspect stereonet</strong>
+  draws the same two plots as the panel above on a circle, read like a domed
+  hill seen from above: the direction from the centre is the aspect, the
+  distance from the centre is the slope, linear from flat at the centre to
+  the rim (a polar plot, not an equal-area projection). Each point is the
+  pole to a slope, so the angle between two points is how different the two
+  slopes are, and near-flat ground facing north and facing south are
+  neighbours. The plot is divided into <strong>cells of equal solid
+  angle</strong> on that hemisphere (the zonal construction of Leopardi,
+  2006): a cap of near-flat ground of any aspect, then rings of 6, 12,
+  18&nbsp;&hellip; cells out to 60&deg;, each ring centring a cell on north
+  and staggered against the next. Gentle slopes therefore get few aspect
+  divisions and steep slopes many, and every cell is the same angular size.
+  Sparse cells are drawn as they are; choosing fewer, larger cells is the
+  remedy. On the page an outer cell looks up to about a fifth larger than the
+  cap, because the radius is linear in slope; it is not more ground.
+  The <strong>aspect effect</strong> view divides the landslides in each cell
+  by the number expected from slope alone: the cell's terrain times the
+  landslide rate at its slope, smoothed over 2&deg; of slope from the same
+  terrain and landslides. 1 means slope alone accounts for the cell; the
+  colour scale is symmetric about 1 in powers of two and widens to fit the
+  data. Rate is steeply dependent on slope (about tenfold from flat ground
+  to 10&ndash;20&deg;), and this ratio removes that, so what remains is the
+  effect of aspect at a given slope.
+  Terrain, landslide values, the reviewed area and the subsets are those of
+  the panel above. Aspect here is <strong>measured from true north</strong>:
+  the stored aspect grid is measured on the Alaska Albers grid, whose north
+  leans from true north by up to about 20&deg; at the edges of the state
+  (18&deg; in the western Aleutians, 21&deg; at the southern panhandle), so
+  every cell and landslide is rotated by the local grid convergence. The
+  aspect axis of the panel above and the aspect overlay are still on grid
+  north.
+</p>
+</details>
+
+<h4 id="opera-histogram">OPERA velocity in view</h4>
+<p>
+  The Analysis tab's <em>OPERA velocity — asc &times; desc</em> panel is a
+  <strong>2-D histogram</strong> of the same value tiles across the pixels
+  currently on screen: ascending velocity on x, descending on y (log-scaled
+  density), computed client-side from the tile pyramid for pixels covered by
+  both tracks. Because the two tracks look at the ground from opposite
+  sides, motion signatures separate by direction: density stretched along
+  <code>y&nbsp;=&nbsp;&minus;x</code> indicates opposite line-of-sight signs
+  — east/west aspect-driven downslope motion — while
+  <code>y&nbsp;=&nbsp;x</code> indicates same-sign motion in both looks
+  (subsidence-like / vertical). The same quantization and clipping caveats
+  apply; counts are pixels, uncorrected for the modest area-per-pixel
+  variation across a view's latitude span.
+</p>
 
 <!-- ================================================================== -->
 <h3 id="limitations">10. Known limitations</h3>
@@ -1786,4 +1987,16 @@
 </ul>
 
 </div>
+<script>
+(function () {
+  function openTo() {
+    var id = decodeURIComponent(location.hash.slice(1)); if (!id) return;
+    var el = document.getElementById(id); if (!el) return;
+    var opened = false;
+    for (var p = el.parentElement; p; p = p.parentElement) if (p.tagName === 'DETAILS' && !p.open) { p.open = true; opened = true; }
+    if (opened) el.scrollIntoView();
+  }
+  window.addEventListener('hashchange', openTo); openTo();
+})();
+</script>
 {% endblock %}

@@ -3,6 +3,10 @@
 Status as of 2026-11-05. **Exploratory, uncommitted, dev only.** Nothing here
 has been pushed or deployed.
 
+**Reframed 2026-12-28:** the same quantity from slope geometry alone, aimed at a global
+run, is in `../slope_demand/` (README and methods page). It uses `../scoops_dev/`, so do
+not delete that folder.
+
 ## Multi-size run (2026-11-19): read this first
 
 Hig asked for one friction angle across every size class, keeping at each cell the

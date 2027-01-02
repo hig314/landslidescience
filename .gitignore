@@ -13,3 +13,10 @@ CLAUDE.local.md
 tools/lidar/datasets.local.json
 node_modules/
 tools/terrain/landform/_flow_core.so
+tools/terrain/scoops_dev/_scoops_core.so
+tools/terrain/scoops_frozen/_scoops_core.so
+# rebuilt by globe_ice.py --index (82 MB) and contact.py fig
+tools/terrain/slope_demand/tables/ice_index_world.npz
+tools/terrain/slope_demand/contact_examples/*.png
+logs/
+docker-compose.nonunatak.tmp.yml

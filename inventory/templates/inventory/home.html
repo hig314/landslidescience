@@ -448,13 +448,13 @@ one already on a slide. Also in the Reader's controls panel.
       <p style="font-size:12px; color:#888; padding:10px 14px;">Loading…</p>
     </div>
     <details class="sb-sec" data-sec="ext">
-      <summary title="Landslide inventories published by others, mirrored here unchanged and drawn in this inventory's colours."><span class="sb-title">Other inventories</span><span class="sb-status"></span></summary>
+      <summary title="Landslide inventories published by others, mirrored here unchanged and drawn in this inventory's colours."><span class="sb-title">Other inventories</span> <a class="mlink" href="{% url 'inventory:methods' %}#other-inventories" title="Methods: other people's inventories">?</a><span class="sb-status"></span></summary>
       <div class="sb-body sb-pad">
         <div id="ext-inventories"></div>
       </div>
     </details>
     <details class="sb-sec" data-sec="ref">
-      <summary><span class="sb-title">Reference layers</span><span class="sb-status"></span></summary>
+      <summary><span class="sb-title">Reference layers</span> <a class="mlink" href="{% url 'inventory:methods' %}#layers" title="Methods: map layers and overlays">?</a><span class="sb-status"></span></summary>
       <div class="sb-body sb-pad">
       <label class="nav-filter-label small" title="Magenta: Alaska Quaternary faults and folds, statewide (DGGS DDS 3; Koehler 2013). Orange: USGS 2021 fault traces mapped at 1:10,000 on ArcticDEM (Bender &amp; Haeussler), interior and western Alaska, revising or adding to the USGS database. Blue: NSHM 2023 Alaska fault sections (Bender, Haeussler &amp; Powers), simplified model lines with slip rate, dip and rake — the one GIS source for the Susitna basin scarps. Click a line for its attributes.">
         <input type="checkbox" id="cb-faults" checked>
@@ -488,6 +488,14 @@ one already on a slide. Also in the Reader's controls panel.
       </div>
       <button id="sn-toggle" class="inv-analysis-btn" title="Slope and aspect on a circle, like a domed hill seen from above: aspect is the direction from the centre, slope the distance out. Terrain on the left, landslides on the right.">&#9656; Slope-aspect stereonet</button>
       <button id="opera-toggle" class="inv-analysis-btn" title="Histogram of OPERA InSAR velocity values across the pixels currently in view (asc/desc). Values are 8-bit quantized and clipped at ±30 mm/yr.">&#9656; OPERA velocity in view</button>
+      <p class="inv-methods-line" style="font-size:11px; color:#888; margin:10px 0 0;">
+        How these are made:
+        <a href="{% url 'inventory:methods' %}#seasonal">seasonal timing</a> &middot;
+        <a href="{% url 'inventory:methods' %}#timeline">time-series</a> &middot;
+        <a href="{% url 'inventory:methods' %}#analysis-panel">cross two overlays</a> &middot;
+        <a href="{% url 'inventory:methods' %}#stereonet">stereonet</a> &middot;
+        <a href="{% url 'inventory:methods' %}#opera-histogram">OPERA velocity</a>
+      </p>
       <p style="font-size:11px; color:#888; margin:10px 0 0;">
         Counts and chart data respect the "Limit to map view" toggle in the
         pinned strip above. With it off, all records are summarized; with

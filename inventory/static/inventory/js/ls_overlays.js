@@ -107,6 +107,7 @@
     var PF_ATTR = 'Permafrost: Gruber 2012 (UZH); Obu et al. 2019 (CC-BY 3.0); Pastick et al. 2015 (USGS); ' +
                   'downscaled layers © landslidescience.org on Mapterhorn / USGS 3DEP terrain';
     var SP_ATTR = 'Terrain: USGS 3DEP via Mapterhorn';
+    var GPEX_ATTR = 'Precipitation extremes: GPEX v4 (Gründemann et al. 2023, 4TU.ResearchData, CC BY 4.0)';
     var DAYMET_ATTR = 'Climate: Daymet V4 R1 (Thornton et al. 2022, ORNL DAAC), 1991–2020 means';
     var GLAC_ATTR = 'Glacier area 2020: Roberts-Pierel, Kirchner, Kilbride & Kennedy (2022), NSIDC G10040, doi:10.7265/8esq-w553';
     var COHERENCE_ATTR = 'Sentinel-1 coherence: Kellndorfer et al. 2022 ' +
@@ -122,8 +123,8 @@
         return { id: id, layerId: 'ov-' + id, sourceId: 'ov-' + id + '-src',
                  label: label, sub: sub, defOpacity: defOpacity, sourceDef: sourceDef };
     }
-    function pfRow(id, archiveId, maxzoom, label, sub, defOpacity, attr) {
-        return row(id, label, sub, defOpacity, function () { return archive(archiveId, maxzoom, attr || PF_ATTR); });
+    function pfRow(id, archiveId, maxzoom, label, sub, defOpacity, attr, minzoom) {
+        return row(id, label, sub, defOpacity, function () { return archive(archiveId, maxzoom, attr || PF_ATTR, minzoom); });
     }
     function slopeSourceDef(sid) {
         var fine = window.LSSlope && (sid === 'local' || sid === '60');
@@ -206,14 +207,27 @@
                   'mm per year, 1 km · 1991–2020 · interpolated from stations, weakest in high ungauged terrain', 0.8, DAYMET_ATTR),
             pfRow('cl-daymet-tmean', 'cl_daymet_tmean', 9, 'Mean annual air temperature — Daymet',
                   '°C, 1 km · 1991–2020 · mean of daily maximum and minimum', 0.8, DAYMET_ATTR),
-            pfRow('pf-gruber-maat', 'pf_gruber_maat', 9, 'Mean annual air temperature — Gruber 2012',
-                  '°C, 1 km · the MAAT climatology Gruber derived PZI from', 0.8),
-            pfRow('pf-gruber-maat60', 'pf_gruber_maat60', 11, 'Mean annual air temperature — terrain-downscaled',
-                  '°C, 60 m · Gruber MAAT moved by a kernel-fitted local lapse onto 3DEP elevation (our inference)', 0.8),
-            pfRow('pf-gruber-pzi', 'pf_gruber_pzi', 9, 'Permafrost zonation index — Gruber 2012',
-                  'PZI 0–1, 1 km · fraction of the cell with permafrost, from MAAT', 0.8),
-            pfRow('pf-gruber-pzi60', 'pf_gruber_pzi60', 11, 'Permafrost zonation index — terrain-downscaled',
-                  'PZI 0–1, 60 m · Gruber MAAT lapse-rate fit per 10 km, applied to 3DEP elevation (our inference)', 0.8),
+            // GPEX 10-day return levels (2026-12-31): exploratory; public since 2027-01-02. Since 2027-01-01
+            // these rows draw the GLOBAL archives (clg_*, tools/climate/gpex_global.py; Hig: one layer, not an
+            // Alaska copy and a world copy). The Alaska archives (cl_gpex_10d_*, with Daymet's 1 km pattern)
+            // still feed the analysis axes. Low zooms from 0: on the globe the zoom falls towards a pole.
+            pfRow('cl-gpex-10d-t10', 'clg_gpex_t10', 6, '10-day precipitation, 10-year — GPEX',
+                  'mm in 10 days, 0.1° · GEV fit of 38 years of MSWEP · globe except Antarctica', 0.8, GPEX_ATTR, 0),
+            pfRow('cl-gpex-10d-t500', 'clg_gpex_t500', 6, '10-day precipitation, 500-year — GPEX fit',
+                  'mm in 10 days · the published fit cell by cell, an extrapolation', 0.8, GPEX_ATTR, 0),
+            pfRow('cl-gpex-10d-t500g', 'clg_gpex_t500g', 6, '10-day precipitation, 500-year — GPEX, pooled tail',
+                  'mm in 10 days · 10-year level × growth from a tail shape pooled over 100 km', 0.8, GPEX_ATTR, 0),
+            // Gruber, 2027-01-01: the four rows draw the GLOBAL archives (pfg_*; globe_tiles.py pf and tiles.sh),
+            // north of 60 S, where Gruber's files end. The Alaska archives (pf_gruber_*) and the 60 m grids stay
+            // as the analysis axes; the two agree to r 0.997 (MAAT) and 0.994 (PZI).
+            pfRow('pf-gruber-maat', 'pfg_maat', 8, 'Mean annual air temperature — Gruber 2012',
+                  '°C, 1 km · the MAAT climatology Gruber derived PZI from', 0.8, null, 0),
+            pfRow('pf-gruber-maat60', 'pfg_maat_fine', 10, 'Mean annual air temperature — terrain-downscaled',
+                  '°C · Gruber MAAT moved onto fine terrain by a local lapse rate (our inference)', 0.8, null, 0),
+            pfRow('pf-gruber-pzi', 'pfg_pzi', 8, 'Permafrost zonation index — Gruber 2012',
+                  'PZI 0–1, 1 km · fraction of the cell with permafrost, from MAAT', 0.8, null, 0),
+            pfRow('pf-gruber-pzi60', 'pfg_pzi_fine', 10, 'Permafrost zonation index — terrain-downscaled',
+                  'PZI 0–1 · from Gruber MAAT moved onto fine terrain by a local lapse rate (our inference)', 0.8, null, 0),
             pfRow('pf-obu-prob', 'pf_obu_prob', 9, 'Permafrost probability — Obu 2019',
                   'probability 0–1, 1 km · TTOP model on MODIS land-surface temperature, 2000–2016', 0.8),
             pfRow('pf-obu-prob60', 'pf_obu_prob60', 11, 'Permafrost probability — terrain-downscaled',
@@ -246,8 +260,8 @@
     // An id absent from a page's registry is skipped (and a group left
     // empty), so this lists every id either page may have.
     var CATS = [
-        { key: 'clim',  label: 'Climate',
-          ids: ['cl-daymet-prcp', 'cl-daymet-tmean', 'pf-gruber-maat', 'pf-gruber-maat60', 'pf-obu-magt', 'pf-obu-magt60'] },
+        { key: 'clim',  label: 'Climate', methods: '/inventory/methods/#layers-climate',
+          ids: ['cl-daymet-prcp', 'cl-daymet-tmean', 'cl-gpex-10d-t10', 'cl-gpex-10d-t500', 'cl-gpex-10d-t500g', 'cl-pxr-10d-t10', 'cl-pxr-10d-t500', 'pf-gruber-maat', 'pf-gruber-maat60', 'pf-obu-magt', 'pf-obu-magt60'] },
         // Surface (2026-11-01, Hig): one group, two levels. Statistics are
         // values a pixel carries (an axis can be one); visualizations are
         // pictures of the DEM. The keys 'sp' / 'relief' are only fold-state
@@ -262,7 +276,7 @@
         // The statistics are the 60 m grids made from 3DEP, which is what
         // Mapterhorn serves in Alaska; ArcticDEM's one statistic is its
         // difference from 3DEP. `extras` are rows that sit over any of them.
-        { key: 'surface', label: 'Surface',
+        { key: 'surface', label: 'Surface', methods: '/inventory/methods/#layers-surface',
           picker: {
             sources: [{ key: 'mt', label: 'Mapterhorn / 3DEP' }, { key: 'adem', label: 'ArcticDEM' }],
             kinds: [{ key: 'vis', label: 'Visualization' }, { key: 'stat', label: 'Statistics' }],
@@ -273,8 +287,7 @@
                            ['relief-adem-land', 'Landscape preset, 100 m bands']],
               'mt:stat': [['sp-elev'], ['sp-slope-local'], ['sp-slope'], ['sp-slope-200'], ['sp-slope-500'],
                           ['sp-slope-1k'], ['sp-slope-2k'], ['sp-aspect'], ['sp-north'],
-                          ['sp-creq-20-200', null, 'Exploratory'], ['lf-ridge-r500', null, 'Exploratory'],
-                          ['lf-ridge-n500', null, 'Exploratory'], ['lf-valley-f', null, 'Exploratory']],
+                          ['sp-creq-20-200', null, 'Exploratory']],
               'adem:stat': [['dem-diff-adem-3dep', 'Difference from 3DEP'], ['dem-diff-adem'], ['dem-diff-adem-fit']]
             },
             notes: {
@@ -284,25 +297,37 @@
             extras: ['sp-contours']
           },
           subs: [
-            { key: 'sp',     label: 'DEM statistics',
+            { key: 'sp',     label: 'DEM statistics', methods: '/inventory/methods/#dem-statistics',
               ids: ['sp-elev', 'sp-slope-local', 'sp-slope', 'sp-slope-200', 'sp-slope-500',
                     'sp-slope-1k', 'sp-slope-2k', 'sp-aspect', 'sp-north'] },
             { key: 'creq',   label: 'Required strength (exploratory)',
               ids: ['sp-creq-20-200'] },
-            { key: 'landform', label: 'Landform statistics (exploratory)',
+            // `own` (2026-12-29, Hig): a set drawn as its own fold under the picker,
+            // not as choices inside it. `methods`: a link beside the set's name.
+            { key: 'landform', label: 'Landform statistics (exploratory)', own: true,
+              methods: '/inventory/methods/#landform-statistics',
               ids: ['lf-ridge-r500', 'lf-ridge-n500', 'lf-valley-f'] },
-            { key: 'relief', label: 'DEM visualizations',
+            { key: 'relief', label: 'DEM visualizations', methods: '/inventory/methods/#dem-visualizations',
               ids: ['relief-mt-hs', 'relief-mt-pre', 'relief-mt-land', 'relief-adem-hs', 'relief-adem-pre', 'relief-adem-land', 'dem-diff-adem-3dep', 'dem-diff-adem', 'dem-diff-adem-fit', 'sp-contours'] },
         ] },
         // 'dist-alert' stays listed although it is retired: absent ids are
         // skipped, so this needs no edit if DIST_ALERT_ACTIVE is flipped back on.
-        { key: 'surf',  label: 'Surface change',
+        { key: 'surf',  label: 'Surface change', methods: '/inventory/methods/#layers-surface-change',
           ids: ['opera-asc', 'opera-desc', 'nrcan-asc', 'coh-summer', 'dist-ann', 'dist-alert'] },
+        // Two sets (2026-12-29, Hig: slope demand was hard to find among the
+        // DEM statistics): the published maps, and slope demand with the three
+        // maps of the footprint that sets it. Shown as "Minimum required strength"
+        // since 2027-01-02 (Hig); ids, keys and file names keep "sd" / slope demand.
         { key: 'susc',  label: 'Landslide susceptibility',
-          ids: ['susc-lw', 'susc-n10', 'susc-dggs', 'susc-nasa'] },
-        { key: 'glac',  label: 'Glaciers',
-          ids: ['glac-outline-2020', 'ice-v', 'ice-amp', 'ice-dvdt', 'ice-dhdt', 'ice-thick', 'ice-bed', 'ice-over'] },
-        { key: 'sub',   label: 'Subsurface',
+          subs: [
+            { key: 'suscmaps', label: 'Published susceptibility maps', methods: '/inventory/methods/#susceptibility',
+              ids: ['susc-lw', 'susc-n10', 'susc-dggs', 'susc-nasa'] },
+            { key: 'sdemand', label: 'Minimum required strength (exploratory)', methods: '/inventory/methods/slope-demand/',
+              ids: ['sd-demand', 'sd-size', 'sd-slope', 'sd-kappa', 'sd20-demand', 'sd20-size'] },
+          ] },
+        { key: 'glac',  label: 'Glaciers', methods: '/inventory/methods/#layers-glaciers',
+          ids: ['glac-outline-2020', 'ice-v', 'ice-amp', 'ice-dvdt', 'ice-dhdt', 'ice-thick', 'ice-bed', 'ice-over', 'sd-contact'] },   // sd-contact: what the ice may be holding up is a property of the glacier (Hig, 2027-01-01)
+        { key: 'sub',   label: 'Subsurface', methods: '/inventory/methods/#layers-subsurface',
           ids: ['pf-gruber-pzi', 'pf-gruber-pzi60', 'pf-obu-prob', 'pf-obu-prob60', 'pf-pastick-nsp', 'geology'] },
         // Rates of rock removal, long-term (thermochronology, Myr) and recent
         // (cosmogenic nuclides, kyr), on one colour scale. Switched off

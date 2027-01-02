@@ -1,0 +1,252 @@
+{
+ "columbia": {
+  "on ice": {
+   "cells": 368308,
+   "rock_p50": 500.0,
+   "bed_p50": 780.0,
+   "diff_p5": -55.0,
+   "diff_p50": 242.0,
+   "diff_p95": 718.0,
+   "diff_max": 1305.0,
+   "diff_min": -232.0,
+   "share_up50": 0.8097869174712469,
+   "share_down50": 0.054193772603364575
+  },
+  "rock within 500 m of ice": {
+   "cells": 97007,
+   "rock_p50": 736.0,
+   "bed_p50": 871.0,
+   "diff_p5": -52.0,
+   "diff_p50": 113.0,
+   "diff_p95": 522.0,
+   "diff_max": 820.0,
+   "diff_min": -158.0,
+   "share_up50": 0.5763810859010174,
+   "share_down50": 0.052985866999288714
+  },
+  "rock 0.5 to 2 km": {
+   "cells": 98336,
+   "rock_p50": 655.0,
+   "bed_p50": 659.0,
+   "diff_p5": -33.0,
+   "diff_p50": 0.0,
+   "diff_p95": 215.0,
+   "diff_max": 689.0,
+   "diff_min": -112.0,
+   "share_up50": 0.08785185486495281,
+   "share_down50": 0.027355190367718843
+  },
+  "rock beyond 2 km": {
+   "cells": 120269,
+   "rock_p50": 423.0,
+   "bed_p50": 422.0,
+   "diff_p5": 0.0,
+   "diff_p50": 0.0,
+   "diff_p95": 0.0,
+   "diff_max": 2.0,
+   "diff_min": -60.0,
+   "share_up50": 0.0,
+   "share_down50": 4.98881673581721e-05
+  }
+ },
+ "matanuska": {
+  "on ice": {
+   "cells": 197718,
+   "rock_p50": 819.0,
+   "bed_p50": 1160.0,
+   "diff_p5": -42.0,
+   "diff_p50": 236.0,
+   "diff_p95": 911.0,
+   "diff_max": 1297.0,
+   "diff_min": -366.0,
+   "share_up50": 0.8417999372844152,
+   "share_down50": 0.046647245066205406
+  },
+  "rock within 500 m of ice": {
+   "cells": 112069,
+   "rock_p50": 901.0,
+   "bed_p50": 1125.0,
+   "diff_p5": -11.0,
+   "diff_p50": 185.0,
+   "diff_p95": 545.0,
+   "diff_max": 1033.0,
+   "diff_min": -236.0,
+   "share_up50": 0.7750136076881207,
+   "share_down50": 0.013027688299172831
+  },
+  "rock 0.5 to 2 km": {
+   "cells": 96167,
+   "rock_p50": 723.0,
+   "bed_p50": 854.0,
+   "diff_p5": 0.0,
+   "diff_p50": 32.0,
+   "diff_p95": 567.0,
+   "diff_max": 988.0,
+   "diff_min": -41.0,
+   "share_up50": 0.46840392234342343,
+   "share_down50": 0.0
+  },
+  "rock beyond 2 km": {
+   "cells": 368446,
+   "rock_p50": 324.0,
+   "bed_p50": 325.0,
+   "diff_p5": 0.0,
+   "diff_p50": 0.0,
+   "diff_p95": 0.0,
+   "diff_max": 824.0,
+   "diff_min": -7.0,
+   "share_up50": 0.015334675909088442,
+   "share_down50": 0.0
+  }
+ },
+ "malaspina": {
+  "on ice": {
+   "cells": 704357,
+   "rock_p50": 0.0,
+   "bed_p50": 0.0,
+   "diff_p5": 0.0,
+   "diff_p50": 0.0,
+   "diff_p95": 512.0,
+   "diff_max": 1183.0,
+   "diff_min": -356.0,
+   "share_up50": 0.21485979411008907,
+   "share_down50": 0.008457358981312033
+  },
+  "rock within 500 m of ice": {
+   "cells": 42064,
+   "rock_p50": 526.0,
+   "bed_p50": 667.0,
+   "diff_p5": -97.0,
+   "diff_p50": 93.0,
+   "diff_p95": 516.0,
+   "diff_max": 1118.0,
+   "diff_min": -292.0,
+   "share_up50": 0.5656618486116394,
+   "share_down50": 0.11370768352985926
+  },
+  "rock 0.5 to 2 km": {
+   "cells": 23032,
+   "rock_p50": 171.0,
+   "bed_p50": 156.0,
+   "diff_p5": -147.0,
+   "diff_p50": 0.0,
+   "diff_p95": 53.0,
+   "diff_max": 448.0,
+   "diff_min": -267.0,
+   "share_up50": 0.05118964918374436,
+   "share_down50": 0.17471344216741924
+  },
+  "rock beyond 2 km": {
+   "cells": 4947,
+   "rock_p50": 0.0,
+   "bed_p50": 0.0,
+   "diff_p5": 0.0,
+   "diff_p50": 0.0,
+   "diff_p95": 0.0,
+   "diff_max": 0.0,
+   "diff_min": -138.0,
+   "share_up50": 0.0,
+   "share_down50": 0.00505356781888013
+  }
+ },
+ "ellsworth": {
+  "on ice": {
+   "cells": 310946,
+   "rock_p50": 240.0,
+   "bed_p50": 401.0,
+   "diff_p5": -69.0,
+   "diff_p50": 139.0,
+   "diff_p95": 419.0,
+   "diff_max": 731.0,
+   "diff_min": -226.0,
+   "share_up50": 0.7380413319354486,
+   "share_down50": 0.07952827822194207
+  },
+  "rock within 500 m of ice": {
+   "cells": 104507,
+   "rock_p50": 705.0,
+   "bed_p50": 749.0,
+   "diff_p5": -73.0,
+   "diff_p50": 0.0,
+   "diff_p95": 360.0,
+   "diff_max": 624.0,
+   "diff_min": -204.0,
+   "share_up50": 0.3415656367516052,
+   "share_down50": 0.13021137340082484
+  },
+  "rock 0.5 to 2 km": {
+   "cells": 141555,
+   "rock_p50": 655.0,
+   "bed_p50": 655.0,
+   "diff_p5": -67.0,
+   "diff_p50": 0.0,
+   "diff_p95": 43.0,
+   "diff_max": 562.0,
+   "diff_min": -157.0,
+   "share_up50": 0.0486948535904772,
+   "share_down50": 0.0945710147999011
+  },
+  "rock beyond 2 km": {
+   "cells": 102724,
+   "rock_p50": 541.0,
+   "bed_p50": 541.0,
+   "diff_p5": -10.0,
+   "diff_p50": 0.0,
+   "diff_p95": 0.0,
+   "diff_max": 17.0,
+   "diff_min": -81.0,
+   "share_up50": 0.0,
+   "share_down50": 0.00688252015108446
+  }
+ },
+ "grewingk": {
+  "on ice": {
+   "cells": 197443,
+   "rock_p50": 282.0,
+   "bed_p50": 505.0,
+   "diff_p5": -33.0,
+   "diff_p50": 188.0,
+   "diff_p95": 481.0,
+   "diff_max": 768.0,
+   "diff_min": -238.0,
+   "share_up50": 0.8216548573512356,
+   "share_down50": 0.03296141164791864
+  },
+  "rock within 500 m of ice": {
+   "cells": 84811,
+   "rock_p50": 606.0,
+   "bed_p50": 709.0,
+   "diff_p5": -38.0,
+   "diff_p50": 57.0,
+   "diff_p95": 322.0,
+   "diff_max": 552.0,
+   "diff_min": -158.0,
+   "share_up50": 0.5139309759347255,
+   "share_down50": 0.02467840256570492
+  },
+  "rock 0.5 to 2 km": {
+   "cells": 115694,
+   "rock_p50": 583.0,
+   "bed_p50": 594.0,
+   "diff_p5": -32.0,
+   "diff_p50": 0.0,
+   "diff_p95": 111.0,
+   "diff_max": 469.0,
+   "diff_min": -139.0,
+   "share_up50": 0.10106833543658271,
+   "share_down50": 0.011807008142168134
+  },
+  "rock beyond 2 km": {
+   "cells": 267095,
+   "rock_p50": 198.0,
+   "bed_p50": 198.0,
+   "diff_p5": 0.0,
+   "diff_p50": 0.0,
+   "diff_p95": 0.0,
+   "diff_max": 32.0,
+   "diff_min": -57.0,
+   "share_up50": 0.0,
+   "share_down50": 7.113573822048335e-05
+  }
+ }
+}

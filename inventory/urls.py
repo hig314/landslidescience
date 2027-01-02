@@ -12,6 +12,13 @@ urlpatterns = [
     path('login/', views.site_login, name='login'),
     path('logout/', views.site_logout, name='logout'),
     path('methods/', views.methods, name='methods'),
+    # The slope demand methods page with its interactive figures (three files,
+    # kept beside the code that makes them). The trailing slash is required:
+    # the page loads data.js and figures.js by relative address.
+    path('methods/slope-demand/', views.methods_slope_demand, name='methods_slope_demand'),
+    # The layers built for all land (slope demand, glacier contact, permafrost, extreme precipitation), side by side.
+    path('methods/global-layers/', views.methods_global, name='methods_global'),
+    re_path(r'^methods/slope-demand/(?P<name>data\.js|figures\.js|audit/[a-z0-9_]+\.(?:png|json))$', views.methods_slope_demand),
     path('howto/', views.howto, name='howto'),
     path('naming/', views.naming, name='naming'),
     # Inventory explorer — spreadsheet-style filter/sort/pivot page.

@@ -720,6 +720,19 @@ def methods(request):
     return render(request, "inventory/methods.html")
 
 
+def methods_global(request):
+    return render(request, "inventory/methods_global.html")
+
+
+def methods_slope_demand(request, name='index.html'):
+    """tools/terrain/slope_demand/methods/: index.html, data.js, figures.js and audit/*.png|json (the URL pattern allows no other name)."""
+    from django.http import FileResponse, Http404
+    p = Path(settings.BASE_DIR) / 'tools' / 'terrain' / 'slope_demand' / 'methods' / name
+    if not p.is_file():
+        raise Http404
+    return FileResponse(open(p, 'rb'), content_type={'html': 'text/html; charset=utf-8', 'js': 'application/javascript; charset=utf-8', 'png': 'image/png', 'json': 'application/json'}[name.rsplit('.', 1)[1]])
+
+
 def howto(request):
     # Public page; the admin section inside the template is gated on the
     # is_inventory_editor context-processor flag.
@@ -1406,16 +1419,31 @@ _RAMP_SPECS = {
     'sp-north':  {'file': 'permafrost/sp_color_north.txt',  'label': 'Northness', 'units': 'cos(aspect)·sin(slope): −1 steep south face … +1 steep north face'},
     'sp-creq-20-200': {'file': 'terrain/scoops/color_creq.txt', 'label': 'Required cohesion, φ 20°, 10⁹–10¹⁰ m³', 'units': 'kPa · 200 m grid, γ 26 kN/m³', 'kind': 'classes',
                        'classes': [('1–25', 1), ('25–50', 25), ('50–100', 50), ('100–200', 100), ('200–400', 200), ('400–800', 400), ('800–1600', 800), ('over 1600', 1600)]},
+    'sd-demand': {'file': 'terrain/slope_demand/color_demand.txt', 'label': 'Minimum required strength, φ 15°, over 10⁷ m³', 'units': 'kPa of cohesion, γ 26 kN/m³ · 50 m grid', 'kind': 'classes',
+                  'classes': [('1–100', 1), ('100–250', 100), ('250–500', 250), ('500–1000', 500), ('1000–1500', 1000), ('1500–2000', 1500), ('2000–3000', 2000), ('over 3000', 3000)]},
+    'sd-size':   {'file': 'terrain/slope_demand/color_size.txt', 'label': 'Critical size', 'units': 'log₁₀ m³: 7 = 10 million, 9 = 1 km³'},
+    'sd20-demand': {'file': 'terrain/slope_demand/color_demand.txt', 'label': 'Minimum required strength, φ 20°, over 10⁷ m³', 'units': 'kPa of cohesion, γ 26 kN/m³ · 50 m grid', 'kind': 'classes',
+                    'classes': [('1–100', 1), ('100–250', 100), ('250–500', 250), ('500–1000', 500), ('1000–1500', 1000), ('1500–2000', 1500), ('2000–3000', 2000), ('over 3000', 3000)]},
+    'sd20-size':   {'file': 'terrain/slope_demand/color_size.txt', 'label': 'Critical size, φ 20°', 'units': 'log₁₀ m³: 7 = 10 million, 9 = 1 km³'},
+    'sd-slope':  {'file': 'permafrost/sp_color_slope.txt', 'label': 'Mean slope at the critical size', 'units': 'degrees, over the footprint that sets the required strength'},
+    'sd-kappa':  {'file': 'terrain/slope_demand/color_kappa.txt', 'label': 'Cone or bowl, κ', 'units': 'across-slope curvature × footprint radius: + cone, − bowl'},
+    'sd-contact': {'file': 'terrain/slope_demand/color_contact.txt', 'label': 'Glacier buttressing (upper bound): ice off minus ice as rock', 'units': 'kPa · 50 m grid', 'kind': 'classes',
+                   'classes': [('under −500', -32000), ('−500 to −250', -500), ('−250 to −100', -250), ('−100 to −25', -100), ('25–100', 25), ('100–250', 100), ('250–500', 250), ('500–1000', 500), ('over 1000', 1000)]},
     'lf-ridge-r500': {'file': 'terrain/landform/color_ridge_R.txt', 'label': 'Ridge radius, 500 m disc', 'units': 'm · 1 km blur'},
     'lf-ridge-n500': {'file': 'terrain/landform/color_ridge_n.txt', 'label': 'Ridge scale exponent n', 'units': 'log2 of the radius ratio, 1 km over 500 m disc'},
     'lf-valley-f': {'file': 'terrain/landform/color_valley_F.txt', 'label': 'Valley fall across the floor', 'units': 'm · gradient × floor width, 1 km blur'},
     'glac-outline-2020': {'file': 'permafrost/glac_color_outline.txt', 'label': 'Glacier covered area, Alaska 2020', 'units': 'ice (fill) · outline · NSIDC G10040, Landsat, 30 m'},
     'cl-daymet-prcp':  {'file': 'climate/cl_color_prcp.txt', 'label': 'Mean annual precipitation (Daymet V4 R1, 1991–2020)', 'units': 'mm per year · 1 km'},
+    'cl-gpex-10d-t10':   {'file': 'climate/cl_color_p10d.txt', 'label': '10-day precipitation, 10-year return level (GPEX v4)', 'units': 'mm in 10 days · 0.1°'},
+    'cl-gpex-10d-t500':  {'file': 'climate/cl_color_p10d.txt', 'label': '10-day precipitation, 500-year return level (GPEX v4 fit)', 'units': 'mm in 10 days · extrapolated cell by cell'},
+    'cl-gpex-10d-t500g': {'file': 'climate/cl_color_p10d.txt', 'label': '10-day precipitation, 500-year (pooled tail)', 'units': 'mm in 10 days · 10-year level × growth from a tail shape pooled over 100 km'},
+    'cl-pxr-10d-t10':  {'file': 'climate/cl_color_p10d.txt', 'label': '10-day precipitation, 10-year return level (PXR-2, ERA5)', 'units': 'mm in 10 days · 0.25°'},
+    'cl-pxr-10d-t500': {'file': 'climate/cl_color_p10d.txt', 'label': '10-day precipitation, 500-year return level (PXR-2, ERA5)', 'units': 'mm in 10 days · 0.25°'},
     'cl-daymet-tmean': {'file': 'permafrost/pf_color_maat.txt', 'label': 'Mean annual air temperature (Daymet V4 R1, 1991–2020)', 'units': '°C · 1 km'},
-    'pf-gruber-maat':   {'file': 'permafrost/pf_color_maat.txt', 'label': 'Mean annual air temperature (Gruber 2012)', 'units': '°C · 1 km'},
-    'pf-gruber-maat60': {'file': 'permafrost/pf_color_maat.txt', 'label': 'Mean annual air temperature, terrain-downscaled', 'units': '°C · 60 m'},
+    'pf-gruber-maat':   {'file': 'permafrost/pf_color_maat_global.txt', 'label': 'Mean annual air temperature (Gruber 2012)', 'units': '°C · 1 km'},
+    'pf-gruber-maat60': {'file': 'permafrost/pf_color_maat_global.txt', 'label': 'Mean annual air temperature, terrain-downscaled', 'units': '°C · fine terrain'},
     'pf-gruber-pzi':   {'file': 'permafrost/pf_color_pzi.txt', 'label': 'Permafrost zonation index (Gruber 2012)', 'units': 'PZI, 0-1 · 1 km'},
-    'pf-gruber-pzi60': {'file': 'permafrost/pf_color_pzi.txt', 'label': 'Permafrost zonation index, terrain-downscaled', 'units': 'PZI, 0-1 · 60 m, from Gruber MAAT + elevation'},
+    'pf-gruber-pzi60': {'file': 'permafrost/pf_color_pzi.txt', 'label': 'Permafrost zonation index, terrain-downscaled', 'units': 'PZI, 0-1 · fine terrain, from Gruber MAAT + elevation'},
     'pf-obu-prob':     {'file': 'permafrost/pf_color_prob.txt', 'label': 'Permafrost probability (Obu 2019)', 'units': 'probability, 0-1 · 1 km'},
     'pf-obu-prob60':   {'file': 'permafrost/pf_color_prob.txt', 'label': 'Permafrost probability, terrain-downscaled', 'units': 'probability, 0-1 · 60 m, from Obu MAGT + elevation + aspect'},
     'pf-obu-magt':     {'file': 'permafrost/pf_color_magt.txt', 'label': 'Ground temperature at permafrost top (Obu 2019)', 'units': '°C · 1 km'},

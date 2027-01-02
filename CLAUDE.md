@@ -51,6 +51,7 @@ probe"); `/traffic/services/` shows the current state.
 | Collaborator write-only data staging | [DATA_DROP.md](DATA_DROP.md) |
 | Topobathy compositing (the other work stream) | `tools/lidar/TOPOBATHY_PLAN.md` |
 | Required strength / Scoops3D (exploratory; overlay row off behind `CREQ_ACTIVE`) | `tools/terrain/scoops/README.md` |
+| Minimum required strength ("slope demand" in code and ids): strength a slope needs from its geometry alone, all land; glacier buttressing; global permafrost and precipitation companions (exploratory; `sd-*`, `cl-gpex-*`, `cl-pxr-*` rows) | `tools/terrain/slope_demand/README.md` |
 | Pre-failure surfaces and failure volumes of large landslides (exploratory; not on the site) | `tools/terrain/prefailure/README.md` |
 
 A phrase like "CLAUDE.md §The analysis panel" in older notes, code comments
@@ -102,8 +103,11 @@ one is silent.
   Surveys that must not leave this machine go in the gitignored
   `tools/lidar/datasets.local.json`; every tool reads the manifest through
   `tools/lidar/lidar_manifest.py`, never `datasets.json` directly.
-- **Standing hold:** no comparison of the required-strength (Scoops3D) maps
-  with landslide mapping until Hig lifts it.
+- **Required strength / slope demand: landslides never calibrate it.** The slope
+  demand layers may be crossed with landslides in the analysis panel (Hig,
+  2026-12-28); no parameter, threshold or choice of method may be tuned on
+  where landslides are. For the older Scoops3D maps the hold on comparing them
+  with landslide mapping stands until Hig lifts it.
 - **Docs that must move with the code**: `/inventory/methods/` and
   `/lidar/methods/` (see Conventions), and the feature's `docs/` file.
 

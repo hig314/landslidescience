@@ -1051,6 +1051,50 @@
           label: 'Required cohesion — φ 20°, 10⁹–10¹⁰ m³',
           sub: 'kPa, γ 26 kN/m³, on a 200 m grid · a search of spherical surfaces, not a hazard estimate · clear = none needed',
           sourceDef: function () { return _pfSourceDef('sp_creq_phi20_200m', 10, SP_ATTR); }, defOpacity: 0.85 },
+        // 2027-01-01 (Hig: it is one layer): demand, critical size and glacier contact are drawn from the
+        // GLOBAL run's archives (sdg_*, globe_tiles.py), which agree with the Alaska build to 0.6%; the axes
+        // still read the Alaska grids. Slope and kappa joined them the same day (sdg_slope, sdg_kappa).
+        // Slope demand (tools/terrain/slope_demand/state.py): the same quantity from
+        // the geometry of the ground alone, every size over 10⁷ m³, one map of the
+        // answer and three of the footprint that sets it.
+        { id: 'sd-demand', layerId: 'ov-sd-demand', sourceId: 'ov-sd-demand-src',
+          label: 'Minimum required strength — φ 15°, over 10⁷ m³',
+          sub: 'kPa · cohesion the shape of the ground asks for at its worst size · ice removed, sea floor estimated · clear = friction alone holds · not a hazard estimate',
+          sourceDef: function () { return _pfSourceDef('sdg_demand', 11, 'Terrain: Mapterhorn; ice: IceBoost v2', 0); }, defOpacity: 0.85 },
+        { id: 'sd-size', layerId: 'ov-sd-size', sourceId: 'ov-sd-size-src',
+          label: 'Minimum required strength — critical size',
+          sub: 'm³ · the volume at which strength is lowest relative to driving stress',
+          sourceDef: function () { return _pfSourceDef('sdg_size', 11, 'Terrain: Mapterhorn; ice: IceBoost v2', 0); }, defOpacity: 0.85 },
+        { id: 'sd20-demand', layerId: 'ov-sd20-demand', sourceId: 'ov-sd20-demand-src',
+          label: 'Minimum required strength — φ 20°, over 10⁷ m³',
+          sub: 'kPa · the same with a higher friction angle: less ground asks for cohesion, and less of it · same colours as φ 15°',
+          sourceDef: function () { return _pfSourceDef('sd20_demand', 10, SP_ATTR); }, defOpacity: 0.85 },
+        { id: 'sd20-size', layerId: 'ov-sd20-size', sourceId: 'ov-sd20-size-src',
+          label: 'Minimum required strength — critical size, φ 20°',
+          sub: 'm³ · the volume at which strength is lowest relative to driving stress',
+          sourceDef: function () { return _pfSourceDef('sd20_size', 10, SP_ATTR); }, defOpacity: 0.85 },
+        { id: 'sd-slope', layerId: 'ov-sd-slope', sourceId: 'ov-sd-slope-src',
+          label: 'Minimum required strength — mean slope at that size',
+          sub: 'degrees · over the footprint that sets the required strength',
+          sourceDef: function () { return _pfSourceDef('sdg_slope', 11, 'Terrain: Mapterhorn; ice: IceBoost v2', 0); }, defOpacity: 0.85 },
+        { id: 'sd-kappa', layerId: 'ov-sd-kappa', sourceId: 'ov-sd-kappa-src',
+          label: 'Minimum required strength — cone or bowl (κ)',
+          sub: 'across-slope curvature × footprint radius · purple: the ground wraps round a cone or nose · green: it closes in like a bowl',
+          sourceDef: function () { return _pfSourceDef('sdg_kappa', 11, 'Terrain: Mapterhorn; ice: IceBoost v2', 0); }, defOpacity: 0.85 },
+        // PXR-2 (ERA5) beside GPEX, dev only (tools/climate/pxr_eval.py).
+        { id: 'cl-pxr-10d-t10', layerId: 'ov-cl-pxr-10d-t10', sourceId: 'ov-cl-pxr-10d-t10-src',
+          label: '10-day precipitation, 10-year — PXR-2 (ERA5)',
+          sub: 'mm in 10 days, 0.25° · fitted to the ERA5 reanalysis, 1979–2018 · whole globe',
+          sourceDef: function () { return _pfSourceDef('clg_pxr_t10', 6, 'Precipitation extremes: PXR-2 (Courty et al. 2019, ERA5; ODbL)', 0); }, defOpacity: 0.8 },
+        { id: 'cl-pxr-10d-t500', layerId: 'ov-cl-pxr-10d-t500', sourceId: 'ov-cl-pxr-10d-t500-src',
+          label: '10-day precipitation, 500-year — PXR-2 (ERA5)',
+          sub: 'mm in 10 days, 0.25° · an extrapolation with one tail shape for the whole world',
+          sourceDef: function () { return _pfSourceDef('clg_pxr_t500', 6, 'Precipitation extremes: PXR-2 (Courty et al. 2019, ERA5; ODbL)', 0); }, defOpacity: 0.8 },
+        // Glacier contact (2027-01-01): demand with the ice taken off minus demand with the ice counted as rock.
+        { id: 'sd-contact', layerId: 'ov-sd-contact', sourceId: 'ov-sd-contact-src',
+          label: 'Glacier buttressing (upper bound)',
+          sub: 'kPa · strength the slope needs with the ice taken off minus with the ice counted as rock · purple: the ice may be holding the slope up · teal: less is needed without it · clear within 25 kPa',
+          sourceDef: function () { return _pfSourceDef('sdg_contact', 11, 'Terrain: Mapterhorn; ice: IceBoost v2', 0); }, defOpacity: 0.85 },
         // Exploratory landform statistics (tools/terrain/landform/landform_state.py):
         // form only, blurred at 1 km. Archives on R2 (lf_*.pmtiles).
         { id: 'lf-ridge-r500', layerId: 'ov-lf-ridge-r500', sourceId: 'ov-lf-ridge-r500-src',
@@ -1074,6 +1118,9 @@
         _BK.byId['glac-outline-2020'],
         _BK.byId['cl-daymet-prcp'],
         _BK.byId['cl-daymet-tmean'],
+        _BK.byId['cl-gpex-10d-t10'],
+        _BK.byId['cl-gpex-10d-t500'],
+        _BK.byId['cl-gpex-10d-t500g'],
         _BK.byId['pf-gruber-maat'],
         _BK.byId['pf-gruber-maat60'],
         _BK.byId['pf-gruber-pzi'],
@@ -1215,7 +1262,7 @@
         OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'dem-diff-adem' && ov.id !== 'dem-diff-adem-fit'; });
     }
     if (!CREQ_ACTIVE) {
-        OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'sp-creq-20-200'; });
+        OVERLAYS = OVERLAYS.filter(function (ov) { return ov.id !== 'sp-creq-20-200'; });   // the sd-*, cl-gpex-* and cl-pxr-* rows were dev only until 2027-01-02, when their archives went to R2
     }
     if (EROSION_ACTIVE) {
         ['2-0', '4-2', '6-4', '8-6'].forEach(function (iv) { OVERLAYS.push(_exhRow(iv)); });
@@ -1356,6 +1403,19 @@
         'sp-north':  { key: 'north',  fine: 'north60',  short: 'Northness' },
         'cl-daymet-prcp':   { key: 'daymet_prcp',  short: 'Precipitation — Daymet 1 km' },
         'cl-daymet-tmean':  { key: 'daymet_tmean', short: 'Air temperature — Daymet 1 km' },
+        'cl-gpex-10d-t10':   { key: 'gpex_t10',   short: '10-day precipitation, 10-yr — GPEX' },
+        'cl-gpex-10d-t500':  { key: 'gpex_t500',  short: '10-day precipitation, 500-yr — GPEX fit' },
+        'cl-gpex-10d-t500g': { key: 'gpex_t500g', short: '10-day precipitation, 500-yr — pooled tail' },
+        'cl-pxr-10d-t10':  { key: 'pxr_t10',  short: '10-day precipitation, 10-yr — PXR-2' },
+        'cl-pxr-10d-t500': { key: 'pxr_t500', short: '10-day precipitation, 500-yr — PXR-2' },
+        // Slope demand (2026-12-28): 50 m grids, no value archive, so no paint.
+        'sd-demand': { key: 'sd_demand', short: 'Minimum required strength — kPa' },
+        'sd-size':   { key: 'sd_size',   short: 'Minimum required strength, critical size — log₁₀ m³' },
+        'sd-slope':  { key: 'sd_slope',  short: 'Minimum required strength, mean slope at that size' },
+        'sd-kappa':  { key: 'sd_kappa',  short: 'Minimum required strength, cone or bowl κ' },
+        'sd-contact': { key: 'sd_contact', short: 'Glacier buttressing (upper bound) — kPa' },
+        'sd20-demand': { key: 'sd20_demand', short: 'Minimum required strength, φ 20° — kPa' },
+        'sd20-size':   { key: 'sd20_size',   short: 'Minimum required strength, φ 20°, critical size — log₁₀ m³' },
         // Landform statistics (2026-11-20): no 60 m archive, so they brush but do not paint.
         'lf-ridge-r500': { key: 'ridge_r500', short: 'Ridge radius — 500 m disc' },
         'lf-ridge-n500': { key: 'ridge_n500', short: 'Ridge scale exponent n' },
@@ -1466,11 +1526,11 @@
     }
     // The required-cohesion row's tiles (the one baked raster not in the
     // shared list: it is exploratory and switched off).
-    function _pfSourceDef(id, maxzoom, attr) {
+    function _pfSourceDef(id, maxzoom, attr, minzoom) {
         return {
             type: 'raster',
             tiles: ['pmtiles://' + location.origin + '/overlays/' + id + '.pmtiles/{z}/{x}/{y}'],
-            tileSize: 256, minzoom: 3, maxzoom: maxzoom,
+            tileSize: 256, minzoom: minzoom == null ? 3 : minzoom, maxzoom: maxzoom,
             attribution: attr || PF_ATTR
         };
     }
@@ -2631,6 +2691,7 @@
         var bm = findBasemap(id);
         _swipe.basemapId = id;
         if (bm && _swipe.map) _swipe.map.setStyle(_swipeStyleFor(bm), { diff: false });  // style.load re-adds data
+        _bmOnSync();      // a card picked on the right pane while its switch is off turns the switch on
         if (window.LSReview) LSReview.layoutChanged();
     }
     // Keep the wiper UI (Add/Remove button + the floating right-pane panel)
@@ -3241,7 +3302,7 @@
         extras.forEach(function (id) { det.appendChild(_overlayRow(have[id], side, scope)); });
         // Rows of the group that are in neither list still get drawn.
         c.ovs.forEach(function (ov) {
-            if (!whereIs[ov.id] && extras.indexOf(ov.id) < 0) det.appendChild(_overlayRow(ov, side, scope));
+            if (!whereIs[ov.id] && extras.indexOf(ov.id) < 0 && !(c.ownIds && c.ownIds[ov.id])) det.appendChild(_overlayRow(ov, side, scope));
         });
 
         var shownFor = null;
@@ -3305,12 +3366,17 @@
         var leaf = function (c) {
             var ovs = c.ids.map(function (id) { placed[id] = 1; return byId[id]; })
                            .filter(ok);
-            return { key: c.key, label: c.label, ovs: ovs };
+            return { key: c.key, label: c.label, ovs: ovs, own: c.own, methods: c.methods };
         };
         var cats = _OV_CATS.map(function (c) {
             if (!c.subs) return leaf(c);
             var subs = c.subs.map(leaf).filter(function (s) { return s.ovs.length; });
-            return { key: c.key, label: c.label, subs: subs, picker: c.picker,
+            // One set left (the others' rows are absent on this host): no extra level.
+            if (!c.picker && subs.length === 1) return { key: c.key, label: c.label, ovs: subs[0].ovs, methods: subs[0].methods || c.methods };
+            // Sets drawn as their own folds under a picker; their rows are not the picker's.
+            var ownIds = {};
+            subs.forEach(function (s) { if (s.own) s.ovs.forEach(function (ov) { ownIds[ov.id] = 1; }); });
+            return { key: c.key, label: c.label, subs: subs, picker: c.picker, ownIds: ownIds, methods: c.methods,
                      ovs: [].concat.apply([], subs.map(function (s) { return s.ovs; })) };
         });
         // Anything unlisted still renders (a new overlay must never silently
@@ -3339,13 +3405,24 @@
             det.appendChild(sum);
             if (nested) det.className = 'ov-subcat';
             var pick = null;
-            if (c.picker) pick = _ovPicker(det, c, side, scope);
+            if (c.picker) {
+                pick = _ovPicker(det, c, side, scope);
+                c.subs.forEach(function (s) { if (s.own) det.appendChild(group(s, true)); });
+            }
             else if (c.subs) c.subs.forEach(function (s) { det.appendChild(group(s, true)); });
             else c.ovs.forEach(function (ov) { det.appendChild(_overlayRow(ov, side, scope)); });
             var fold = function () {
                 var n = activeHere();
                 det.open = n > 0;
                 sum.textContent = c.label + (n ? ' · ' + n + ' on' : '');
+                if (c.methods) {      // textContent above cleared it
+                    var ml = document.createElement('a');
+                    ml.href = c.methods; ml.textContent = 'methods';
+                    ml.title = 'How this is made, and what it is not.';
+                    ml.style.cssText = 'float:right;font-size:10px;font-weight:400;color:#8d6e63;text-decoration:underline;';
+                    ml.addEventListener('click', function (e) { e.stopPropagation(); });
+                    sum.appendChild(ml);
+                }
                 if (pick) pick();
             };
             _ovRowSync[(scope || side) + '-cat-' + c.key] = fold;
@@ -3383,10 +3460,17 @@
     var _bmLast = { left: null, right: null }, _bmOnBoxes = [];
     function _bmOnSync() {
         if (!_bmOnBoxes) return;      // called by an early setBasemap, before the line above has run
-        _bmOnBoxes = _bmOnBoxes.filter(function (b) { return document.contains(b.cb); });
+        // A box is dropped once it has been in the page and no longer is; one still being built (its section
+        // not yet attached) is kept, or it would never follow the basemap again.
+        _bmOnBoxes = _bmOnBoxes.filter(function (b) { var inDoc = document.contains(b.cb); if (inDoc) b.seen = true; return inDoc || !b.seen; });
         var cur = { left: _currentBasemap, right: _swipe.basemapId };
         ['left', 'right'].forEach(function (s) { if (cur[s] && cur[s] !== 'blank') _bmLast[s] = cur[s]; });
-        _bmOnBoxes.forEach(function (b) { b.cb.checked = cur[b.side] !== 'blank'; });
+        _bmOnBoxes.forEach(function (b) {
+            var on = cur[b.side] !== 'blank';
+            // Picking a basemap while the switch is off turns it on (and unfolds, as ticking it does).
+            if (on && !b.cb.checked && b.sec) b.sec.open = true;
+            b.cb.checked = on;
+        });
     }
     function _bmOnBox(side, sec) {
         var cb = document.createElement('input');
@@ -3402,7 +3486,7 @@
             _bmOnSync();
             sec.open = cb.checked;
         });
-        _bmOnBoxes.push({ cb: cb, side: side });
+        _bmOnBoxes.push({ cb: cb, side: side, sec: sec });
         _bmOnSync();
         if (!cb.checked) sec.open = false;     // off starts folded
     }

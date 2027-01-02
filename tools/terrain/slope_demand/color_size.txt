@@ -1,0 +1,7 @@
+# log10 of the critical volume (m3), pale to dark green.
+nv 0 0 0 0
+7 233 245 229 130
+8 173 217 168 200
+9 95 175 98 230
+10 28 118 55 245
+11 0 54 24 255

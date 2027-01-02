@@ -1,6 +1,6 @@
 # State of play
 
-*Last revised 2026-12-26 (glaciers entries; restart block 2026-12-24; the 2026-12-21 block below it; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; the rest 2026-11-21).* The one dated snapshot in the project notes: what
+*Last revised 2026-12-29 (the block just below; glaciers entries 2026-12-26; restart block 2026-12-24; the 2026-12-21 block below it; inventory lines 2026-12-17; terrain comparison lines 2026-12-15; the rest 2026-11-21).* The one dated snapshot in the project notes: what
 is waiting to be confirmed on production, what is open, and a short log of
 what shipped. **It rots**; correct or delete an entry rather than working
 around it. For lidar publishing state do not trust any number written down
@@ -12,6 +12,54 @@ not been exercised on production, one line in the checklist. Log lines older
 than about two months can go; git has them.
 
 ## Restart here (2026-12-24)
+
+- **Global layers made public 2027-01-02 (Hig: "commit push & deploy everything we have lined up").** What changed from the entries below, which are history:
+  - *Names*: slope demand is shown as **Minimum required strength** and glacier contact as **Glacier buttressing (upper bound)** (Hig, 2027-01-02). Ids, axis keys, file names and the `/methods/slope-demand/` address keep the old words. The buttressing row sits in the Glaciers group (it is a property of the glacier). A 2D slip-circle test (ice as a static fluid against a 1,000 m wall) put real static support at about 0.1 to 0.9 of the layer's value depending on wall slope and ice depth (median 0.40, density ratio 0.35), so the layer is not scaled.
+  - *One row per layer*: the map rows draw the GLOBAL archives (`sdg_*`, `pfg_*`, `clg_*`), all from zoom 0 (a raster source shows nothing below its minzoom, and the globe's zoom falls towards a pole; `add_low_zooms.py` added zooms 0 to 2 to the big ones). The analysis axes still read the Alaska grids. No row draws the Alaska archives `sd_*`, `cl_gpex_10d_*`, `cl_pxr_10d_*`, `pf_gruber_*` any more (the last four are still on R2).
+  - *Ice sheets*: buttressing is zero only in the bulk of an ice sheet, more than 10 km (my choice, untested against Hig's eye) from steep surface ground, ice-free ground or an IceBoost glacier (`globe_contact.py` `bulk()`, `CONTACT_SHEETS`). 4,758 blocks carry a signal. Earlier builds kept on Nunatak: `contact_masked` (all sheet ice zero), `contact_raw` (none), `sdg_contact_masked.pmtiles`.
+  - *Precipitation*: GPEX for all land but Antarctica and PXR-2 (ERA5) for all land are separate rows, not combined; which to use where is undecided (Hig: hold off). Two known disagreements are written up in `tools/climate/pxr_eval/README.md` (East Africa: isolated PXR nodes 4 to 9 times their neighbours; Hindu Kush: GPEX 10-year 10-day 641 mm where PXR has about 100).
+  - *Permafrost*: Gruber's published files stop at 60°S, so there is no Antarctica; an Antarctic air temperature source has been proposed, not fetched.
+  - *Shipped with it*: the landform statistics rebuilt on true terrain placement (`lf_*` replaced in place on R2, axes and landslide values refilled), the `block_dem` fix, the basemap switch (picking a basemap while off switches it on).
+  - *Publishing*: `tools/terrain/slope_demand/r2_push.sh` (19 archives, 26 GB), then rsync of `data/quantities/`. Not in git: `tables/ice_index_world.npz` (82 MB, rebuilt by `globe_ice.py --index`) and `contact_examples/*.png`.
+  - *Open*: Antarctic temperature; precipitation choices; negative buttressing values; per-block reader for the companions; SCOOPS audit of the global map; terrain south of 85°S; none of the new rows has been drawn in a browser on production.
+
+- **Global companion layers, exploratory (built 2027-01-01, nothing committed, not on the site).** Companions of the global slope demand run (`tools/terrain/slope_demand/README.md`, "Companion layers"), all on Nunatak. *Run*: `terrain_build/slope_demand/globe_phi15_v1/` first pass `blocks/` (72,281 blocks; 332 Antarctic blocks south of 85°S have no terrain source, the tiles being Web Mercator), ice taken off `ice/`, ice as rock for Alaska and western Canada `rock/`. *Glacier contact*: `contact/blocks/` (demand with ice off minus demand with ice as rock, kPa; 4,109 blocks with a signal, ice-sheet interiors zero; Hig approved the measure on five Alaska examples, `contact_examples/`). *Permafrost*: Gruber only (Obu dropped, Hig); lapse fit and fine terrain on his 30″ cells in `permafrost_build/global/` (`tools/permafrost/global_fit.py`, `global_elev30.py`). *Precipitation extremes*: GPEX v4 10-day levels, `climate_build/gpex_global/gpex_10d.tif` (10, 50, 100 yr GEV; 500 yr pooled tail, which Hig accepted; 500 yr as published) and an optional WorldClim fine factor (`tools/climate/gpex_global.py`); Alaska axes `gpex_t10`, `gpex_t500`, `gpex_t500g` and overlays `cl-gpex-10d-*` are dev only. **Not built**: the reader that evaluates the three on a demand block, mosaics/tiles, a SCOOPS audit of the global map. Hig will set out a dedicated analysis; the cross tool stays Alaska-only. **Later on 2027-01-01 (dev only, uncommitted):** tiles of the global layers by `tools/terrain/slope_demand/globe_tiles.py` and `tiles.sh start|pause|status` (Nunatak `terrain_build/pmtiles/sdg_*`, `pfg_*`, `permafrost_build/pmtiles/clg_*`; dev reads them through symlinks in `data/overlays/`); the map's slope demand, critical size and glacier contact rows now read the GLOBAL archives (Hig: one layer), axes still the Alaska grids (`sd_contact` new, from `contact_alaska.py`). Methods reorganised to follow the interface (section 8 = Layers tab by group, 9 = Analysis tab; outside sources as citation-first entries; folds open on anchors) and a new page `/inventory/methods/global-layers/` (`methods_global.html`); group `methods` links in `ls_overlays.js`. GPEX: land-mask offset found, empty land filled by one rule (`gpex_global.py` `fill`, bands 6–7 = distance and class). PXR-2 (ERA5) downloaded to Nunatak `climate_src/pxr/` and evaluated, report `tools/climate/pxr_eval/README.md`: GPEX is far too high in the Arctic; **open for Hig: which product poleward of about 60°, and PXR for Antarctica.** Alaska axes/overlays `pxr_t10`, `pxr_t500` beside the GPEX ones. *Hig, 2027-01-01 afternoon: keep both products bare so either can be reported alone before any mixing*: PXR global land grid `climate_build/pxr/pxr_10d.tif` (`tools/climate/pxr_global.py`; 0.1°, bands 10/100/500 yr + land class, Antarctica included, no fill or floor), tiles `clg_pxr_t10`, `clg_pxr_t500` (rows `clg-pxr-*` in the global companions set; `tiles.sh` steps), methods `#precipitation-pxr` on the global page. Slope and kappa rows now read `sdg_slope`, `sdg_kappa` (sd2 bake ended 13:38, 0 failed). Outside-source method summaries on the methods page were written from memory and want a read before they ship.
+**In progress 2026-12-29, dev only, nothing committed: slope demand, and a
+terrain placement bug that reaches production.**
+- **Global slope demand run started 2026-12-29 21:13 HST** (about 45 hours,
+  Nunatak must stay mounted): `zsh tools/terrain/slope_demand/globe.sh
+  status | pause | start`. Design, pre-launch checks and known limits (ice as
+  rock outside RGI 01/02, nothing south of 85 S) in
+  `tools/terrain/slope_demand/README.md`, "The global run". Figure 4 of the
+  slope demand methods page now has SCOOPS at every friction angle.
+- **Bug:** `statewide.block_dem` (tools/terrain/scoops*, used by the landform
+  statistics too) placed terrain 0.0293° of longitude (about 1.5 km) too far
+  east. Fixed in `scoops/` and `scoops_dev/` (uncommitted). **The three
+  landform overlays live on production (`lf_*`), their analysis axes and
+  their landslide values are shifted by that much** until the rebuild below is
+  reviewed and deployed. Also shifted: `sp_creq_phi20_200m` (dev only) and
+  every earlier Scoops map. The glaciers worktree holds unfixed copies of
+  `statewide.py`.
+- **Done 2026-12-29 02:28:** slope demand v2 (audit: ratio 1.07 to 1.13, r 0.91 to
+  0.98 on twelve random squares) and the landform rebuild (old and new maps
+  differ by the expected shift, 8 to 10 cells of 160 m east, at three places).
+  The DEM download was still running (`fetch_planet.py status`).
+- **Three jobs, started overnight**, each pausable (`start | pause | status`):
+  `tools/terrain/slope_demand/run.sh` (statewide slope demand v2, then
+  overlays, axes, SCOOPS audit), `tools/terrain/landform/rebuild.sh` (landform
+  statistics on true placement, into `landform/state_v2`; starts when the
+  first ends), `tools/terrain/fetch_planet.py` (global DEM, 82 GB, slow line).
+- Added 09:08 the same day: the same map at φ 20° (`sd20_demand`, `sd20_size`;
+  `PHI=20 zsh run.sh start`), and all slope demand rows moved to their own set
+  under Landslide susceptibility.
+- **To review in dev before any deploy:** four `sd-*` and two `sd20-*` overlay rows and axes
+  (rows are dev-only by hostname), the rebuilt `lf_*` archives in
+  `data/overlays/` (old ones in Nunatak `permafrost_build/pmtiles/misplaced_20261229/`),
+  `ls_quantities.json` and `data/quantities/` (both rewritten for those
+  keys), the Methods paragraph on slope demand. A deploy would need: R2 push
+  of the seven archives (the three `lf_*` replace objects in place), rsync of
+  `data/quantities/`, and the `sd-*` hostname filter in `map.js` lifted.
+- Detail: tools/terrain/slope_demand/README.md.
 
 **Shipped 2026-12-26: Landsat fetch and "Bracket in time".** A panel in the
 map (Traced imagery, or *refine this bracketing* on a dated landslide) that
@@ -58,8 +106,9 @@ drawn.** Hig asked how Death Valley and the Netherlands fared: blanked, by
   hidden (`hc=1` added by `pages.views.compare_short` unless framed).
 - Not checked by eye: the mask on `/inventory/` relief rows in production.
 - Nunatak cleanup open (Hig's call): `terrain_build/slope_global/` (v1 loose
-  tiles, 23 GB), `slope_global_v2/` loose tiles, `water_mask/tiles`, and the
-  82 GB Mapterhorn extract.
+  tiles, 23 GB), `slope_global_v2/` loose tiles, `water_mask/tiles`. **Not the
+  82 GB Mapterhorn extract: keep it** (Hig, 2026-12-29; it was deleted once and
+  had to be fetched again within days; `KEEP_THIS.md` beside it).
 
 **Shipped 2026-12-25 on Hig's go-ahead after his dev review: the landscape
 preset and the panel work around it.** In one commit:
@@ -90,7 +139,8 @@ Detail: docs/OVERLAYS.md ("Landscape preset", "Global slope", "Surface
 picker"), docs/LIDAR.md (the 2026-12-25 paragraphs), docs/MAP_UI.md. Not
 tested before shipping: the wiper's right-pane picker and basemap switch, the
 `/lidar/` trace and sounding tools against the new panel. Deletable on Nunatak
-once Hig agrees: the 82 GB source extract (`terrain_src/mapterhorn_planet/`),
+once Hig agrees (**the 82 GB source extract `terrain_src/mapterhorn_planet/` is
+no longer on this list: keep it**, Hig 2026-12-29):
 23 GB of loose tiles (`terrain_build/slope_global/`) and
 `terrain_build/slope_global_pilot/`. Known and left alone: switching the
 `/inventory/` basemap twice within a couple of seconds can throw at

@@ -1,0 +1,10 @@
+# Slope demand (kPa): classes, lower bound of each; under 1 kPa is clear. The purple arm of the InSAR ramp, pale and faint to dark.
+nv 0 0 0 0
+1 240 232 244 90
+100 226 210 232 150
+250 205 178 217 195
+500 178 140 196 215
+1000 150 104 174 230
+1500 122 66 150 240
+2000 92 30 122 248
+3000 50 4 74 255

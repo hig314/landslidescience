@@ -81,8 +81,10 @@ def tile_128(x, y, tp=None):
     return np.zeros((tp, tp), np.float32)
 
 
-def block_dem(x0, y1, nx, ny, dx, tp=None):
-    """Average heights on an Albers block, north-up. tp: px kept per z12 tile."""
+def block_dem(x0, y1, nx, ny, dx, tp=None, legacy=False):
+    """Average heights on an Albers block, north-up. tp: px kept per z12 tile.
+    legacy: the placing used until 2026-12-29, 0.0293 deg of longitude (about 1.5 km) too far east; only for
+    rereading the terrain that an older result was computed on."""
     tp = tp or TP
     xs = np.concatenate([np.linspace(x0, x0 + nx * dx, 40), np.linspace(x0, x0 + nx * dx, 40),
                          np.full(40, x0), np.full(40, x0 + nx * dx)])
@@ -95,13 +97,14 @@ def block_dem(x0, y1, nx, ny, dx, tp=None):
     c1 = int(math.floor((max(mx) + WORLD / 2) / res)) + 1
     r0 = int(math.floor((WORLD / 2 - max(my)) / res)) - 1
     r1 = int(math.floor((WORLD / 2 - min(my)) / res)) + 1
-    t0 = int((30 + 180) / 360 * N12)          # z12 column of lon 30 E
+    e0 = (30 + 180) / 360 * N12; t0 = int(e0)  # z12 column holding lon 30 E, which is not a tile edge:
+    frac = 0.0 if legacy else e0 - t0          # column t0 starts a third of a tile west of the map's west edge
     a = np.zeros(((r1 - r0 + 1) * tp, (c1 - c0 + 1) * tp), np.float32)
     for r in range(r0, r1 + 1):
         for c in range(c0, c1 + 1):
             a[(r - r0) * tp:(r - r0 + 1) * tp, (c - c0) * tp:(c - c0 + 1) * tp] = tile_128((c + t0) % N12, r, tp)
     px = res / tp
-    src_tf = Affine(px, 0, -WORLD / 2 + c0 * res, 0, -px, WORLD / 2 - r0 * res)
+    src_tf = Affine(px, 0, -WORLD / 2 + (c0 - frac) * res, 0, -px, WORLD / 2 - r0 * res)
     out = np.zeros((ny, nx), np.float32)
     reproject(a, out, src_transform=src_tf, src_crs=MERC, dst_transform=from_origin(x0, y1, dx, dx),
               dst_crs='EPSG:3338', resampling=Resampling.average)

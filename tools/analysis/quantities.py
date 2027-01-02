@@ -28,7 +28,8 @@ B = Path(os.environ.get('PF_BUILD', '/Volumes/Nunatak/permafrost_build'))
 DATA = ROOT / 'data'
 # The landform statistics' statewide run (tools/terrain/landform/landform_state.py):
 # 40 m EPSG:3338 VRTs of the blurred, spread fields, on Nunatak.
-LF = Path(os.environ.get('LF_STATE', '/Volumes/Nunatak/terrain_build/landform/state'))
+SD = Path(os.environ.get('SD_STATE', '/Volumes/Nunatak/terrain_build/slope_demand/phi15_v2'))   # tools/terrain/slope_demand/state.py
+LF = Path(os.environ.get('LF_STATE', '/Volumes/Nunatak/terrain_build/landform/state_v2'))   # v2: terrain correctly placed (2026-12-29)
 
 # Alaska (the `alaska` region subset, in EPSG:3338), for products that cover
 # Alaska only: a raster whose model stops at the border but writes 0 beyond
@@ -81,6 +82,25 @@ QUANTITIES = {
     'valley_f': dict(overlay='lf-valley-f', label='Valley fall across the floor', units='log₁₀ m', range=(-1, 2.7), bins=74,
                      res='40 m, 1 km blur', src=LF / 'valley_F.vrt', log10=True,
                      note='log10 of F = down-valley gradient × floor width: 0 = 1 m, 1 = 10 m, 2 = 100 m'),
+    # ---- Slope demand (tools/terrain/slope_demand/, shape only) ------------------
+    # The method was fixed (method.json beside the grids) before any landslide was sampled, and landslides must never
+    # be used to tune it (Hig, 2026-12-28). Demand is 0 where friction alone holds; the other three have no value there.
+    'sd_demand': dict(overlay='sd-demand', label='Minimum required strength', units='kPa', range=(0, 4000), bins=80, res='50 m', src=SD / 'demand.vrt',
+                      note='cohesion asked for by the shape of the ground at its worst size over 10⁷ m³, friction angle 15°; 0 = none; the last bin holds everything above 4000'),
+    'sd_size':   dict(overlay='sd-size', label='Minimum required strength: critical size', units='log₁₀ m³', range=(7, 11), bins=80, res='50 m', src=SD / 'logv.vrt',
+                      note='volume at which strength is lowest relative to driving stress; no value where no cohesion is needed'),
+    'sd_slope':  dict(overlay='sd-slope', label='Minimum required strength: mean slope', units='°', range=(15, 60), bins=90, res='50 m', src=SD / 'slope.vrt',
+                      note='mean slope over the footprint that sets the demand'),
+    'sd_kappa':  dict(overlay='sd-kappa', label='Minimum required strength: cone or bowl κ', units='', range=(-1.5, 1.5), bins=60, res='50 m', src=SD / 'kappa.vrt',
+                      note='across-slope curvature × footprint radius: + cone or nose, − bowl or hollow, 0 straight'),
+    # Glacier contact (2027-01-01): the global run's difference, put on the Alaska grid by slope_demand/contact_alaska.py.
+    'sd_contact': dict(overlay='sd-contact', label='Glacier buttressing (upper bound)', units='kPa', range=(-500, 1500), bins=80, res='50 m', src=SD / 'contact.tif',
+                       note='demand with the ice taken off minus demand with the ice counted as rock; 0 where nothing changes, which is most of the state; ends hold everything beyond'),
+    # The same at friction angle 20° (Hig, 2026-12-29), for comparison; same frozen method, its own gains from ideal landforms.
+    'sd20_demand': dict(overlay='sd20-demand', label='Minimum required strength, φ 20°', units='kPa', range=(0, 4000), bins=80, res='50 m', src=SD.parent / 'phi20_v1' / 'demand.vrt',
+                        note='as slope demand, with friction angle 20°: less ground asks for cohesion, and less of it; 0 = none'),
+    'sd20_size':   dict(overlay='sd20-size', label='Minimum required strength, φ 20°: critical size', units='log₁₀ m³', range=(7, 11), bins=80, res='50 m', src=SD.parent / 'phi20_v1' / 'logv.vrt',
+                        note='volume at which strength is lowest relative to driving stress, friction angle 20°'),
     # ---- Climate / subsurface: the three permafrost products and our downscale --
     # Daymet V4 R1, 1991-2020 means of its annual summaries (tools/climate/):
     # Lambert conformal conic, so the builder warps it (nearest) onto the lattice.
@@ -90,6 +110,24 @@ QUANTITIES = {
     'daymet_tmean': dict(overlay='cl-daymet-tmean', label='Air temperature (Daymet)', units='°C', range=(-24, 8), bins=64,
                          res='1 km', src=DATA / 'climate_src/daymet/tmean.tif',
                          note='mean annual 1991–2020, mean of daily maximum and minimum'),
+    # GPEX v4 10-day return levels (tools/climate/gpex_ak_layers.py; exploratory, dev only): GEV fit as
+    # published, fine pattern from the square root of Daymet's mean annual precipitation.
+    'gpex_t10':   dict(overlay='cl-gpex-10d-t10', label='10-day precipitation, 10-year (GPEX)', units='mm', range=(0, 800), bins=80,
+                       res='0.1°', src=DATA / 'climate_src/gpex/ak_10d_t10.tif',
+                       note='GPEX v4 (MSWEP 1979–2017), GEV fit; about 40% above NOAA Atlas 14 in Alaska'),
+    'gpex_t500':  dict(overlay='cl-gpex-10d-t500', label='10-day precipitation, 500-year (GPEX fit)', units='mm', range=(0, 2500), bins=100,
+                       res='0.1°', src=DATA / 'climate_src/gpex/ak_10d_t500.tif',
+                       note='GPEX v4 GEV fit cell by cell; an extrapolation from 38 years, noisy'),
+    # PXR-2 (ERA5), to set beside GPEX (2027-01-01): against NOAA Atlas 14 in Alaska it is the closer of the two.
+    'pxr_t10':    dict(overlay='cl-pxr-10d-t10', label='10-day precipitation, 10-year (PXR-2, ERA5)', units='mm', range=(0, 800), bins=80,
+                       res='0.25°', src=DATA / 'climate_src/pxr/ak_10d_t10.tif',
+                       note='PXR-2 (Courty et al. 2019): ERA5 1979–2018, GEV with a fixed shape; about 8% below NOAA Atlas 14 in Alaska'),
+    'pxr_t500':   dict(overlay='cl-pxr-10d-t500', label='10-day precipitation, 500-year (PXR-2, ERA5)', units='mm', range=(0, 2500), bins=100,
+                       res='0.25°', src=DATA / 'climate_src/pxr/ak_10d_t500.tif',
+                       note='PXR-2: the fixed tail shape makes 500 years about twice the 10-year level everywhere'),
+    'gpex_t500g': dict(overlay='cl-gpex-10d-t500g', label='10-day precipitation, 500-year (pooled tail)', units='mm', range=(0, 2500), bins=100,
+                       res='0.1°', src=DATA / 'climate_src/gpex/ak_10d_t500g.tif',
+                       note='the 10-year level times the 500/10 growth of a GEV whose shape is pooled over 100 km'),
     'maat':   dict(overlay='pf-gruber-maat', label='MAAT (Gruber 2012)', units='°C', range=(-24, 8), bins=64, res='1 km',
                    src=B / 'src/gruber_maat_3338_1km.tif'),
     'maat60': dict(overlay='pf-gruber-maat60', label='MAAT, downscaled', units='°C', range=(-24, 8), bins=64, res='60 m',

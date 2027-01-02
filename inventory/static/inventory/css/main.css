@@ -857,6 +857,35 @@ body.inv-article-body {
     line-height: 1.8;
 }
 .methods-toc ol { margin: 6px 0 0; padding-left: 18px; }
+.methods-toc { display: block; }
+.methods-toc ul { margin: 0 0 4px; padding-left: 16px; list-style: none; }
+.methods-toc .toc-part { margin: 8px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #777; }
+.methods-toc ul.toc-sec { padding-left: 0; }
+.methods-toc ul.toc-sec > li { margin-bottom: 1px; }
+.methods-toc ul.toc-groups { font-size: 12px; line-height: 1.55; margin-top: 2px; }
+.methods-toc ul.toc-groups > li { margin-bottom: 3px; }
+.methods-page h5 { margin: 16px 0 4px; font-size: 13.5px; scroll-margin-top: 12px; }
+.methods-page h4[id^="layers-"] { margin-top: 26px; padding: 4px 8px; background: #f3efe9; border-left: 3px solid #b8a78f; font-size: 14.5px; }
+.methods-src { margin: 0 0 2px; font-size: 13px; color: #444; }
+.methods-src a { color: #3f67b1; }
+.methods-src + p { margin-top: 2px; }
+.methods-srclist li { margin-bottom: 6px; }
+details.methods-more { margin: 4px 0 12px; border-left: 2px solid #ddd; padding-left: 12px; }
+details.methods-more > summary { cursor: pointer; font-size: 12.5px; color: #3f67b1; }
+details.methods-more[open] > summary { margin-bottom: 6px; }
+.methods-family { font-size: 13px; margin: 0 0 14px; }
+/* Annotated-bibliography entries: the citation leads, a sentence or two of method follows. */
+.methods-bib dt { margin: 12px 0 2px; scroll-margin-top: 12px; }
+.methods-bib dt a { color: #3f67b1; }
+.methods-bib dd { margin: 0 0 0 18px; color: #333; }
+/* "?" beside a sidebar heading: that section of the methods page (as in the lidar viewer). */
+.sb-sec > summary a.mlink { font-size: 10px; font-weight: 600; color: #1a5fb4; text-decoration: none; border: 1px solid #b9cbe6; border-radius: 50%;
+    width: 13px; height: 13px; line-height: 13px; display: inline-block; text-align: center; margin-left: 4px; vertical-align: 1px; }
+.sb-sec > summary a.mlink:hover { background: #e8f0fb; }
+.inv-methods-line a { color: #8d6e63; }
+.methods-family a { color: #3f67b1; text-decoration: none; }
+.methods-family a:hover { text-decoration: underline; }
+.methods-page h3[id], .methods-page h4[id] { scroll-margin-top: 12px; }
 .methods-toc a { color: #3f67b1; text-decoration: none; }
 .methods-toc a:hover { text-decoration: underline; }
 .methods-page ul, .methods-page ol { margin: 6px 0 12px; padding-left: 22px; }

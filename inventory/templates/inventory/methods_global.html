@@ -1,0 +1,456 @@
+{% extends "inventory/base.html" %}
+{% block title %}Global layers: methods — landslidescience.org{% endblock %}
+{% block page_title %}Global layers{% endblock %}
+{% block body_class %}inv-article-body{% endblock %}
+
+{% block extra_styles %}
+<style>
+  .gl-table { border-collapse: collapse; font-size: 12.5px; margin: 10px 0 16px; width: 100%; }
+  .gl-table th { text-align: left; font-weight: 600; border-bottom: 1px solid #bbb; padding: 4px 10px 4px 0; vertical-align: bottom; }
+  .gl-table td { border-bottom: 1px solid #e6e6e6; padding: 4px 10px 4px 0; vertical-align: top; }
+  .gl-table td.num, .gl-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .gl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 16px; }
+  .gl-steps > div { border: 1px solid #ddd; border-radius: 4px; padding: 8px 12px; font-size: 13px; }
+  .gl-steps h5 { margin: 0 0 4px; font-size: 13px; }
+  .gl-steps ol { margin: 4px 0 0; padding-left: 18px; }
+  .gl-draft { font-size: 13px; color: #7a4a00; border-left: 3px solid #d9a441; padding-left: 10px; }
+  .gl-eq { font-family: "Times New Roman", Times, serif; font-size: 16px; margin: 8px 0 8px 24px; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="methods-page">
+
+<h2>Global layers: minimum required strength and its companions</h2>
+
+<p class="methods-family">
+  <strong>Methods pages:</strong>
+  <a href="{% url 'inventory:methods' %}">Inventory and map</a> &middot;
+  <a href="{% url 'inventory:methods_slope_demand' %}">Minimum required strength</a> &middot;
+  <a href="{% url 'inventory:methods_global' %}">Global layers</a> &middot;
+  <a href="{% url 'lidar_methods' %}">Lidar viewer</a>
+</p>
+
+<p class="gl-draft">
+  Working draft, 1 January 2027. These layers are exploratory and are not yet on
+  the public map. No landslide mapping was used to build or tune any of them.
+</p>
+
+<p class="methods-intro">
+  Four kinds of layer have been built for all land on Earth so that they can be
+  compared anywhere: how much strength the shape of the ground asks for, how
+  much of that glacier ice is standing in for, how likely permafrost is, and how
+  much water can arrive in ten days. They come from different sources at
+  different resolutions. This page sets them side by side, because each is
+  brought to the same grid in the same three steps.
+</p>
+
+<nav class="methods-toc">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#pattern">The shared pattern</a></li>
+    <li><a href="#grid">The grid and the terrain</a></li>
+    <li><a href="#demand">Minimum required strength</a></li>
+    <li><a href="#contact">Glacier buttressing</a></li>
+    <li><a href="#permafrost">Permafrost</a></li>
+    <li><a href="#precipitation">Extreme 10-day precipitation</a></li>
+    <li><a href="#tiles">How the map tiles are drawn</a></li>
+    <li><a href="#limits">What is not done</a></li>
+    <li><a href="#refs">Sources</a></li>
+  </ol>
+</nav>
+
+<!-- ================================================================== -->
+<h3 id="pattern">1. The shared pattern</h3>
+
+<p>
+  Every layer answers three questions the same way: what is the published or
+  computed value, how is it carried to fine terrain, and what was it checked
+  against. The two climate layers share one more idea. Each keeps the
+  published coarse value as the average over its cell and only spreads it
+  across the terrain inside the cell, using a relation fitted from nearby
+  cells. Nothing is added that the source does not already contain.
+</p>
+
+<table class="gl-table">
+  <tr><th>Layer</th><th>Comes from</th><th>Native grid</th><th>Carried to fine terrain by</th><th>Checked against</th><th>Alaska counterpart on the map</th></tr>
+  <tr><td><a href="#demand">Minimum required strength</a><br>kPa, and the size that sets it</td>
+      <td>Computed here from terrain alone</td><td>50&nbsp;m</td>
+      <td>Nothing to carry: it is computed on the fine grid</td>
+      <td>A search of spherical failure surfaces (SCOOPS); the Alaska map</td>
+      <td>The same layer: the map&rsquo;s minimum required strength rows are drawn from this run</td></tr>
+  <tr><td><a href="#contact">Glacier buttressing</a><br>kPa</td>
+      <td>Two minimum required strength runs, ice off and ice as rock</td><td>50&nbsp;m</td>
+      <td>Nothing to carry</td>
+      <td>Five Alaska glaciers, by eye and by distance from ice</td>
+      <td>The same layer</td></tr>
+  <tr><td><a href="#permafrost">Permafrost</a><br>air temperature &deg;C, zonation index 0&ndash;1</td>
+      <td>Gruber (2012)</td><td>30 arc-seconds, about 1&nbsp;km</td>
+      <td>A local lapse rate fitted within 15&nbsp;km: published value + rate &times; (fine height &minus; cell height)</td>
+      <td>The Alaska fit; cell heights against ETOPO in six ranges</td>
+      <td>Gruber MAAT and PZI, 1&nbsp;km and 60&nbsp;m</td></tr>
+  <tr><td><a href="#precipitation">Extreme precipitation</a><br>mm in 10 days</td>
+      <td>GPEX (Gr&uuml;ndemann et&nbsp;al. 2023); beside it, PXR-2 (Courty et&nbsp;al. 2019)</td><td>0.1&deg;, about 11&nbsp;km; PXR-2 0.25&deg;</td>
+      <td>Optional: &radic;(fine mean annual precipitation &divide; cell mean). Not applied to the global tiles</td>
+      <td>NOAA Atlas&nbsp;14 in five regions; the two products against each other</td>
+      <td>GPEX and PXR-2 10-day, 10-year and 500-year</td></tr>
+</table>
+
+<div class="gl-steps">
+  <div><h5>Minimum required strength</h5><ol>
+    <li>Ground: terrain, with ice removed and the sea floor estimated.</li>
+    <li>At each cell, mean slope over footprints of many sizes.</li>
+    <li>Keep the size that asks for the most cohesion.</li></ol></div>
+  <div><h5>Glacier buttressing</h5><ol>
+    <li>Minimum required strength with the ice taken off.</li>
+    <li>Minimum required strength with the ice counted as rock.</li>
+    <li>Subtract.</li></ol></div>
+  <div><h5>Permafrost</h5><ol>
+    <li>Published air temperature on 1&nbsp;km cells.</li>
+    <li>Local lapse rate from neighbouring cells.</li>
+    <li>Move each fine cell by its height above or below the cell mean, then apply Gruber&rsquo;s curve.</li></ol></div>
+  <div><h5>Extreme precipitation</h5><ol>
+    <li>Published 10-year level on 0.1&deg; cells.</li>
+    <li>Tail shape pooled from neighbouring cells, for the 500-year level.</li>
+    <li>Optionally, spread within the cell by mean annual precipitation.</li></ol></div>
+</div>
+
+<!-- ================================================================== -->
+<h3 id="grid">2. The grid and the terrain</h3>
+
+<p>
+  All four are evaluated on the grid of the minimum required strength run: 50&nbsp;m cells in
+  blocks 50&nbsp;km on a side. Between 60&deg;&nbsp;S and 60&deg;&nbsp;N the grid
+  is the UTM zone of each place. North of 60&deg;&nbsp;N it is the polar
+  stereographic grid EPSG:3413, and south of 60&deg;&nbsp;S it is EPSG:3031. On
+  the polar grids a 50&nbsp;m cell is not exactly 50&nbsp;m of ground, and the
+  calculation is given the true size (within 4%). Neighbouring grids overlap by
+  up to a block; each place is owned by one grid, by its longitude and latitude.
+</p>
+<p>
+  The terrain is <a href="https://mapterhorn.com/" target="_blank" rel="noopener">Mapterhorn</a>&rsquo;s
+  planet-wide compilation, read at about 38&nbsp;m &times; cos(latitude) to
+  60&deg; and 76&nbsp;m &times; cos(latitude) beyond, and averaged to the 50&nbsp;m
+  cells. It is the same terrain for every layer, which matters for the
+  permafrost step below. The source is in Web Mercator and stops at
+  85&deg;&nbsp;S, so <strong>nothing is computed south of 85&deg;&nbsp;S</strong>
+  (332 blocks round the South Pole, including the southernmost Transantarctic
+  Mountains).
+</p>
+<p>
+  The run covers 72,281 blocks that hold land. The permafrost and
+  precipitation layers are not stored at 50&nbsp;m. Their coarse fields and
+  fitted coefficients are stored, and the fine value is worked out for a block
+  when it is needed.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="demand">3. Minimum required strength</h3>
+
+<p>
+  Called &ldquo;slope demand&rdquo; in earlier drafts and in the code;
+  &ldquo;demand&rdquo; on this page is shorthand for it.
+</p>
+
+<p>
+  How much cohesion would uniform dry rock with a friction angle of 15&deg; need
+  for the ground to stand as it does, at the failure size that asks for the
+  most, for sizes from 10&nbsp;million to 100&nbsp;billion m&sup3;. The method,
+  the reasoning and the tests are on
+  <a href="{% url 'inventory:methods_slope_demand' %}">the minimum required strength page</a>;
+  the method is unchanged here. What differs for the globe:
+</p>
+<ul>
+  <li><strong>Ice.</strong> Glacier ice is taken off using IceBoost v2.0
+    thickness (Maffezzoli et&nbsp;al. 2025) for every glacier region, so values
+    under glaciers describe the bed. Under the two ice sheets the only bed to
+    hand is ETOPO 2022, on a grid of about 1.8&nbsp;km, which is far coarser
+    than the method wants; read values there as rough.</li>
+  <li><strong>Sea floor.</strong> As in Alaska: near shore and in narrow
+    fjords the depth is a rough estimate from nearby open water (ETOPO 2022).</li>
+  <li><strong>Flat ground is skipped.</strong> A block is not computed when
+    nowhere on it, at 100&nbsp;m, does the ground slope more than 12&deg;. Of 90
+    Alaska blocks tested, the rule would have skipped two, and neither held any
+    demand.</li>
+</ul>
+<table class="gl-table">
+  <tr><th>Blocks</th><th class="num">UTM zones</th><th class="num">Arctic</th><th class="num">Antarctic</th></tr>
+  <tr><td>Some ground asks for cohesion</td><td class="num">33,696</td><td class="num">4,631</td><td class="num">1,269</td></tr>
+  <tr><td>Computed, none asked for</td><td class="num">17,111</td><td class="num">2,953</td><td class="num">884</td></tr>
+  <tr><td>Flat, not computed</td><td class="num">6,584</td><td class="num">915</td><td class="num">3,314</td></tr>
+  <tr><td>Sea only</td><td class="num">559</td><td class="num">11</td><td class="num">3</td></tr>
+  <tr><td>No terrain source</td><td class="num">19</td><td class="num">0</td><td class="num">332</td></tr>
+</table>
+<p>
+  These counts are from the first pass, before ice was removed outside Alaska
+  and western Canada; the second pass did 9,468 glacier-bearing blocks again.
+</p>
+<p>
+  <strong>Check against the Alaska map.</strong> The global reader and grid
+  were run on eight Alaska blocks from Denali to the Seward Peninsula before
+  the run began. Against the Alaska map (a different grid and a different
+  terrain reader), the median ratio of demand was 0.994 to 1.002 and the
+  correlation 0.999 in every block. The global map has not yet been audited
+  against the spherical-surface search outside Alaska.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="contact">4. Glacier buttressing (upper bound)</h3>
+
+<p class="gl-eq">buttressing = demand(ice taken off) &minus; demand(ice counted as rock)</p>
+<p>
+  in kPa, at every cell of every block that holds glacier ice. A positive value
+  means the ice surface is gentler than the bed and walls beneath it: while the
+  ice is there, less is asked of the rock, and the ice is standing in for the
+  difference. A negative value means the bare bed asks for less than the ice
+  surface did, as on the floor of a deep trough. It is zero away from ice.
+</p>
+<p>
+  Both runs are the same calculation on the same blocks; only the thickness
+  changes. On five Alaska glaciers (Columbia, Matanuska, Malaspina, Ellsworth,
+  Grewingk), rock within 500&nbsp;m of ice rose by a median of 0 to 185&nbsp;kPa,
+  and rock more than 2&nbsp;km from ice by a median of 0. The largest rises were
+  about 1,300&nbsp;kPa and the largest falls about 370. The signal follows trunk
+  glacier walls and shows no outline-shaped artifacts.
+</p>
+<ul>
+  <li><strong>It is an upper bound on static support.</strong>
+    Counting the ice as rock overstates what it can hold up: ice has about a
+    third of the density of rock and no lasting strength. A rough
+    two-dimensional slip-circle test put the real static support at roughly a
+    tenth of this value for thin ice on a steep wall and up to nine-tenths
+    for deep ice on a gentle one, so no single factor corrects it. Read it as
+    a relative value.</li>
+  <li><strong>It is a difference of two geometric answers, not a force.</strong>
+    It does not say the ice pushes on the wall with that pressure.</li>
+  <li><strong>It is as old as the ice data.</strong> Where a glacier has
+    retreated since its outline was drawn (Columbia&rsquo;s terminus), the
+    layer shows contact that is no longer there.</li>
+  <li><strong>Only the bulk of an ice sheet is set to zero.</strong> Under the
+    two ice sheets the bed is known on a grid of about 1.8&nbsp;km, too coarse
+    to mean much in the flat interior. A cell is set to zero when its only ice
+    is that coarse grid (no glacier thickness of finer detail) and it lies more
+    than 10&nbsp;km from all of: ground that is steep at the surface, ground
+    free of ice, and any mapped glacier. Outlet glaciers, their valley walls
+    and ranges that stand out of the ice keep their values, and inherit the
+    coarse bed. (The first build zeroed every such cell, which blanked outlet
+    glaciers and the lower walls beside them.)</li>
+  <li>Small speckle appears beside very small ice patches.</li>
+</ul>
+<p>
+  Worldwide, 10,277 blocks hold glacier ice; 4,758 carry a signal.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="permafrost">5. Permafrost</h3>
+
+<p>
+  <a href="https://doi.org/10.5194/tc-6-221-2012" target="_blank" rel="noopener">Gruber
+  (2012)</a> gives mean annual air temperature and a permafrost zonation index
+  (the share of a cell expected to hold permafrost) on 30 arc-second cells from
+  60&deg;&nbsp;S to 90&deg;&nbsp;N. A 1&nbsp;km cell in mountains spans hundreds
+  of metres of relief. The fine layers spread each published value across the
+  terrain inside its cell:
+</p>
+<p class="gl-eq">T<sub>fine</sub> = T<sub>cell</sub> + b &times; (z<sub>fine</sub> &minus; z<sub>cell</sub>)</p>
+<ul>
+  <li><strong>b, the local lapse rate</strong>, is fitted at every cell by
+    regressing Gruber&rsquo;s temperature on elevation over the surrounding
+    cells, weighted by distance (15&nbsp;km). Where the neighbourhood has too
+    little relief to show a rate, a 50&nbsp;km neighbourhood is used, and
+    failing that the global median, &minus;5.7&nbsp;&deg;C per km. Rates are
+    kept between &minus;10 and +2&nbsp;&deg;C per km.</li>
+  <li><strong>z<sub>cell</sub></strong> is the mean of the fine terrain over
+    the cell, from the same terrain the fine grid is cut from. The correction
+    therefore sums to zero over each cell and the published value stays as the
+    cell mean.</li>
+  <li><strong>The index</strong> is Gruber&rsquo;s own curve of temperature,
+    refitted to reach exactly zero at 0&nbsp;&deg;C so that it has no step.</li>
+</ul>
+<p>
+  This is the method of the Alaska 60&nbsp;m layers
+  (<a href="{% url 'inventory:methods' %}#permafrost">described with the other
+  permafrost products</a>), extended to every cell. The one difference is the
+  elevation used to fit the rate, which is ETOPO 2022 here.
+</p>
+<p>
+  <strong>Checks.</strong> On 28,773 Alaska cells the global rate and the
+  Alaska rate correlate at 0.98 with a median difference of 0.02&nbsp;&deg;C per
+  km. The cell heights agree with ETOPO 2022 to a median of 2&nbsp;m or better
+  in the Alps, Himalaya, Andes, Alaska Range, Kilimanjaro and Southern Alps.
+  <strong>The fitted rates have not been checked outside Alaska.</strong>
+</p>
+<p>
+  It adds no observations. It cannot see cold-air pooling, snow, soil or
+  vegetation, and it inherits every limit of Gruber&rsquo;s model. Obu et&nbsp;al.
+  (2019) is not part of the global set: it covers the Northern Hemisphere only.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="precipitation">6. Extreme 10-day precipitation</h3>
+
+<p>
+  <a href="https://doi.org/10.4121/12764429.v4" target="_blank" rel="noopener">GPEX</a>
+  (Gr&uuml;ndemann et&nbsp;al. 2023) gives, for every 0.1&deg; land cell from
+  58&deg;&nbsp;S to 90&deg;&nbsp;N, the precipitation total expected to be
+  exceeded once in a given number of years, for durations from 3 hours to 10
+  days. It is fitted to 38 years (1979&ndash;2017) of the MSWEP record, which
+  blends gauges, satellites and reanalysis. We use the 10-day duration as a
+  measure of prolonged wetting, and the generalised extreme value (GEV) fit.
+  Precipitation includes snowfall; snowmelt is not in it.
+</p>
+<ul>
+  <li><strong>10, 50 and 100 years</strong> are the published levels, unchanged.
+    The 10-year level is inside the record.</li>
+  <li><strong>500 years</strong> is an extrapolation from 38 years. Fitted cell
+    by cell, the shape of the tail is poorly known, and the published 500-year
+    level jumps between neighbouring cells. The <em>pooled tail</em> keeps each
+    cell&rsquo;s own 10-year level and multiplies it by a growth factor from a
+    tail shape averaged over about 100&nbsp;km. Pooling nearby sites to steady
+    the tail is standard practice in frequency analysis. It narrows the spread
+    of the 500-to-10-year ratio from 1.25&ndash;2.90 to 1.38&ndash;2.48
+    (5th to 95th percentile of land cells) and leaves the median at 1.66.</li>
+</ul>
+
+<p id="precipitation-fill">
+  <strong>Land GPEX leaves empty.</strong> GPEX has no value on 6.5% of land
+  between 58&deg;&nbsp;S and 84&deg;&nbsp;N, for three reasons. Its land outline
+  is offset from the real coast by an amount that grows away from 0&deg;
+  longitude and the equator, up to half a cell (measured on 177 coastal boxes;
+  about 3&nbsp;km in southern Alaska), so a strip of coast is uncovered on one
+  side of every inlet. It leaves out hyper-arid ground (5.4% of land). And it
+  never reaches about 1,100 small islands (0.015% of land). The values
+  themselves show no consistent shift and are left where they are. Every empty
+  land cell is filled by one rule, the same everywhere:
+</p>
+<ul>
+  <li><strong>Deserts</strong> (under 50&nbsp;mm a year in WorldClim 2.1) take
+    the lowest value GPEX gives anywhere: 4.9&nbsp;mm at 10 years. Treat it as
+    &ldquo;at or below the floor&rdquo;, not as a measurement.</li>
+  <li><strong>Everything else</strong> takes its own mean annual precipitation
+    (WorldClim) times the ratio of extreme to mean annual precipitation among
+    the 64 nearest GPEX cells, weighted by distance. Hiding coastal GPEX cells
+    and predicting them from cells beyond 15, 60, 150 and 600&nbsp;km gave
+    errors of about 9%, 16%, 20% and 28% with almost no bias; simply carrying
+    the nearest value gave 13%, 25%, 38% and 57%. Giving more weight to cells
+    at the same latitude made the prediction worse, so it is not done.</li>
+</ul>
+<p>
+  The distance to the nearest real GPEX cell is stored beside every value
+  (half of filled cells are within 11&nbsp;km, 95% within 160&nbsp;km), so an
+  analysis can leave filled land out. Antarctica is outside both GPEX and
+  WorldClim and has no GPEX value.
+</p>
+
+<p id="precipitation-pxr">
+  <strong>A second product, shown beside it: PXR-2.</strong>
+  <a href="https://doi.org/10.5281/zenodo.2651343" target="_blank" rel="noopener">PXR-2</a>
+  (Courty et&nbsp;al. 2019) fits the same kind of curve to 40 years
+  (1979&ndash;2018) of the ERA5 reanalysis, on a 0.25&deg; grid (about
+  28&nbsp;km) covering the whole globe, Antarctica included. It uses one tail
+  shape everywhere, so its 500-year level is always 1.7 to 2.5 times its
+  10-year level. ERA5 is one weather model run the same way everywhere, with no
+  gauges or satellites blended in afterwards: it is consistent from place to
+  place but smooths mountains and small islands. The map shows it as published,
+  interpolated between its grid points and cut to land; nothing is filled and
+  no floor is applied. South of 58&deg;&nbsp;S, land is where ETOPO 2022 is
+  above sea level, which includes the ice sheets and shelves.
+</p>
+<p>
+  The two products are kept separate so that any result can be reported from
+  either. Where both exist they agree in the middle latitudes and part ways
+  towards the pole (GPEX &divide; PXR-2, 10-year level, median by latitude band):
+</p>
+<table class="gl-table">
+  <tr><th>Latitude</th><th class="num">50&ndash;60&deg;&nbsp;N</th><th class="num">60&ndash;70&deg;&nbsp;N</th><th class="num">70&ndash;80&deg;&nbsp;N</th><th class="num">80&ndash;90&deg;&nbsp;N</th><th class="num">All land</th></tr>
+  <tr><td>GPEX &divide; PXR-2</td><td class="num">0.98</td><td class="num">1.13</td><td class="num">1.39</td><td class="num">1.44</td><td class="num">1.03</td></tr>
+</table>
+<p>
+  Over all land the two differ by more than a factor of two in 5.5% of cells.
+  Against NOAA Atlas&nbsp;14, PXR-2 is the closer of the two in Alaska (0.92 of
+  Atlas at 10 years, cell correlation 0.93, against 1.44 and 0.72 for GPEX) and
+  the poorer on steep tropical islands (0.59 of Atlas in both Hawaii and Puerto
+  Rico, where GPEX gives 1.39 and 0.86). These figures compare both at
+  0.1&deg; cells without the fill, so the GPEX numbers differ slightly from the
+  table below.
+</p>
+
+<p><strong>Against NOAA Atlas&nbsp;14</strong> (gauge-based, United States only), 10-day totals at 0.1&deg;:</p>
+<table class="gl-table">
+  <tr><th>Region</th><th class="num">GPEX &divide; Atlas, 10&nbsp;yr</th><th class="num">100&nbsp;yr</th><th class="num">500&nbsp;yr</th><th class="num">Cell correlation, 10&nbsp;yr</th></tr>
+  <tr><td>Alaska</td><td class="num">1.44</td><td class="num">1.36</td><td class="num">1.27</td><td class="num">0.72</td></tr>
+  <tr><td>Hawaii</td><td class="num">1.31</td><td class="num">1.26</td><td class="num">1.24</td><td class="num">0.56</td></tr>
+  <tr><td>Southwest US</td><td class="num">0.85</td><td class="num">0.84</td><td class="num">0.83</td><td class="num">0.95</td></tr>
+  <tr><td>Northern Rockies</td><td class="num">0.85</td><td class="num">0.81</td><td class="num">0.80</td><td class="num">0.86</td></tr>
+  <tr><td>Puerto Rico</td><td class="num">0.87</td><td class="num">0.76</td><td class="num">0.67</td><td class="num">0.81</td></tr>
+</table>
+<p>
+  So GPEX is within about a fifth of Atlas&nbsp;14 in the three mainland and
+  Caribbean regions and a third or more above it in Alaska and Hawaii. The two
+  are different records, and Atlas&nbsp;14 is itself thinly gauged in Alaska;
+  neither is the truth there. Read the layer as a regional pattern.
+</p>
+<p>
+  <strong>Within a cell.</strong> An 11&nbsp;km cell hides the difference
+  between a windward slope and the valley behind it. NOAA&rsquo;s practice in
+  Atlas&nbsp;14 is to spread extremes by the square root of mean annual
+  precipitation, not by elevation. A factor of that form is stored for the
+  globe (from WorldClim 2.1) but <strong>is not applied to the global
+  tiles</strong>: it fitted well in the Southwest and Puerto Rico and poorly in
+  Alaska, where WorldClim itself is weak. The Alaska layers on the map do apply
+  it, using Daymet&rsquo;s 1&nbsp;km mean annual precipitation, which changes
+  values by less than 7% in 98% of cells.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="tiles">7. How the map tiles are drawn</h3>
+
+<p>
+  Minimum required strength, its critical size, the mean slope and cone-or-bowl number at
+  that size, and glacier buttressing are drawn straight from
+  the 50&nbsp;m blocks, each map pixel taking the value of the cell it falls
+  in, to zoom&nbsp;11. The fine permafrost layers are worked out on the terrain
+  tiles themselves, to zoom&nbsp;10. Gruber as published and the precipitation
+  levels are drawn from their own grids. Zooming out averages the coloured
+  picture, not the values, as the other layers on the map do. Minimum required strength is
+  shown with the ice removed wherever a bed is held.
+</p>
+
+<!-- ================================================================== -->
+<h3 id="limits">8. What is not done</h3>
+
+<ul>
+  <li>Nothing south of 85&deg;&nbsp;S.</li>
+  <li>The global minimum required strength map has not been audited against the
+    spherical-surface search outside Alaska.</li>
+  <li>The permafrost lapse rates have not been checked outside Alaska.</li>
+  <li>The two precipitation products are not combined; which to use where is undecided.</li>
+  <li>The precipitation layers have been compared with gauges only in the
+    United States.</li>
+  <li>The layers can be crossed with each other and with landslides in the
+    analysis panel in Alaska only.</li>
+  <li>None of these is a hazard estimate. Minimum required strength in particular depends
+    strongly on the friction angle; read it as a ranking of ground.</li>
+</ul>
+
+<!-- ================================================================== -->
+<h3 id="refs">Sources</h3>
+
+<ul>
+  <li>Gruber, S. (2012). Derivation and analysis of a high-resolution estimate of global permafrost zonation. <em>The Cryosphere</em> 6, 221&ndash;233.</li>
+  <li>Gr&uuml;ndemann, G. J., et&nbsp;al. (2023). Extreme precipitation return levels for multiple durations on a global scale. <em>Journal of Hydrology</em> 621, 129558. Data: GPEX, 4TU.ResearchData, doi:10.4121/12764429.v4, CC&nbsp;BY&nbsp;4.0.</li>
+  <li>Courty, L. G., et&nbsp;al. (2019). Intensity-duration-frequency curves at the global scale. <em>Environmental Research Letters</em> 14, 084045. Data: PXR-2, Zenodo, doi:10.5281/zenodo.2651343, ODbL.</li>
+  <li>Maffezzoli, N., et&nbsp;al. (2025). IceBoost v2.0 glacier ice thickness. <em>Geoscientific Model Development</em>.</li>
+  <li>NOAA National Geophysical Data Center (2022). ETOPO 2022 global relief model (surface and bedrock).</li>
+  <li>NOAA Atlas 14, Precipitation-Frequency Atlas of the United States.</li>
+  <li>Terrain: Mapterhorn, a compilation of open elevation data.</li>
+  <li>Fick, S. E., and Hijmans, R. J. (2017). WorldClim 2. <em>International Journal of Climatology</em> 37, 4302&ndash;4315.</li>
+</ul>
+<p>
+  Build code is in <code>tools/terrain/slope_demand/</code>,
+  <code>tools/permafrost/</code> and <code>tools/climate/</code> of the site
+  repository.
+</p>
+
+</div>
+{% endblock %}
